@@ -13,6 +13,7 @@ import {
   isValidTimeZone,
   resolveMagneticSnap,
   type LocalGameView,
+  type SnapDirection,
 } from './lib/time';
 import { DayStrip } from './components/DayStrip';
 import { RinkTimeline, type SnapGhostState } from './components/RinkTimeline';
@@ -229,12 +230,17 @@ export function App() {
     setSnapMessage('');
   };
 
-  const handleDragCommit = (finalStart: number, finalDuration: number) => {
+  const handleDragCommit = (
+    finalStart: number,
+    finalDuration: number,
+    direction: SnapDirection = 'forward'
+  ) => {
     const snap = resolveMagneticSnap(
       days,
       activeDay.dateKey,
       finalStart,
-      finalDuration
+      finalDuration,
+      direction
     );
 
     if (snap.snapped) {

@@ -164,5 +164,27 @@ describe('2027 IIHF World Juniors official 29-game schedule', () => {
       getGamesInWindow(jan2.games, restDayJump.windowStartMin, restDayJump.windowDurationMin)
         .map((g) => g.game.id)
     ).toEqual(['g21']);
+
+    // Backward keyboard snap from empty gap between G01 and G02 at 4h (12:45 PM to 4:45 PM) returns cleanly to G01
+    const back4h = resolveMagneticSnap(days, '2026-12-26', 12 * 60 + 45, 240, 'backward');
+    expect(back4h.snapped).toBe(true);
+    expect(back4h.targetGame?.game.id).toBe('g01');
+    expect(
+      getGamesInWindow(day0.games, back4h.windowStartMin, back4h.windowDurationMin)
+        .map((g) => g.game.id)
+    ).toEqual(['g01']);
+
+    // Backward keyboard snap at 2.5h (2:15 PM to 4:45 PM, stepping left off G02) returns cleanly to G01
+    const backTight = resolveMagneticSnap(days, '2026-12-26', 14 * 60 + 15, 150, 'backward');
+    expect(backTight.snapped).toBe(true);
+    expect(backTight.targetGame?.game.id).toBe('g01');
+    expect(backTight.windowStartMin).toBe(12 * 60);
+
+    // Backward keyboard snap across Jan 1 rest day (Jan 2 9:00 AM stepping left off G21) lands on Dec 31 G20
+    const backRestDay = resolveMagneticSnap(days, '2027-01-02', 9 * 60, 180, 'backward');
+    expect(backRestDay.snapped).toBe(true);
+    expect(backRestDay.crossedDay).toBe(true);
+    expect(backRestDay.dayKey).toBe('2026-12-31');
+    expect(backRestDay.targetGame?.game.id).toBe('g20');
   });
 });

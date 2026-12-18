@@ -7,6 +7,7 @@ import {
   getIcePuckLabel,
   type LocalGameView,
   type LocalTournamentDay,
+  type SnapDirection,
 } from '../lib/time';
 
 export interface SnapGhostState {
@@ -24,7 +25,7 @@ interface RinkTimelineProps {
   snapCounter: number;
   snapGhost: SnapGhostState | null;
   onDragChange: (nextStartMin: number, nextDurationMin: number) => void;
-  onDragCommit: (finalStartMin: number, finalDurationMin: number) => void;
+  onDragCommit: (finalStartMin: number, finalDurationMin: number, direction?: SnapDirection) => void;
   onSelectDuration: (durationMin: number) => void;
   onSelectPuck: (game: LocalGameView) => void;
   onJumpNextPuck: () => void;
@@ -224,19 +225,19 @@ export function RinkTimeline({
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       const next = Math.max(0, windowStartMin - step);
-      onDragCommit(next, windowDurationMin);
+      onDragCommit(next, windowDurationMin, 'backward');
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
       const next = Math.min(1440 - windowDurationMin, windowStartMin + step);
-      onDragCommit(next, windowDurationMin);
+      onDragCommit(next, windowDurationMin, 'forward');
     } else if (e.key === '[') {
       e.preventDefault();
       const nextDur = Math.max(MIN_DURATION, windowDurationMin - 30);
-      onDragCommit(windowStartMin, nextDur);
+      onDragCommit(windowStartMin, nextDur, 'forward');
     } else if (e.key === ']') {
       e.preventDefault();
       const nextDur = Math.min(1440 - windowStartMin, windowDurationMin + 30);
-      onDragCommit(windowStartMin, nextDur);
+      onDragCommit(windowStartMin, nextDur, 'forward');
     }
   };
 

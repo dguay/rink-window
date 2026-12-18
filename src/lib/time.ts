@@ -311,16 +311,19 @@ export function centerWindowOnGame(
   return Math.max(minValidStart, Math.min(maxValidStart, snapped));
 }
 
+export type SnapDirection = 'forward' | 'backward';
+
 /**
  * Magnetic snap: when a free-time window on `activeDayKey` fits zero complete games,
- * snap forward to the next scheduled game that can fit on the same local day, or across
- * upcoming days (skipping rest days) to the next tournament game.
+ * snap forward (default) to the next scheduled game that fits, or backward (for leftward
+ * keyboard steps) to the previous scheduled game, skipping rest days cleanly in either direction.
  */
 export function resolveMagneticSnap(
   days: readonly LocalTournamentDay[],
   activeDayKey: string,
   windowStartMin: number,
-  windowDurationMin: number
+  windowDurationMin: number,
+  direction: SnapDirection = 'forward'
 ): SnapResult {
   const effectiveDuration = Math.max(DEFAULT_GAME_DURATION_MIN, windowDurationMin);
   const clampedStart = Math.max(0, Math.min(1440 - effectiveDuration, windowStartMin));
@@ -343,6 +346,75 @@ export function resolveMagneticSnap(
     };
   }
 
+  const dayIdx = days.findIndex((d) => d.dateKey === activeDay.dateKey);
+
+  if (direction === 'backward') {
+    // 1. Latest game on the same local day starting strictly before the window's start
+    const earlierSameDay = [...activeDay.games]
+      .reverse()
+      .find((gv) => gv.localMinutesFromMidnight < clampedStart);
+    if (earlierSameDay) {
+      const newStart = centerWindowOnGame(
+        earlierSameDay.localMinutesFromMidnight,
+        effectiveDuration,
+        earlierSameDay.game.durationMinutes
+      );
+      return {
+        snapped: true,
+        dayKey: activeDay.dateKey,
+        windowStartMin: newStart,
+        windowDurationMin: effectiveDuration,
+        targetGame: earlierSameDay,
+        crossedDay: false,
+        reason: `Snapped to previous puck drop: ${earlierSameDay.localTimeLabel} (${earlierSameDay.game.away.code} vs ${earlierSameDay.game.home.code})`,
+      };
+    }
+
+    // 2. Latest game on a previous local day (skipping rest days)
+    for (let i = dayIdx - 1; i >= 0; i -= 1) {
+      if (days[i].games.length > 0) {
+        const prevGame = days[i].games[days[i].games.length - 1];
+        const newStart = centerWindowOnGame(
+          prevGame.localMinutesFromMidnight,
+          effectiveDuration,
+          prevGame.game.durationMinutes
+        );
+        return {
+          snapped: true,
+          dayKey: days[i].dateKey,
+          windowStartMin: newStart,
+          windowDurationMin: effectiveDuration,
+          targetGame: prevGame,
+          crossedDay: true,
+          reason: `No earlier game fits on ${activeDay.shortLabel}. Jumped back to ${days[i].shortLabel} at ${prevGame.localTimeLabel}`,
+        };
+      }
+    }
+
+    // 3. Before the very first game of the tournament: anchor on the first scheduled game
+    const firstGame =
+      activeDay.games[0] ??
+      days.find((d) => d.games.length > 0)?.games[0] ??
+      null;
+    if (firstGame) {
+      const newStart = centerWindowOnGame(
+        firstGame.localMinutesFromMidnight,
+        effectiveDuration,
+        firstGame.game.durationMinutes
+      );
+      return {
+        snapped: true,
+        dayKey: firstGame.localDateKey,
+        windowStartMin: newStart,
+        windowDurationMin: effectiveDuration,
+        targetGame: firstGame,
+        crossedDay: firstGame.localDateKey !== activeDay.dateKey,
+        reason: `Snapped to opening puck drop: ${firstGame.localDayShort} at ${firstGame.localTimeLabel}`,
+      };
+    }
+  }
+
+  // Forward direction (default):
   // 1. Next game on the same local day starting at or after the window's start
   const laterSameDay = activeDay.games.find(
     (gv) => gv.localMinutesFromMidnight >= clampedStart
@@ -365,7 +437,6 @@ export function resolveMagneticSnap(
   }
 
   // 2. Next game on an upcoming local day (skipping rest days)
-  const dayIdx = days.findIndex((d) => d.dateKey === activeDay.dateKey);
   for (let i = dayIdx + 1; i < days.length; i += 1) {
     if (days[i].games.length > 0) {
       const nextGame = days[i].games[0];

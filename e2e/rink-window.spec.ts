@@ -242,6 +242,38 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
     expect(chip6Box!.x).toBeLessThan(380);
   });
 
+  test('keyboard ArrowRight and ArrowLeft navigate smoothly forward and backward without trapping at 4h or 2.5h', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=dark');
+
+    const sled = page.getByTestId('window-sled');
+    await sled.focus();
+
+    // Exact reproduction sequence from F-3: 4x ArrowRight from 11:15 AM (4h) snaps to G02 at 1:45 PM
+    for (let i = 0; i < 4; i += 1) {
+      await page.keyboard.press('ArrowRight');
+    }
+    await expect(page.getByTestId('game-card-g02')).toBeVisible();
+    await expect(page.getByTestId('game-card-g01')).toHaveCount(0);
+
+    // Stepping backward with ArrowLeft must escape G02 and return cleanly to G01
+    for (let i = 0; i < 4; i += 1) {
+      await page.keyboard.press('ArrowLeft');
+    }
+    await expect(page.getByTestId('game-card-g01')).toBeVisible();
+    await expect(page.getByTestId('game-card-g02')).toHaveCount(0);
+
+    // Switch to 2.5h (150m): ArrowRight jumps to G02, then ArrowLeft immediately returns to G01
+    await page.getByRole('button', { name: '2.5h window' }).click();
+    await sled.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('game-card-g02')).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('game-card-g01')).toBeVisible();
+  });
+
   test('360px rest day renders cleanly and UI contains zero em dashes or middle dots', async ({
     page,
   }) => {
