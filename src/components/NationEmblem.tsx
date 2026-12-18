@@ -17,8 +17,16 @@ const TEAM_PALETTES: Record<string, { a: string; b: string; c?: string; style: '
   USA: { a: '#b22234', b: '#ffffff', c: '#3c3b6e', style: 'stars' },
 };
 
+const TBD_CODE_LABELS: Record<string, string> = {
+  L26: 'SF1',
+  L27: 'SF2',
+  W26: 'SF1',
+  W27: 'SF2',
+};
+
 export function NationEmblem({ team }: NationEmblemProps) {
   if (team.isTbd) {
+    const displayCode = TBD_CODE_LABELS[team.code] ?? team.code;
     return (
       <span className="nation-emblem" aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
         <svg width="26" height="18" viewBox="0 0 26 18" fill="none">
@@ -32,7 +40,7 @@ export function NationEmblem({ team }: NationEmblemProps) {
             fontFamily="var(--font-display)"
             fill="var(--ink-secondary)"
           >
-            {team.code}
+            {displayCode}
           </text>
         </svg>
       </span>

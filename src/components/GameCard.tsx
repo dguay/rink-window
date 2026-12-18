@@ -43,8 +43,17 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
 
   const hasTbd = game.away.isTbd || game.home.isTbd;
   const showArenaTimeRef = visitorTimeZone !== TOURNAMENT_META.arenaTimeZone;
-  const isSingleSlotTbd =
-    game.round === 'Quarterfinal' || game.round === 'Semifinal';
+  const isTbdKnockout =
+    game.away.isTbd &&
+    game.home.isTbd &&
+    game.round !== 'Bronze Medal' &&
+    game.round !== 'Gold Medal';
+  const tbdSubtitle =
+    game.round === 'Quarterfinal'
+      ? 'Teams set after Dec 31 standings'
+      : game.round === 'Semifinal'
+        ? 'Quarterfinal winners (reseeded Jan 2)'
+        : game.away.bracketNote ?? 'Teams set after Dec 31 standings';
 
   return (
     <motion.article
@@ -86,19 +95,31 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
             {game.stageLabel}
           </span>
           {view.crossesFromArenaDate && (
-            <span className="crossing-tag" data-testid="midnight-crossing-badge">
+            <span
+              className="crossing-tag"
+              data-testid="midnight-crossing-badge"
+              data-crossing-kind="start"
+            >
               <Clock size={12} aria-hidden="true" />
               <span>Next day for you: {view.localDayShort}</span>
             </span>
           )}
           {!view.crossesFromArenaDate && view.endsAtMidnight && (
-            <span className="crossing-tag" data-testid="midnight-crossing-badge">
+            <span
+              className="crossing-tag"
+              data-testid="midnight-crossing-badge"
+              data-crossing-kind="end"
+            >
               <Clock size={12} aria-hidden="true" />
               <span>Ends at midnight</span>
             </span>
           )}
           {!view.crossesFromArenaDate && view.crossesMidnightDuringGame && (
-            <span className="crossing-tag" data-testid="midnight-crossing-badge">
+            <span
+              className="crossing-tag"
+              data-testid="midnight-crossing-badge"
+              data-crossing-kind="end"
+            >
               <Clock size={12} aria-hidden="true" />
               <span>Finishes past midnight</span>
             </span>
@@ -109,15 +130,14 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
         </div>
 
         <div className="matchup-row">
-          {isSingleSlotTbd ? (
-            <span className="team-side">
+          {isTbdKnockout ? (
+            <div className="tbd-matchup">
               <NationEmblem team={game.away} />
-              <span className="team-name">
-                {game.round === 'Quarterfinal'
-                  ? 'Teams set after Dec 31 standings'
-                  : 'Quarterfinal winners (reseeded Jan 2)'}
-              </span>
-            </span>
+              <div className="tbd-copy">
+                <span className="tbd-headline">{game.stageLabel}</span>
+                <span className="tbd-subtitle">{tbdSubtitle}</span>
+              </div>
+            </div>
           ) : (
             <>
               <span className="team-side">
@@ -140,7 +160,7 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
               {game.venue.arena}, {game.venue.city}
             </span>
           </span>
-          {hasTbd && !isSingleSlotTbd && game.away.bracketNote && (
+          {hasTbd && !isTbdKnockout && game.away.bracketNote && (
             <span className="tbd-note">{game.away.bracketNote}</span>
           )}
         </div>
@@ -163,7 +183,8 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
           ) : (
             <>
               <CalendarPlus size={15} aria-hidden="true" />
-              <span>Add to Calendar (.ics)</span>
+              <span className="cal-btn-label-full">Add to Calendar (.ics)</span>
+              <span className="cal-btn-label-compact">Calendar (.ics)</span>
             </>
           )}
         </motion.button>

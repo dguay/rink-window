@@ -26,12 +26,16 @@ interface RinkTimelineProps {
   snapGhost: SnapGhostState | null;
   highlightedNation?: string;
   nextPuckLabel?: string;
+  canUndoSnap?: boolean;
+  onUndoSnap?: () => void;
+  isAtTournamentEnd?: boolean;
+  showEmptyRecoveryCard?: boolean;
   onDragChange: (nextStartMin: number, nextDurationMin: number) => void;
   onDragCommit: (finalStartMin: number, finalDurationMin: number, direction?: SnapDirection) => void;
   onSelectDuration: (durationMin: number) => void;
   onSelectPuck: (game: LocalGameView) => void;
   onJumpNextPuck: () => void;
-  onShareView: () => void;
+  onShareView: () => Promise<'copied' | 'fallback'>;
 }
 
 const FULL_DAY_MINUTES = 1440;
@@ -84,6 +88,10 @@ export function RinkTimeline({
   snapGhost,
   highlightedNation = '',
   nextPuckLabel,
+  canUndoSnap = false,
+  onUndoSnap,
+  isAtTournamentEnd = false,
+  showEmptyRecoveryCard = false,
   onDragChange,
   onDragCommit,
   onSelectDuration,
@@ -92,11 +100,13 @@ export function RinkTimeline({
   onShareView,
 }: RinkTimelineProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const helpWrapRef = useRef<HTMLDivElement | null>(null);
+  const helpDrawerRef = useRef<HTMLDivElement | null>(null);
   const helpBtnRef = useRef<HTMLButtonElement | null>(null);
+  const helpCloseRef = useRef<HTMLButtonElement | null>(null);
+  const shareResetTimerRef = useRef<number | null>(null);
   const [liveDrag, setLiveDrag] = useState<{ start: number; duration: number } | null>(null);
   const [isSnapBloom, setIsSnapBloom] = useState(false);
-  const [shareCopied, setShareCopied] = useState(false);
+  const [shareState, setShareState] = useState<'idle' | 'copied' | 'fallback'>('idle');
   const [helpOpen, setHelpOpen] = useState(false);
 
   const isFullDay = windowDurationMin >= FULL_DAY_MINUTES;
@@ -114,7 +124,17 @@ export function RinkTimeline({
   } | null>(null);
 
   useEffect(() => {
+    return () => {
+      if (shareResetTimerRef.current !== null) {
+        window.clearTimeout(shareResetTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!helpOpen) return;
+
+    helpCloseRef.current?.focus();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -125,7 +145,10 @@ export function RinkTimeline({
     };
 
     const handlePointerDown = (e: PointerEvent) => {
-      if (helpWrapRef.current && !helpWrapRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const insideButton = helpBtnRef.current?.contains(target) ?? false;
+      const insideDrawer = helpDrawerRef.current?.contains(target) ?? false;
+      if (!insideButton && !insideDrawer) {
         setHelpOpen(false);
       }
     };
@@ -267,6 +290,34 @@ export function RinkTimeline({
   };
 
   const handleSledKeyDown = (e: React.KeyboardEvent) => {
+    if (isFullDay && !activeDay.isRestDay) {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === '[') {
+        e.preventDefault();
+        const target =
+          e.key === 'ArrowLeft'
+            ? activeDay.games[activeDay.games.length - 1]
+            : activeDay.games[0];
+        if (target) {
+          onSelectPuck(target);
+        } else {
+          const fallbackStart = Math.max(
+            0,
+            Math.min(1440 - DEFAULT_WINDOW_MINUTES, 12 * 60)
+          );
+          onDragCommit(
+            fallbackStart,
+            DEFAULT_WINDOW_MINUTES,
+            e.key === 'ArrowLeft' ? 'backward' : 'forward'
+          );
+        }
+        return;
+      }
+      if (e.key === ']') {
+        e.preventDefault();
+        return;
+      }
+    }
+
     const step = e.shiftKey ? 60 : 15;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
@@ -287,10 +338,17 @@ export function RinkTimeline({
     }
   };
 
-  const handleShareClick = () => {
-    onShareView();
-    setShareCopied(true);
-    window.setTimeout(() => setShareCopied(false), 2000);
+  const handleShareClick = async () => {
+    if (shareResetTimerRef.current !== null) {
+      window.clearTimeout(shareResetTimerRef.current);
+      shareResetTimerRef.current = null;
+    }
+    const result = await onShareView();
+    setShareState(result);
+    shareResetTimerRef.current = window.setTimeout(() => {
+      shareResetTimerRef.current = null;
+      setShareState('idle');
+    }, 2200);
   };
 
   const visualStartMin = liveDrag ? liveDrag.start : windowStartMin;
@@ -353,64 +411,25 @@ export function RinkTimeline({
             <h2 className="rink-heading tabular" data-testid="window-readout">
               {windowHeading}
             </h2>
-            <div ref={helpWrapRef} className="help-anchor">
+            <div className="help-anchor">
               <button
                 ref={helpBtnRef}
                 type="button"
                 className="help-btn"
                 data-testid="rink-help-btn"
                 aria-expanded={helpOpen}
-                aria-controls="rink-help-popover"
+                aria-controls={helpOpen ? 'rink-help-popover' : undefined}
                 aria-label="How Rink Window works"
                 onClick={() => setHelpOpen((prev) => !prev)}
               >
                 <HelpCircle size={14} aria-hidden="true" />
                 <span>Guide</span>
               </button>
-              {helpOpen && (
-                <div
-                  id="rink-help-popover"
-                  className="help-popover"
-                  data-testid="rink-help-popover"
-                  role="region"
-                  aria-label="Rink Window guide"
-                >
-                  <div className="help-popover-header">
-                    <span className="help-popover-title">Rink Window guide</span>
-                    <button
-                      type="button"
-                      className="help-close-btn"
-                      aria-label="Close guide"
-                      onClick={() => {
-                        setHelpOpen(false);
-                        helpBtnRef.current?.focus();
-                      }}
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                  <ul className="help-popover-list">
-                    <li>
-                      <strong>2.5h duration bars:</strong> Every game lasts about 2.5 hours. A
-                      game fits only when its full bar stays inside the lit window.
-                    </li>
-                    <li>
-                      <strong>Dot colors:</strong> Gold dots mark medal games. Ink dots mark group
-                      and playoff games.
-                    </li>
-                    <li>
-                      <strong>Controls:</strong> Drag or resize the lit window, tap any puck to
-                      center it, or press Left/Right arrows (<code>Shift</code> for 1h,{' '}
-                      <code>[</code> and <code>]</code> to resize).
-                    </li>
-                  </ul>
-                </div>
-              )}
             </div>
           </div>
           <div className="rink-deck-sub">
             <p className="rink-range-detail">{deckSubcopy}</p>
-            {!activeDay.isRestDay && (
+            {!activeDay.isRestDay && !isFullDay && (
               <span className="rink-fit-cue">Full 2.5h games only</span>
             )}
           </div>
@@ -446,6 +465,50 @@ export function RinkTimeline({
           </button>
         </div>
       </div>
+
+      {helpOpen && (
+        <div
+          ref={helpDrawerRef}
+          id="rink-help-popover"
+          className="help-drawer"
+          data-testid="rink-help-popover"
+          role="dialog"
+          aria-labelledby="rink-help-title"
+        >
+          <div className="help-popover-header">
+            <span id="rink-help-title" className="help-popover-title">
+              Rink Window guide
+            </span>
+            <button
+              ref={helpCloseRef}
+              type="button"
+              className="help-close-btn"
+              aria-label="Close guide"
+              onClick={() => {
+                setHelpOpen(false);
+                helpBtnRef.current?.focus();
+              }}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+          <ul className="help-popover-list">
+            <li>
+              <strong>2.5h duration bars:</strong> Every game lasts about 2.5 hours. A
+              game fits only when its full bar stays inside the lit window.
+            </li>
+            <li>
+              <strong>Colors:</strong> Gold marks medal games, red marks games fitting
+              your window, and blue marks your highlighted team.
+            </li>
+            <li>
+              <strong>Controls:</strong> Drag or resize the lit window, tap any puck to
+              center it, or press Left/Right arrows (<code>Shift</code> for 1h,{' '}
+              <code>[</code> and <code>]</code> to resize).
+            </li>
+          </ul>
+        </div>
+      )}
 
       <div className="rink-stage-outer">
         <div
@@ -546,7 +609,11 @@ export function RinkTimeline({
                   aria-valuemin={0}
                   aria-valuemax={1440 - windowDurationMin}
                   aria-valuenow={windowStartMin}
-                  aria-valuetext={windowLabel}
+                  aria-valuetext={
+                    isFullDay
+                      ? `Full day showing all games on ${activeDay.shortLabel}. Press Left, Right, or [ to narrow to a 4-hour window.`
+                      : windowLabel
+                  }
                   initial={false}
                   animate={{
                     left: `${leftPct}%`,
@@ -653,7 +720,7 @@ export function RinkTimeline({
               const compactTime = formatCompactClock(gv.localMinutesFromMidnight);
               const iceLabel = getIcePuckLabel(gv.game);
               const compactIceLabel = getCompactIcePuckLabel(gv.game);
-              const edgeAlign = pct < 6 ? 'left' : pct > 94 ? 'right' : 'center';
+              const edgeAlign = pct < 6 ? 'left' : pct > 86 ? 'right' : undefined;
 
               return (
                 <button
@@ -724,7 +791,9 @@ export function RinkTimeline({
 
         {!activeDay.isRestDay && (
           <p id="rink-keyboard-hint" className="rink-keyboard-hint">
-            Keyboard: Left and Right move 15m, Shift + Arrow moves 1h, [ and ] resize.
+            {isFullDay
+              ? 'Keyboard: Press Left, Right, or [ to narrow from All day to a 4-hour window.'
+              : 'Keyboard: Left and Right move 15m, Shift + Arrow moves 1h, [ and ] resize.'}
           </p>
         )}
       </div>
@@ -765,14 +834,14 @@ export function RinkTimeline({
             )}
           </div>
 
-          {!activeDay.isRestDay && matchingCount > 0 && matchingCount < totalGames && (
+          {canUndoSnap && onUndoSnap && (
             <button
               type="button"
-              className="inline-show-all-btn"
-              data-testid="inline-show-all-btn"
-              onClick={() => onSelectDuration(FULL_DAY_MINUTES)}
+              className="undo-snap-btn"
+              data-testid="undo-snap-btn"
+              onClick={onUndoSnap}
             >
-              Show all {totalGames}
+              Undo
             </button>
           )}
         </div>
@@ -782,12 +851,18 @@ export function RinkTimeline({
             type="button"
             className="ghost-action-btn"
             data-testid="share-view-btn"
+            data-share-state={shareState}
             onClick={handleShareClick}
           >
-            {shareCopied ? (
+            {shareState === 'copied' ? (
               <>
                 <Check size={14} aria-hidden="true" />
                 <span>Link copied</span>
+              </>
+            ) : shareState === 'fallback' ? (
+              <>
+                <Share2 size={14} aria-hidden="true" />
+                <span>URL updated</span>
               </>
             ) : (
               <>
@@ -797,15 +872,17 @@ export function RinkTimeline({
             )}
           </button>
 
-          <button
-            type="button"
-            className="ghost-action-btn"
-            data-testid="next-puck-btn"
-            onClick={onJumpNextPuck}
-          >
-            <Compass size={14} aria-hidden="true" />
-            <span>Next puck drop</span>
-          </button>
+          {!activeDay.isRestDay && !showEmptyRecoveryCard && (
+            <button
+              type="button"
+              className="ghost-action-btn"
+              data-testid="next-puck-btn"
+              onClick={onJumpNextPuck}
+            >
+              <Compass size={14} aria-hidden="true" />
+              <span>{isAtTournamentEnd ? 'Back to Opening Day' : 'Next puck drop'}</span>
+            </button>
+          )}
         </div>
       </div>
     </section>

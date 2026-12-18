@@ -379,13 +379,13 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
     );
   });
 
-  test('Europe/Stockholm shows Semi / Brz and Gold stage markers and Ends at midnight badge on G06', async ({
+  test('Europe/Stockholm shows SF + Bronze and Gold stage markers and Ends at midnight badge on G06', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&duration=1440&theme=light');
 
-    await expect(page.locator('[data-day-key="2027-01-05"]')).toContainText('Semi / Brz');
+    await expect(page.locator('[data-day-key="2027-01-05"]')).toContainText('SF + Bronze');
     await expect(page.locator('[data-day-key="2027-01-06"]')).toContainText('Gold');
     await expect(
       page.getByTestId('game-card-g06').getByTestId('midnight-crossing-badge')
@@ -399,7 +399,7 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&duration=1440&theme=light');
 
     const batchBtn = page.getByTestId('batch-ics-btn');
-    await expect(batchBtn).toContainText('Add all 4 (.ics)');
+    await expect(batchBtn).toContainText('Add all 4 games (.ics)');
 
     const downloadPromise = page.waitForEvent('download');
     await batchBtn.click();
@@ -431,17 +431,34 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
     await expect(page.getByTestId('game-card-g04')).toBeVisible();
   });
 
-  test('guide popover opens, contains zero forbidden punctuation, and closes on Escape', async ({
+  test('guide drawer has no dangling aria-controls, transfers focus, never overlaps rink, and closes on Escape', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
 
     const helpBtn = page.getByTestId('rink-help-btn');
+    await expect(helpBtn).not.toHaveAttribute('aria-controls');
     await helpBtn.click();
 
-    const popover = page.getByTestId('rink-help-popover');
-    await expect(popover).toBeVisible();
+    const drawer = page.getByTestId('rink-help-popover');
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toHaveAttribute('role', 'dialog');
+    await expect(helpBtn).toHaveAttribute('aria-controls', 'rink-help-popover');
+
+    // Focus must move inside the guide dialog
+    const focusInsideDrawer = await page.evaluate(() => {
+      const dialog = document.querySelector('[data-testid="rink-help-popover"]');
+      return Boolean(dialog && document.activeElement && dialog.contains(document.activeElement));
+    });
+    expect(focusInsideDrawer).toBe(true);
+
+    // Drawer must not overlap the rink surface
+    const drawerBox = await drawer.boundingBox();
+    const rinkBox = await page.getByTestId('rink-surface').boundingBox();
+    expect(drawerBox).not.toBeNull();
+    expect(rinkBox).not.toBeNull();
+    expect(drawerBox!.y + drawerBox!.height).toBeLessThanOrEqual(rinkBox!.y + 1);
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth
@@ -453,7 +470,157 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
     expect(bodyText).not.toContain('·');
 
     await page.keyboard.press('Escape');
-    await expect(popover).toHaveCount(0);
+    await expect(drawer).toHaveCount(0);
+    await expect(helpBtn).not.toHaveAttribute('aria-controls');
     await expect(helpBtn).toBeFocused();
+  });
+
+  test('DayStrip exposes descriptive aria-labels on Rest Day and active game days', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    await expect(page.locator('#day-tab-2027-01-01')).toHaveAttribute(
+      'aria-label',
+      /Friday, January 1.*Rest day/i
+    );
+    await expect(page.locator('#day-tab-2026-12-26')).toHaveAttribute(
+      'aria-label',
+      /Saturday, December 26.*4 games.*Open/i
+    );
+  });
+
+  test('focusing window sled causes 0px vertical layout shift on results-section', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    const results = page.locator('.results-section');
+    const before = await results.boundingBox();
+    expect(before).not.toBeNull();
+
+    // Use keyboard Tab / focus so :focus-visible engages
+    await page.getByTestId('window-sled').focus();
+    await page.waitForTimeout(80);
+
+    const after = await results.boundingBox();
+    expect(after).not.toBeNull();
+    expect(Math.abs(after!.y - before!.y)).toBe(0);
+  });
+
+  test('360px CalendarPlus icon renders uncrushed (>=14px) and 390px staggered puck labels have 0px vertical overlap', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    const iconBox = await page.locator('[data-testid="ics-btn-g01"] svg').boundingBox();
+    expect(iconBox).not.toBeNull();
+    expect(iconBox!.width).toBeGreaterThanOrEqual(14);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    const overlapPx = await page.evaluate(() => {
+      const labels = Array.from(document.querySelectorAll('.puck-label')).map((el) =>
+        el.getBoundingClientRect()
+      );
+      let maxOverlap = 0;
+      for (let i = 0; i < labels.length; i += 1) {
+        for (let j = i + 1; j < labels.length; j += 1) {
+          const a = labels[i];
+          const b = labels[j];
+          const xOverlap = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const yOverlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (xOverlap > 0 && yOverlap > 0) {
+            maxOverlap = Math.max(maxOverlap, yOverlap);
+          }
+        }
+      }
+      return maxOverlap;
+    });
+    expect(overlapPx).toBe(0);
+  });
+
+  test('Undo button appears after magnetic snap and restores previous window', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light&start=960&duration=240');
+
+    const initialReadout = await page.getByTestId('window-readout').innerText();
+    const rink = page.getByTestId('rink-surface');
+    const box = await rink.boundingBox();
+    expect(box).not.toBeNull();
+
+    // Drag into empty early morning slot -> snaps to G01 at 12:00 PM
+    await page.mouse.move(box!.x + box!.width * 0.14, box!.y + box!.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box!.x + box!.width * 0.16, box!.y + box!.height * 0.5, { steps: 4 });
+    await page.mouse.up();
+
+    const undoBtn = page.getByTestId('undo-snap-btn');
+    await expect(undoBtn).toBeVisible();
+    await expect(page.getByTestId('game-card-g01')).toBeVisible();
+
+    await undoBtn.click();
+    await expect(page.getByTestId('window-readout')).toHaveText(initialReadout);
+    await expect(undoBtn).toHaveCount(0);
+  });
+
+  test('team highlight SWE off-day cue jumps to next SWE game, clears cleanly, and never dims TBD playoff day', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-28&theme=light');
+
+    await page.getByTestId('nation-select').selectOption('SWE');
+    await expect(page.getByTestId('nation-offday-cue')).toContainText('Sweden');
+    await expect(page.locator('[data-day-key="2027-01-02"]')).not.toHaveAttribute(
+      'data-nation-dim',
+      'true'
+    );
+
+    await page.getByTestId('nation-jump-btn').click();
+    await expect(page.locator('[data-day-key="2026-12-29"]')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(page.getByTestId('game-card-g14')).toHaveAttribute('data-highlighted', 'true');
+
+    await page.getByTestId('nation-clear-btn').click();
+    await expect(page.getByTestId('nation-select')).toHaveValue('');
+    await expect(page.getByTestId('nation-clear-btn')).toHaveCount(0);
+  });
+
+  test('Full Day ArrowRight narrows to 4h window and all key views have zero em dashes or middle dots', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&duration=1440&theme=light');
+
+    const sled = page.getByTestId('window-sled');
+    await expect(sled).toHaveAttribute('data-full-day', 'true');
+    await sled.focus();
+    await page.keyboard.press('ArrowRight');
+
+    await expect(sled).toHaveAttribute('data-full-day', 'false');
+    await expect(page.getByRole('button', { name: '4h window' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+
+    const urlsToVerify = [
+      '/?tz=America/Edmonton&day=2026-12-26&theme=light',
+      '/?tz=America/Edmonton&day=2026-12-26&theme=dark&duration=1440',
+      '/?tz=America/Edmonton&day=2027-01-01&theme=light',
+    ];
+    for (const url of urlsToVerify) {
+      await page.goto(url);
+      await page.getByTestId('rink-help-btn').click();
+      const text = await page.locator('body').innerText();
+      expect(text).not.toContain('—');
+      expect(text).not.toContain('·');
+    }
   });
 });
