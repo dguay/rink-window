@@ -80,26 +80,19 @@ export function buildGameCalendarDescription(game: TournamentGame): string {
   return parts.join('\n');
 }
 
-export function generateIcsContent(
+function buildVEventLines(
   game: TournamentGame,
-  options?: { dtStamp?: Date; reminderMinutes?: number }
-): string {
+  dtStamp: Date,
+  reminderMinutes: number
+): string[] {
   const startDate = new Date(game.utcStart);
   const endDate = new Date(startDate.getTime() + game.durationMinutes * 60_000);
-  const dtStamp = options?.dtStamp ?? new Date('2026-12-18T12:00:00Z');
-  const reminderMinutes = options?.reminderMinutes ?? DEFAULT_REMINDER_MINUTES;
-
   const summary = buildGameCalendarSummary(game);
   const location = buildGameCalendarLocation(game);
   const description = buildGameCalendarDescription(game);
   const uid = `wjc2027-game-${String(game.gameNumber).padStart(2, '0')}@rink-window.app`;
 
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Rink Window//2027 IIHF World Juniors//EN',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
+  return [
     'BEGIN:VEVENT',
     `UID:${uid}`,
     `DTSTAMP:${formatIcsUtcStamp(dtStamp)}`,
@@ -116,10 +109,37 @@ export function generateIcsContent(
     `TRIGGER:-PT${reminderMinutes}M`,
     'END:VALARM',
     'END:VEVENT',
-    'END:VCALENDAR',
+  ];
+}
+
+export function generateMultiGameIcsContent(
+  games: readonly TournamentGame[],
+  options?: { dtStamp?: Date; reminderMinutes?: number }
+): string {
+  const dtStamp = options?.dtStamp ?? new Date('2026-12-18T12:00:00Z');
+  const reminderMinutes = options?.reminderMinutes ?? DEFAULT_REMINDER_MINUTES;
+
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Rink Window//2027 IIHF World Juniors//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
   ];
 
+  for (const game of games) {
+    lines.push(...buildVEventLines(game, dtStamp, reminderMinutes));
+  }
+
+  lines.push('END:VCALENDAR');
   return `${lines.map(foldIcsLine).join('\r\n')}\r\n`;
+}
+
+export function generateIcsContent(
+  game: TournamentGame,
+  options?: { dtStamp?: Date; reminderMinutes?: number }
+): string {
+  return generateMultiGameIcsContent([game], options);
 }
 
 export function buildIcsFilename(game: TournamentGame): string {
@@ -129,12 +149,11 @@ export function buildIcsFilename(game: TournamentGame): string {
   return `wjc2027-g${num}-${away}-vs-${home}.ics`;
 }
 
-export function downloadGameIcs(game: TournamentGame): {
-  filename: string;
-  content: string;
-} {
-  const content = generateIcsContent(game, { dtStamp: new Date() });
-  const filename = buildIcsFilename(game);
+export function buildMultiGameIcsFilename(dateKey: string, count: number): string {
+  return `wjc2027-${dateKey}-${count}-games.ics`;
+}
+
+function triggerIcsDownload(filename: string, content: string): void {
   const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -145,7 +164,26 @@ export function downloadGameIcs(game: TournamentGame): {
   anchor.click();
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadGameIcs(game: TournamentGame): {
+  filename: string;
+  content: string;
+} {
+  const content = generateIcsContent(game, { dtStamp: new Date() });
+  const filename = buildIcsFilename(game);
+  triggerIcsDownload(filename, content);
   return { filename, content };
+}
+
+export function downloadMultiGameIcs(
+  games: readonly TournamentGame[],
+  dateKey: string
+): string {
+  const content = generateMultiGameIcsContent(games, { dtStamp: new Date() });
+  const filename = buildMultiGameIcsFilename(dateKey, games.length);
+  triggerIcsDownload(filename, content);
+  return filename;
 }
 
 export function buildGoogleCalendarUrl(game: TournamentGame): string {
@@ -174,14 +212,14 @@ export interface ParsedIcsEvent {
 }
 
 /**
- * Strict RFC 5545 parser used in automated verification tests to confirm
+ * Strict RFC 5545 multi-event parser used in automated verification tests to confirm
  * line unfolding, required VCALENDAR/VEVENT/VALARM blocks, and exact UTC timestamps.
  */
-export function parseIcsEvent(ics: string): ParsedIcsEvent {
-  if (!ics.includes('\r\n')) {
+export function parseIcsEvents(icsText: string): ParsedIcsEvent[] {
+  if (!icsText.includes('\r\n')) {
     throw new Error('ICS must use CRLF line endings per RFC 5545');
   }
-  const unfolded = ics.replace(/\r\n[ \t]/g, '');
+  const unfolded = icsText.replace(/\r\n[ \t]/g, '');
   const lines = unfolded.split('\r\n').filter((line) => line.length > 0);
 
   if (lines[0] !== 'BEGIN:VCALENDAR' || lines[lines.length - 1] !== 'END:VCALENDAR') {
@@ -190,19 +228,43 @@ export function parseIcsEvent(ics: string): ParsedIcsEvent {
 
   let inEvent = false;
   let inAlarm = false;
-  const eventProps = new Map<string, string>();
-  const alarmProps = new Map<string, string>();
+  let eventProps = new Map<string, string>();
+  let alarmProps = new Map<string, string>();
+  const events: ParsedIcsEvent[] = [];
 
   const unescape = (val: string) =>
     val.replace(/\\n/g, '\n').replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\\\/g, '\\');
 
+  const requireProp = (props: Map<string, string>, name: string) => {
+    const val = props.get(name);
+    if (!val) throw new Error(`Missing required VEVENT property: ${name}`);
+    return val;
+  };
+
   for (const line of lines) {
     if (line === 'BEGIN:VEVENT') {
       inEvent = true;
+      inAlarm = false;
+      eventProps = new Map<string, string>();
+      alarmProps = new Map<string, string>();
       continue;
     }
     if (line === 'END:VEVENT') {
+      if (inEvent) {
+        events.push({
+          uid: requireProp(eventProps, 'UID'),
+          dtStart: requireProp(eventProps, 'DTSTART'),
+          dtEnd: requireProp(eventProps, 'DTEND'),
+          dtStamp: requireProp(eventProps, 'DTSTAMP'),
+          summary: requireProp(eventProps, 'SUMMARY'),
+          location: requireProp(eventProps, 'LOCATION'),
+          description: requireProp(eventProps, 'DESCRIPTION'),
+          alarmTrigger: alarmProps.get('TRIGGER') ?? null,
+          alarmAction: alarmProps.get('ACTION') ?? null,
+        });
+      }
       inEvent = false;
+      inAlarm = false;
       continue;
     }
     if (line === 'BEGIN:VALARM') {
@@ -225,21 +287,13 @@ export function parseIcsEvent(ics: string): ParsedIcsEvent {
     }
   }
 
-  const requireProp = (name: string) => {
-    const val = eventProps.get(name);
-    if (!val) throw new Error(`Missing required VEVENT property: ${name}`);
-    return val;
-  };
+  return events;
+}
 
-  return {
-    uid: requireProp('UID'),
-    dtStart: requireProp('DTSTART'),
-    dtEnd: requireProp('DTEND'),
-    dtStamp: requireProp('DTSTAMP'),
-    summary: requireProp('SUMMARY'),
-    location: requireProp('LOCATION'),
-    description: requireProp('DESCRIPTION'),
-    alarmTrigger: alarmProps.get('TRIGGER') ?? null,
-    alarmAction: alarmProps.get('ACTION') ?? null,
-  };
+export function parseIcsEvent(ics: string): ParsedIcsEvent {
+  const events = parseIcsEvents(ics);
+  if (events.length === 0) {
+    throw new Error('Missing VEVENT block');
+  }
+  return events[0];
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Compass, Magnet, Share2 } from 'lucide-react';
+import { Check, Compass, HelpCircle, Magnet, Share2, X } from 'lucide-react';
 import {
   formatMinutesAsClock,
   getGamesInWindow,
@@ -24,6 +24,8 @@ interface RinkTimelineProps {
   snapMessage: string;
   snapCounter: number;
   snapGhost: SnapGhostState | null;
+  highlightedNation?: string;
+  nextPuckLabel?: string;
   onDragChange: (nextStartMin: number, nextDurationMin: number) => void;
   onDragCommit: (finalStartMin: number, finalDurationMin: number, direction?: SnapDirection) => void;
   onSelectDuration: (durationMin: number) => void;
@@ -32,12 +34,15 @@ interface RinkTimelineProps {
   onShareView: () => void;
 }
 
-const DURATION_OPTIONS = [
+const FULL_DAY_MINUTES = 1440;
+const DEFAULT_WINDOW_MINUTES = 240;
+const MIN_DURATION = 150;
+
+const DURATION_PRESETS = [
   { label: '2.5h', minutes: 150 },
   { label: '3h', minutes: 180 },
   { label: '4h', minutes: 240 },
   { label: '6h', minutes: 360 },
-  { label: 'All', ariaLabel: 'Full day', minutes: 1440 },
 ] as const;
 
 const AXIS_TICKS = [
@@ -50,8 +55,6 @@ const AXIS_TICKS = [
   { label: '12 AM', pct: 100 },
 ];
 
-const MIN_DURATION = 150;
-
 function formatCompactClock(totalMinutes: number): string {
   const normalized = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
   const hour24 = Math.floor(normalized / 60);
@@ -62,6 +65,15 @@ function formatCompactClock(totalMinutes: number): string {
   return `${hour12}:${minute < 10 ? `0${minute}` : minute}${suffix}`;
 }
 
+function getCompactIcePuckLabel(game: LocalGameView['game']): string {
+  if (game.round === 'Relegation') return 'REL';
+  if (game.round === 'Quarterfinal') return game.away.code;
+  if (game.round === 'Semifinal') return game.away.code;
+  if (game.round === 'Bronze Medal') return 'Brz';
+  if (game.round === 'Gold Medal') return 'Gold';
+  return `${game.away.code}/${game.home.code}`;
+}
+
 export function RinkTimeline({
   activeDay,
   windowStartMin,
@@ -70,6 +82,8 @@ export function RinkTimeline({
   snapMessage,
   snapCounter,
   snapGhost,
+  highlightedNation = '',
+  nextPuckLabel,
   onDragChange,
   onDragCommit,
   onSelectDuration,
@@ -78,9 +92,14 @@ export function RinkTimeline({
   onShareView,
 }: RinkTimelineProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const helpWrapRef = useRef<HTMLDivElement | null>(null);
+  const helpBtnRef = useRef<HTMLButtonElement | null>(null);
   const [liveDrag, setLiveDrag] = useState<{ start: number; duration: number } | null>(null);
   const [isSnapBloom, setIsSnapBloom] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  const isFullDay = windowDurationMin >= FULL_DAY_MINUTES;
 
   const dragStateRef = useRef<{
     mode: 'move' | 'resize-left' | 'resize-right' | 'scrub' | 'puck-or-move';
@@ -93,6 +112,31 @@ export function RinkTimeline({
     movedPx: number;
     puckGame?: LocalGameView;
   } | null>(null);
+
+  useEffect(() => {
+    if (!helpOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setHelpOpen(false);
+        helpBtnRef.current?.focus();
+      }
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (helpWrapRef.current && !helpWrapRef.current.contains(e.target as Node)) {
+        setHelpOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [helpOpen]);
 
   useEffect(() => {
     if (snapCounter === 0) return;
@@ -132,6 +176,8 @@ export function RinkTimeline({
     mode: 'move' | 'resize-left' | 'resize-right' | 'scrub' | 'puck-or-move',
     puckGame?: LocalGameView
   ) => {
+    if (activeDay.isRestDay) return;
+    if (isFullDay && (mode === 'move' || mode === 'scrub')) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.stopPropagation();
     const target = e.currentTarget as HTMLElement;
@@ -262,13 +308,38 @@ export function RinkTimeline({
     windowDurationMin
   );
   const matchingIds = new Set(matchingGames.map((g) => g.game.id));
+  const matchingCount = matchingGames.length;
+  const totalGames = activeDay.games.length;
+
+  const puckStaggers: (0 | 1)[] = [];
+  for (let i = 0; i < activeDay.games.length; i += 1) {
+    const current = activeDay.games[i];
+    const prev = i > 0 ? activeDay.games[i - 1] : null;
+    if (
+      prev &&
+      current.localMinutesFromMidnight - prev.localMinutesFromMidnight < 165
+    ) {
+      puckStaggers.push(puckStaggers[i - 1] === 0 ? 1 : 0);
+    } else {
+      puckStaggers.push(0);
+    }
+  }
 
   const endLabel =
     windowEndMin >= 1440 ? '12:00 AM (+1d)' : formatMinutesAsClock(windowEndMin);
-  const windowLabel =
-    windowDurationMin >= 1440
-      ? `Full day (${tzAbbr})`
-      : `${formatMinutesAsClock(windowStartMin)} to ${endLabel} (${tzAbbr})`;
+  const windowLabel = isFullDay
+    ? `Full day (${tzAbbr})`
+    : `${formatMinutesAsClock(windowStartMin)} to ${endLabel} (${tzAbbr})`;
+
+  const windowHeading = activeDay.isRestDay
+    ? 'Rest day (no games scheduled)'
+    : windowLabel;
+
+  const deckSubcopy = activeDay.isRestDay
+    ? 'No tournament games are scheduled on this date.'
+    : isFullDay
+      ? `Showing all games on ${activeDay.shortLabel}. Pick a shorter window or click any puck to focus.`
+      : `Drag the lit ice window across ${activeDay.shortLabel} or resize its side tabs`;
 
   const sledTransition = liveDrag
     ? { duration: 0 }
@@ -278,28 +349,101 @@ export function RinkTimeline({
     <section className="rink-deck" aria-label="Interactive ice rink free-time window">
       <div className="rink-deck-header">
         <div className="rink-window-readout">
-          <h2 className="rink-heading tabular" data-testid="window-readout">
-            {windowLabel}
-          </h2>
-          <p className="rink-range-detail">
-            Drag the lit ice window across {activeDay.shortLabel} or resize its side tabs
-          </p>
+          <div className="rink-heading-row">
+            <h2 className="rink-heading tabular" data-testid="window-readout">
+              {windowHeading}
+            </h2>
+            <div ref={helpWrapRef} className="help-anchor">
+              <button
+                ref={helpBtnRef}
+                type="button"
+                className="help-btn"
+                data-testid="rink-help-btn"
+                aria-expanded={helpOpen}
+                aria-controls="rink-help-popover"
+                aria-label="How Rink Window works"
+                onClick={() => setHelpOpen((prev) => !prev)}
+              >
+                <HelpCircle size={14} aria-hidden="true" />
+                <span>Guide</span>
+              </button>
+              {helpOpen && (
+                <div
+                  id="rink-help-popover"
+                  className="help-popover"
+                  data-testid="rink-help-popover"
+                  role="region"
+                  aria-label="Rink Window guide"
+                >
+                  <div className="help-popover-header">
+                    <span className="help-popover-title">Rink Window guide</span>
+                    <button
+                      type="button"
+                      className="help-close-btn"
+                      aria-label="Close guide"
+                      onClick={() => {
+                        setHelpOpen(false);
+                        helpBtnRef.current?.focus();
+                      }}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <ul className="help-popover-list">
+                    <li>
+                      <strong>2.5h duration bars:</strong> Every game lasts about 2.5 hours. A
+                      game fits only when its full bar stays inside the lit window.
+                    </li>
+                    <li>
+                      <strong>Dot colors:</strong> Gold dots mark medal games. Ink dots mark group
+                      and playoff games.
+                    </li>
+                    <li>
+                      <strong>Controls:</strong> Drag or resize the lit window, tap any puck to
+                      center it, or press Left/Right arrows (<code>Shift</code> for 1h,{' '}
+                      <code>[</code> and <code>]</code> to resize).
+                    </li>
+                  </ul>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="rink-deck-sub">
+            <p className="rink-range-detail">{deckSubcopy}</p>
+            {!activeDay.isRestDay && (
+              <span className="rink-fit-cue">Full 2.5h games only</span>
+            )}
+          </div>
         </div>
 
         <div className="duration-bar" role="group" aria-label="Free-time window length">
           <span className="duration-label">Window:</span>
-          {DURATION_OPTIONS.map((opt) => (
+          {DURATION_PRESETS.map((opt) => (
             <button
               key={opt.minutes}
               type="button"
               className="duration-btn tabular"
-              aria-label={'ariaLabel' in opt ? opt.ariaLabel : `${opt.label} window`}
-              aria-pressed={windowDurationMin === opt.minutes}
+              aria-label={`${opt.label} window`}
+              aria-pressed={!activeDay.isRestDay && windowDurationMin === opt.minutes}
+              disabled={activeDay.isRestDay}
               onClick={() => onSelectDuration(opt.minutes)}
             >
               {opt.label}
             </button>
           ))}
+          <span className="duration-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="duration-btn duration-btn-all tabular"
+            aria-label="All day window"
+            aria-pressed={!activeDay.isRestDay && isFullDay}
+            disabled={activeDay.isRestDay}
+            onClick={() =>
+              onSelectDuration(isFullDay ? DEFAULT_WINDOW_MINUTES : FULL_DAY_MINUTES)
+            }
+          >
+            All
+          </button>
         </div>
       </div>
 
@@ -307,7 +451,11 @@ export function RinkTimeline({
         <div
           className="rink-surface"
           data-testid="rink-surface"
-          onPointerDown={(e) => startPointerInteraction(e, 'scrub')}
+          data-rest-day={activeDay.isRestDay ? 'true' : 'false'}
+          onPointerDown={(e) => {
+            if (activeDay.isRestDay) return;
+            startPointerInteraction(e, 'scrub');
+          }}
           onPointerMove={handlePointerMove}
           onPointerUp={finishPointerInteraction}
           onPointerCancel={finishPointerInteraction}
@@ -390,9 +538,11 @@ export function RinkTimeline({
                   className="window-sled"
                   data-testid="window-sled"
                   data-snapped={isSnapBloom}
+                  data-full-day={isFullDay ? 'true' : 'false'}
                   role="slider"
                   tabIndex={0}
                   aria-label="Free-time window on ice rink"
+                  aria-describedby="rink-keyboard-hint"
                   aria-valuemin={0}
                   aria-valuemax={1440 - windowDurationMin}
                   aria-valuenow={windowStartMin}
@@ -413,7 +563,7 @@ export function RinkTimeline({
                 </motion.div>
 
                 {/* Sibling external resize handles at z-index 9 so they ALWAYS hit-test above pucks */}
-                {windowDurationMin < 1440 && (
+                {!isFullDay && (
                   <>
                     <motion.div
                       className="resize-handle resize-handle-left"
@@ -448,13 +598,61 @@ export function RinkTimeline({
               </>
             )}
 
+            {/* Proportional 150-minute duration trails below puck markers */}
+            {activeDay.games.map((gv) => {
+              const startPercent = (gv.localMinutesFromMidnight / 1440) * 100;
+              const rawWidth = (gv.game.durationMinutes / 1440) * 100;
+              const isClamped = startPercent + rawWidth > 100;
+              const clampedWidth = Math.min(rawWidth, Math.max(0, 100 - startPercent));
+              const fits = matchingIds.has(gv.game.id);
+              const isMedal = Boolean(
+                gv.game.isMedalGame ||
+                  gv.game.round === 'Gold Medal' ||
+                  gv.game.round === 'Bronze Medal'
+              );
+              const isNationMatch =
+                Boolean(highlightedNation) &&
+                (gv.game.away.code === highlightedNation ||
+                  gv.game.home.code === highlightedNation);
+              const isNationDim = Boolean(highlightedNation) && !isNationMatch;
+
+              return (
+                <div
+                  key={`trail-${gv.game.id}`}
+                  className="puck-duration-trail"
+                  data-trail-game-id={gv.game.id}
+                  data-in-window={fits ? 'true' : 'false'}
+                  data-medal={isMedal ? 'true' : 'false'}
+                  data-clamped={isClamped ? 'true' : undefined}
+                  data-nation-match={isNationMatch ? 'true' : undefined}
+                  data-nation-dim={isNationDim ? 'true' : undefined}
+                  style={{
+                    left: `${startPercent}%`,
+                    width: `${clampedWidth}%`,
+                  }}
+                  aria-hidden="true"
+                />
+              );
+            })}
+
             {/* Puck-drop markers on the ice (tap selects puck; drag slides window) */}
             {activeDay.games.map((gv, index) => {
               const pct = (gv.localMinutesFromMidnight / 1440) * 100;
               const isActive = matchingIds.has(gv.game.id);
-              const isUpperLane = index % 2 === 0;
+              const isMedal = Boolean(
+                gv.game.isMedalGame ||
+                  gv.game.round === 'Gold Medal' ||
+                  gv.game.round === 'Bronze Medal'
+              );
+              const isNationMatch =
+                Boolean(highlightedNation) &&
+                (gv.game.away.code === highlightedNation ||
+                  gv.game.home.code === highlightedNation);
+              const isNationDim = Boolean(highlightedNation) && !isNationMatch;
+              const staggerLevel = puckStaggers[index] ?? 0;
               const compactTime = formatCompactClock(gv.localMinutesFromMidnight);
               const iceLabel = getIcePuckLabel(gv.game);
+              const compactIceLabel = getCompactIcePuckLabel(gv.game);
               const edgeAlign = pct < 6 ? 'left' : pct > 94 ? 'right' : 'center';
 
               return (
@@ -463,7 +661,10 @@ export function RinkTimeline({
                   type="button"
                   className="puck-marker"
                   data-active={isActive}
-                  data-medal={Boolean(gv.game.isMedalGame)}
+                  data-medal={isMedal}
+                  data-stagger={staggerLevel}
+                  data-nation-match={isNationMatch ? 'true' : undefined}
+                  data-nation-dim={isNationDim ? 'true' : undefined}
                   data-game-id={gv.game.id}
                   style={{ left: `${pct}%` }}
                   aria-label={`Center window on ${gv.game.away.name} vs ${gv.game.home.name} at ${gv.localTimeLabel}`}
@@ -478,47 +679,30 @@ export function RinkTimeline({
                     }
                   }}
                 >
-                  {isUpperLane && (
-                    <span
-                      className="puck-label tabular"
-                      data-edge={edgeAlign}
-                      style={{ bottom: 'calc(100% + 2px)' }}
-                    >
-                      {compactTime}
-                    </span>
-                  )}
+                  <span className="puck-label tabular" data-edge={edgeAlign}>
+                    {compactTime}
+                  </span>
                   <span className="puck-disc" />
-                  {!isUpperLane && (
-                    <span
-                      className="puck-label tabular"
-                      data-edge={edgeAlign}
-                      style={{ top: 'calc(100% + 2px)' }}
-                    >
-                      {compactTime}
-                    </span>
-                  )}
-                  <span
-                    className="puck-matchup-mini"
-                    data-edge={edgeAlign}
-                    style={
-                      isUpperLane
-                        ? { top: 'calc(100% + 4px)' }
-                        : { bottom: 'calc(100% + 4px)' }
-                    }
-                  >
-                    {iceLabel}
+                  <span className="puck-matchup-mini" data-edge={edgeAlign}>
+                    <span className="puck-matchup-full">{iceLabel}</span>
+                    <span className="puck-matchup-compact">{compactIceLabel}</span>
                   </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Clean unobstructed Rest Day overlay */}
+          {/* Clean interactive Rest Day overlay */}
           {activeDay.isRestDay && (
             <div className="rink-rest-banner">
-              <span className="rink-rest-pill">
-                Tournament rest day: tap below to jump to the next puck drop
-              </span>
+              <button
+                type="button"
+                className="rink-rest-btn"
+                data-testid="rink-rest-btn"
+                onClick={onJumpNextPuck}
+              >
+                {nextPuckLabel ? `Jump to ${nextPuckLabel}` : 'Jump to next puck drop'}
+              </button>
             </div>
           )}
         </div>
@@ -537,27 +721,59 @@ export function RinkTimeline({
             </span>
           ))}
         </div>
+
+        {!activeDay.isRestDay && (
+          <p id="rink-keyboard-hint" className="rink-keyboard-hint">
+            Keyboard: Left and Right move 15m, Shift + Arrow moves 1h, [ and ] resize.
+          </p>
+        )}
       </div>
 
       <div className="rink-footer-row">
-        <div
-          className="snap-feedback"
-          data-snapped={Boolean(snapMessage)}
-          data-testid="snap-feedback"
-          role="status"
-          aria-live="polite"
-        >
-          {snapMessage ? (
-            <>
-              <Magnet size={14} aria-hidden="true" />
-              <span>{snapMessage}</span>
-            </>
-          ) : (
-            <span>
-              {matchingGames.length === 0
-                ? 'Empty window: release to snap to the next puck drop'
-                : `${matchingGames.length} of ${activeDay.games.length} game${activeDay.games.length === 1 ? '' : 's'} on ${activeDay.shortLabel} fit your window`}
-            </span>
+        <div className="rink-status-group">
+          <div
+            className="snap-feedback"
+            data-snapped={Boolean(!activeDay.isRestDay && snapMessage)}
+            data-testid="snap-feedback"
+            role="status"
+            aria-live="polite"
+          >
+            {activeDay.isRestDay ? (
+              <span>Rest day: jump ahead to the next scheduled puck drop.</span>
+            ) : snapMessage ? (
+              <>
+                <Magnet size={14} aria-hidden="true" />
+                <span>{snapMessage}</span>
+              </>
+            ) : matchingCount === 0 ? (
+              <span>
+                {liveDrag !== null
+                  ? 'Empty window: release to snap to the next puck drop.'
+                  : 'No full 2.5h games fit this slot. Drag toward a puck or jump to the next puck drop.'}
+              </span>
+            ) : matchingCount < totalGames ? (
+              <span>
+                {matchingCount} of {totalGames} {totalGames === 1 ? 'game' : 'games'}{' '}
+                {matchingCount === 1 ? 'fits' : 'fit'} ({totalGames - matchingCount} outside
+                window)
+              </span>
+            ) : (
+              <span>
+                {matchingCount} of {totalGames} {totalGames === 1 ? 'game' : 'games'}{' '}
+                {matchingCount === 1 ? 'fits' : 'fit'}
+              </span>
+            )}
+          </div>
+
+          {!activeDay.isRestDay && matchingCount > 0 && matchingCount < totalGames && (
+            <button
+              type="button"
+              className="inline-show-all-btn"
+              data-testid="inline-show-all-btn"
+              onClick={() => onSelectDuration(FULL_DAY_MINUTES)}
+            >
+              Show all {totalGames}
+            </button>
           )}
         </div>
 

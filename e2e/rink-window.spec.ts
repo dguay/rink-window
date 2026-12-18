@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { parseIcsEvent } from '../src/lib/ics';
+import { parseIcsEvent, parseIcsEvents } from '../src/lib/ics';
 
 const VIEWPORTS = [
   { name: 'mobile-390', width: 390, height: 844 },
@@ -291,5 +291,169 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
     const bodyText = await page.locator('body').innerText();
     expect(bodyText).not.toContain('—');
     expect(bodyText).not.toContain('·');
+  });
+
+  test('duration trails mark fitting and spilling games accurately and mobile compact puck labels stay visible', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    await expect(
+      page.locator('[data-trail-game-id="g01"][data-in-window="true"]')
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-trail-game-id="g02"][data-in-window="false"]')
+    ).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('[data-game-id="g01"] .puck-matchup-mini')).toBeVisible();
+    await expect(page.locator('[data-game-id="g01"] .puck-matchup-compact')).toBeVisible();
+    await expect(page.locator('[data-game-id="g01"] .puck-matchup-compact')).toHaveText('CZE/NOR');
+  });
+
+  test('rest day shows rest heading, disables duration presets, and jumps to Jan 2 via rink rest button', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2027-01-01&theme=light');
+
+    await expect(page.getByTestId('window-readout')).toHaveText('Rest day (no games scheduled)');
+    const durationBtns = page.locator('.duration-btn');
+    const count = await durationBtns.count();
+    expect(count).toBeGreaterThanOrEqual(5);
+    for (let i = 0; i < count; i += 1) {
+      await expect(durationBtns.nth(i)).toBeDisabled();
+    }
+
+    await page.getByTestId('rink-rest-btn').click();
+    await expect(page.locator('[data-day-key="2027-01-02"]')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(page.getByTestId('game-card-g21')).toBeVisible();
+  });
+
+  test('DayStrip exposes WAI-ARIA tablist and tabpanel semantics with ArrowRight keyboard navigation', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    const tablist = page.getByRole('tablist', { name: 'Tournament dates' });
+    await expect(tablist).toBeVisible();
+    const tabpanel = page.getByRole('tabpanel');
+    await expect(tabpanel).toHaveAttribute('aria-labelledby', 'day-tab-2026-12-26');
+
+    const day1Tab = page.locator('#day-tab-2026-12-26');
+    await expect(day1Tab).toHaveAttribute('role', 'tab');
+    await expect(day1Tab).toHaveAttribute('aria-selected', 'true');
+    await day1Tab.focus();
+    await page.keyboard.press('ArrowRight');
+
+    const day2Tab = page.locator('#day-tab-2026-12-27');
+    await expect(day2Tab).toHaveAttribute('aria-selected', 'true');
+    await expect(day2Tab).toBeFocused();
+    await expect(tabpanel).toHaveAttribute('aria-labelledby', 'day-tab-2026-12-27');
+  });
+
+  test('timezone and selected day persist across page reload', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    await page.getByTestId('timezone-select').selectOption('Europe/Stockholm');
+    await page.locator('[data-day-key="2026-12-28"]').click();
+
+    await expect(page.getByTestId('timezone-select')).toHaveValue('Europe/Stockholm');
+    await expect(page.locator('[data-day-key="2026-12-28"]')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+
+    await page.reload();
+
+    await expect(page.getByTestId('timezone-select')).toHaveValue('Europe/Stockholm');
+    await expect(page.locator('[data-day-key="2026-12-28"]')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+  });
+
+  test('Europe/Stockholm shows Semi / Brz and Gold stage markers and Ends at midnight badge on G06', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&duration=1440&theme=light');
+
+    await expect(page.locator('[data-day-key="2027-01-05"]')).toContainText('Semi / Brz');
+    await expect(page.locator('[data-day-key="2027-01-06"]')).toContainText('Gold');
+    await expect(
+      page.getByTestId('game-card-g06').getByTestId('midnight-crossing-badge')
+    ).toContainText('Ends at midnight');
+  });
+
+  test('multi-game batch .ics export on Full Day downloads a valid 4-event calendar file', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&duration=1440&theme=light');
+
+    const batchBtn = page.getByTestId('batch-ics-btn');
+    await expect(batchBtn).toContainText('Add all 4 (.ics)');
+
+    const downloadPromise = page.waitForEvent('download');
+    await batchBtn.click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('wjc2027-2026-12-26-4-games.ics');
+
+    const icsText = await readFile((await download.path())!, 'utf8');
+    const events = parseIcsEvents(icsText);
+    expect(events).toHaveLength(4);
+    expect(events.every((ev) => ev.alarmTrigger === '-PT15M')).toBe(true);
+  });
+
+  test('team highlighter marks matching days and game cards without hiding other fitting games', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&duration=1440&theme=light');
+
+    await page.getByTestId('nation-select').selectOption('SWE');
+
+    await expect(page.locator('[data-day-key="2026-12-26"]')).toHaveAttribute(
+      'data-nation-match',
+      'true'
+    );
+    await expect(page.getByTestId('game-card-g02')).toHaveAttribute('data-highlighted', 'true');
+    // Other fitting games remain visible (highlight, do not hide)
+    await expect(page.getByTestId('game-card-g01')).toBeVisible();
+    await expect(page.getByTestId('game-card-g03')).toBeVisible();
+    await expect(page.getByTestId('game-card-g04')).toBeVisible();
+  });
+
+  test('guide popover opens, contains zero forbidden punctuation, and closes on Escape', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    const helpBtn = page.getByTestId('rink-help-btn');
+    await helpBtn.click();
+
+    const popover = page.getByTestId('rink-help-popover');
+    await expect(popover).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    const bodyText = await page.locator('body').innerText();
+    expect(bodyText).not.toContain('—');
+    expect(bodyText).not.toContain('·');
+
+    await page.keyboard.press('Escape');
+    await expect(popover).toHaveCount(0);
+    await expect(helpBtn).toBeFocused();
   });
 });

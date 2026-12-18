@@ -10,11 +10,12 @@ interface GameCardProps {
   view: LocalGameView;
   index: number;
   visitorTimeZone: string;
+  isHighlighted?: boolean;
   onCalendarConfirmed: (message: string) => void;
 }
 
 export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard(
-  { view, index, visitorTimeZone, onCalendarConfirmed },
+  { view, index, visitorTimeZone, isHighlighted, onCalendarConfirmed },
   ref
 ) {
   const { game } = view;
@@ -52,6 +53,7 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
       className="game-card"
       data-testid={`game-card-${game.id}`}
       data-medal={Boolean(game.isMedalGame)}
+      data-highlighted={isHighlighted ? 'true' : undefined}
       initial={{ opacity: 0, x: -8 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: 6, transition: { duration: 0.09 } }}
@@ -87,6 +89,12 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
             <span className="crossing-tag" data-testid="midnight-crossing-badge">
               <Clock size={12} aria-hidden="true" />
               <span>Next day for you: {view.localDayShort}</span>
+            </span>
+          )}
+          {!view.crossesFromArenaDate && view.endsAtMidnight && (
+            <span className="crossing-tag" data-testid="midnight-crossing-badge">
+              <Clock size={12} aria-hidden="true" />
+              <span>Ends at midnight</span>
             </span>
           )}
           {!view.crossesFromArenaDate && view.crossesMidnightDuringGame && (
@@ -155,7 +163,7 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
           ) : (
             <>
               <CalendarPlus size={15} aria-hidden="true" />
-              <span>Download .ics</span>
+              <span>Add to Calendar (.ics)</span>
             </>
           )}
         </motion.button>
