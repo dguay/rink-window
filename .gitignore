@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.shots/
+test-results/
+playwright-report/
+.impeccable/
+.taste-skill/
+.DS_Store
+*.tsbuildinfo

@@ -1,0 +1,1451 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background-color: var(--bg-arena);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.48;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background-color: var(--bg-arena);
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--accent-cobalt);
+  color: #ffffff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-cobalt);
+  outline-offset: 2px;
+}
+
+button,
+select,
+a {
+  font-family: inherit;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Swiss Grid Shell */
+.app-shell {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 20px 20px 52px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Architectural Top Header with 2px Swiss Rule */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--border-ink);
+}
+
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+
+.brand-lockup > div {
+  min-width: 0;
+}
+
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  background: var(--surface-deck);
+  border: 2px solid var(--border-ink);
+}
+
+.brand-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 3.6vw, 2.65rem);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  color: var(--ink-primary);
+}
+
+.brand-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  line-height: 1.25;
+}
+
+.topbar-controls {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tz-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface-deck);
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-sm);
+  padding: 6px 9px 6px 10px;
+  color: var(--ink-primary);
+  min-width: 0;
+}
+
+.tz-picker .tz-globe {
+  color: var(--accent-cobalt);
+  flex-shrink: 0;
+}
+
+.tz-picker .tz-chevron {
+  color: var(--ink-secondary);
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.tz-select {
+  appearance: none;
+  background: transparent;
+  border: none;
+  color: var(--ink-primary);
+  font-size: 0.86rem;
+  font-weight: 700;
+  padding-right: 2px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.tz-select option {
+  background: var(--surface-deck);
+  color: var(--ink-primary);
+}
+
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--accent-primary);
+  color: var(--accent-primary-ink);
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.14s ease, transform 0.12s ease;
+}
+
+.theme-btn:hover {
+  opacity: 0.9;
+}
+
+.theme-btn:active {
+  transform: scale(0.98);
+}
+
+/* Swiss Tabular Day Strip */
+.day-strip-section {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.day-strip-scroll {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-subtle) transparent;
+  scroll-snap-type: x proximity;
+}
+
+.day-chip {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 78px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-deck);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  scroll-snap-align: center;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+  isolation: isolate;
+}
+
+.day-chip:hover {
+  border-color: var(--border-ink);
+  color: var(--ink-primary);
+}
+
+.day-chip[data-active="true"] {
+  border: 2px solid var(--border-ink);
+  color: var(--ink-primary);
+  padding: 7px 5px 6px;
+}
+
+.day-chip[data-rest="true"] {
+  border-style: dashed;
+  background: var(--surface-control);
+}
+
+.day-chip-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 1px;
+  background: var(--accent-cobalt-soft);
+  z-index: -1;
+}
+
+.day-chip-weekday {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+  line-height: 1.1;
+}
+
+.day-chip[data-active="true"] .day-chip-weekday {
+  color: var(--accent-cobalt);
+}
+
+.day-chip-date {
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  font-weight: 800;
+  line-height: 1.04;
+  color: var(--ink-primary);
+}
+
+.day-chip-dots {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 10px;
+  margin-top: 1px;
+}
+
+.day-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--border-ink);
+}
+
+.day-dot[data-medal="true"] {
+  background: var(--accent-signal);
+  width: 6px;
+  height: 6px;
+}
+
+.day-rest-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.day-tag {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--accent-signal);
+  line-height: 1;
+}
+
+/* Swiss Rink Stage Deck */
+.rink-deck {
+  background: var(--surface-deck);
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-md);
+  padding: 18px 20px 16px;
+  box-shadow: var(--shadow-floating);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: relative;
+  overflow: hidden;
+}
+
+.rink-deck-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.rink-window-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rink-heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.8vw, 2.1rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+}
+
+.rink-range-detail {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.duration-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.duration-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-right: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.duration-btn {
+  background: var(--surface-deck);
+  color: var(--ink-primary);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.duration-btn:hover {
+  border-color: var(--border-ink);
+  background: var(--surface-control);
+}
+
+.duration-btn[aria-pressed="true"] {
+  background: var(--accent-primary);
+  color: var(--accent-primary-ink);
+  border-color: var(--border-ink);
+}
+
+/* Crisp Architectural Swiss Ice Sheet */
+.rink-stage-outer {
+  position: relative;
+  padding: 2px 0;
+}
+
+.rink-surface {
+  position: relative;
+  height: 158px;
+  border-radius: var(--radius-rink);
+  border: 2px solid var(--border-ink);
+  background: var(--ice-sheet);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: ew-resize;
+}
+
+.rink-surface:active {
+  cursor: grabbing;
+}
+
+/* Subtle daylight overhead frost sheen */
+.rink-floodlight-beams {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    transparent 35%,
+    rgba(13, 23, 38, 0.03) 100%
+  );
+}
+
+.rink-ice-texture {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.45;
+  background-image: repeating-linear-gradient(
+    -15deg,
+    transparent 0px,
+    transparent 11px,
+    var(--ice-frost-sheen) 11px,
+    var(--ice-frost-sheen) 12px
+  );
+}
+
+/* True-geometry Swiss Rink Markings */
+.rink-markings {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rink-line-goal-l,
+.rink-line-goal-r {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ice-line-red);
+  opacity: 0.45;
+}
+.rink-line-goal-l { left: 26px; }
+.rink-line-goal-r { right: 26px; }
+
+.rink-line-blue-l,
+.rink-line-blue-r {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--ice-line-blue);
+  transform: translateX(-50%);
+}
+.rink-line-blue-l { left: 33.333%; }
+.rink-line-blue-r { left: 66.667%; }
+
+.rink-line-center {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 4px;
+  background: var(--ice-line-red);
+  transform: translateX(-50%);
+}
+
+.rink-center-circle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 2px solid var(--ice-line-blue);
+  transform: translate(-50%, -50%);
+}
+
+.rink-center-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ice-line-red);
+  transform: translate(-50%, -50%);
+}
+
+.rink-end-circle {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ice-line-red);
+  opacity: 0.35;
+  transform: translate(-50%, -50%);
+}
+.rink-end-tl { left: 17%; top: 27%; }
+.rink-end-bl { left: 17%; top: 73%; }
+.rink-end-tr { left: 83%; top: 27%; }
+.rink-end-br { left: 83%; top: 73%; }
+
+.rink-crease-l,
+.rink-crease-r {
+  position: absolute;
+  top: 50%;
+  width: 20px;
+  height: 44px;
+  transform: translateY(-50%);
+  background: var(--ice-crease-fill);
+  border: 1.5px solid var(--ice-line-red);
+  opacity: 0.7;
+}
+.rink-crease-l {
+  left: 26px;
+  border-left: none;
+  border-radius: 0 22px 22px 0;
+}
+.rink-crease-r {
+  right: 26px;
+  border-right: none;
+  border-radius: 22px 0 0 22px;
+}
+
+/* Crisp Swiss Signal-Red Detent Pulse on Magnetic Snap */
+.goal-light-bloom {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: var(--accent-signal);
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* Inset 24h coordinate track */
+.rink-track {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 28px;
+  right: 28px;
+}
+
+/* Subtle architectural frost veil outside the locked window */
+.frost-mask {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--ice-frost-veil);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.frost-mask::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    -35deg,
+    transparent 0px,
+    transparent 9px,
+    var(--ice-frost-sheen) 9px,
+    var(--ice-frost-sheen) 10.5px
+  );
+}
+
+.frost-mask-left { left: -28px; }
+.frost-mask-right { right: -28px; }
+
+/* Dashed mechanical ghost frame showing release origin before magnetic detent lock */
+.snap-ghost {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--ink-muted);
+  background: transparent;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Swiss Rink Mechanical Window Sled */
+.window-sled {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 10px;
+  background: var(--ice-window-fill);
+  border: 2.5px solid var(--ice-window-border);
+  z-index: 4;
+  cursor: grab;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.window-sled:active {
+  cursor: grabbing;
+}
+
+.window-sled[data-snapped="true"] {
+  border-color: var(--accent-signal);
+  background: var(--accent-signal-soft);
+}
+
+.window-sled-specular {
+  display: none;
+}
+
+/* External edge resize tabs at z-index 9 above pucks */
+.resize-handle {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ew-resize;
+  z-index: 9;
+  touch-action: none;
+  background: var(--surface-deck);
+  border: 2px solid var(--border-ink);
+  transition: background-color 0.14s ease;
+}
+
+.resize-handle-left {
+  margin-left: -14px;
+  border-right: none;
+  border-radius: 4px 0 0 4px;
+}
+
+.resize-handle-right {
+  margin-left: 0;
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+}
+
+.resize-handle:hover {
+  background: var(--surface-control-hover);
+}
+
+.resize-handle-grip {
+  width: 2px;
+  height: 16px;
+  background: var(--border-ink);
+}
+
+/* Crisp Swiss Geometric Puck Markers */
+.puck-marker {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px;
+  background: transparent;
+  border: none;
+  cursor: grab;
+}
+
+.puck-disc {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface-control);
+  border: 2.5px solid var(--border-ink);
+  transition: transform 0.2s var(--ease-swiss), background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.puck-marker[data-active="true"] .puck-disc {
+  background: var(--accent-signal);
+  border-color: var(--border-ink);
+  transform: scale(1.22);
+}
+
+.puck-marker[data-medal="true"][data-active="true"] .puck-disc {
+  background: var(--accent-gold);
+  border-color: var(--border-ink);
+}
+
+.puck-label {
+  position: absolute;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  background: var(--surface-deck);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-subtle);
+  pointer-events: none;
+  transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.puck-label[data-edge="left"] {
+  left: 0;
+  transform: none;
+}
+
+.puck-label[data-edge="right"] {
+  right: 0;
+  transform: none;
+}
+
+.puck-marker[data-active="true"] .puck-label {
+  color: var(--accent-primary-ink);
+  border-color: var(--border-ink);
+  background: var(--accent-primary);
+}
+
+.puck-matchup-mini {
+  position: absolute;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--rink-base) 90%, transparent);
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.puck-matchup-mini[data-edge="left"] {
+  left: 0;
+  transform: none;
+}
+
+.puck-matchup-mini[data-edge="right"] {
+  right: 0;
+  transform: none;
+}
+
+.puck-marker[data-active="true"] .puck-matchup-mini {
+  color: var(--ink-primary);
+  background: color-mix(in srgb, var(--surface-deck) 92%, transparent);
+}
+
+.rink-rest-banner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  z-index: 8;
+  background: color-mix(in srgb, var(--surface-deck) 55%, transparent);
+}
+
+.rink-rest-pill {
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-deck);
+  border: 2px solid var(--border-ink);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  text-align: center;
+}
+
+/* Exact Percentage-Aligned Hour Axis */
+.rink-axis {
+  position: relative;
+  height: 20px;
+  margin: 7px 28px 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.rink-axis-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.rink-axis-tick[data-first="true"] {
+  transform: translateX(-18%);
+}
+
+.rink-axis-tick[data-last="true"] {
+  transform: translateX(-82%);
+}
+
+/* Status & Detent Feedback Row */
+.rink-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.snap-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 26px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.snap-feedback[data-snapped="true"] {
+  color: var(--accent-signal-ink);
+  background: var(--accent-signal-soft);
+  border: 1px solid var(--accent-signal);
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+}
+
+.snap-feedback[data-snapped="true"] svg {
+  color: var(--accent-signal);
+  flex-shrink: 0;
+}
+
+.rink-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ghost-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface-deck);
+  color: var(--ink-primary);
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-sm);
+  padding: 5px 11px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, transform 0.12s ease;
+}
+
+.ghost-action-btn:hover {
+  background: var(--surface-control);
+}
+
+.ghost-action-btn:active {
+  transform: scale(0.98);
+}
+
+/* Results Ledger Section */
+.results-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.results-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid var(--border-ink);
+}
+
+.results-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 2.5vw, 1.85rem);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+  color: var(--ink-primary);
+}
+
+.results-meta {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.games-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Swiss Sports Schedule Slip (Tabular Row Card) */
+.game-card {
+  background: var(--surface-card);
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-sm);
+  padding: 14px 18px;
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr) auto;
+  gap: 14px 18px;
+  align-items: center;
+  transition: background-color 0.14s ease;
+}
+
+.game-card:hover {
+  background: var(--surface-card-hover);
+}
+
+.game-card[data-medal="true"] {
+  border-width: 2px;
+  border-color: var(--accent-signal);
+}
+
+.game-time-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 14px;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.game-puckdrop {
+  font-family: var(--font-display);
+  font-size: 1.95rem;
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+}
+
+.game-tz-span {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent-cobalt);
+  white-space: nowrap;
+}
+
+.game-arena-ref {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.game-main-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.game-stage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.stage-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  font-size: 0.73rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: var(--surface-control);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-subtle);
+}
+
+.stage-tag[data-medal="true"] {
+  background: var(--accent-signal);
+  color: #ffffff;
+  border-color: var(--accent-signal);
+}
+
+.stage-tag[data-tbd="true"] {
+  background: var(--accent-cobalt-soft);
+  color: var(--ink-primary);
+  border-color: var(--accent-cobalt);
+}
+
+.crossing-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--accent-signal-soft);
+  color: var(--accent-signal-ink);
+  border: 1px solid var(--accent-signal);
+}
+
+.game-number-note {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.matchup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.team-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-name {
+  font-size: 1.14rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  line-height: 1.2;
+}
+
+.matchup-vs {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+}
+
+.venue-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.venue-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tbd-note {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.game-actions-col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 162px;
+}
+
+.cal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.cal-btn:active {
+  transform: scale(0.98);
+}
+
+.cal-btn-primary {
+  background: var(--accent-primary);
+  color: var(--accent-primary-ink);
+  border: 1.5px solid var(--border-ink);
+}
+
+.cal-btn-primary:hover {
+  opacity: 0.9;
+}
+
+.cal-btn-primary[data-confirmed="true"] {
+  background: var(--accent-ok);
+  color: var(--accent-ok-ink);
+  border-color: var(--accent-ok);
+}
+
+.cal-btn-secondary {
+  background: var(--surface-deck);
+  color: var(--ink-primary);
+  border: 1.5px solid var(--border-ink);
+}
+
+.cal-btn-secondary:hover {
+  background: var(--surface-control);
+}
+
+.cal-btn-secondary[data-confirmed="true"] {
+  border-color: var(--accent-ok);
+  color: var(--accent-ok);
+}
+
+/* Empty / Rest Day Slip */
+.empty-window-card {
+  background: var(--surface-card);
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-sm);
+  padding: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.empty-window-copy h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--ink-primary);
+}
+
+.empty-window-copy p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-secondary);
+}
+
+/* Bottom-Center Confirmation Toast */
+.toast-portal {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  pointer-events: none;
+  max-width: calc(100vw - 28px);
+}
+
+.toast-banner {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--surface-deck);
+  color: var(--ink-primary);
+  border: 2px solid var(--accent-ok);
+  border-radius: var(--radius-sm);
+  padding: 9px 15px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-toast);
+}
+
+.toast-icon {
+  color: var(--accent-ok);
+  flex-shrink: 0;
+}
+
+/* Footer */
+.site-footer {
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 2px solid var(--border-ink);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 24px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.footer-links a {
+  color: var(--ink-primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Mobile Responsive (360px - 760px) */
+@media (max-width: 760px) {
+  .app-shell {
+    padding: 12px 12px 44px;
+    gap: 11px;
+  }
+
+  .topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding-bottom: 10px;
+  }
+
+  .brand-lockup {
+    gap: 10px;
+  }
+
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+  }
+
+  .brand-title {
+    font-size: 1.65rem;
+  }
+
+  .brand-subtitle {
+    font-size: 0.76rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar-controls {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .tz-picker {
+    flex: 1;
+    padding: 5px 8px;
+  }
+
+  .tz-select {
+    width: 100%;
+    font-size: 0.82rem;
+  }
+
+  .theme-btn {
+    padding: 5px 11px;
+    font-size: 0.8rem;
+  }
+
+  .day-strip-scroll {
+    padding-right: 18px;
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+  }
+
+  .day-chip {
+    flex: 0 0 64px;
+    min-width: 64px;
+    padding: 6px 5px;
+    gap: 1px;
+  }
+
+  .day-chip[data-active="true"] {
+    padding: 5px 4px;
+  }
+
+  .day-chip-date {
+    font-size: 1.08rem;
+  }
+
+  .rink-deck {
+    padding: 12px 12px 10px;
+    gap: 8px;
+  }
+
+  .rink-heading {
+    font-size: 1.38rem;
+  }
+
+  .rink-range-detail {
+    display: block;
+    font-size: 0.76rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .duration-label {
+    display: none;
+  }
+
+  .duration-bar {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .duration-btn {
+    flex: 1;
+    text-align: center;
+    padding: 4px 5px;
+    font-size: 0.78rem;
+  }
+
+  .rink-surface {
+    height: 118px;
+    border-radius: 18px;
+  }
+
+  .rink-track {
+    left: 22px;
+    right: 22px;
+  }
+
+  .frost-mask-left { left: -22px; }
+  .frost-mask-right { right: -22px; }
+  .rink-line-goal-l { left: 20px; }
+  .rink-line-goal-r { right: 20px; }
+  .rink-crease-l { left: 20px; width: 15px; height: 34px; }
+  .rink-crease-r { right: 20px; width: 15px; height: 34px; }
+  .rink-center-circle { width: 64px; height: 64px; }
+  .rink-end-circle { width: 34px; height: 34px; }
+
+  .rink-axis {
+    margin: 5px 22px 0;
+    font-size: 0.7rem;
+  }
+
+  .resize-handle {
+    width: 13px;
+    height: 36px;
+  }
+  .resize-handle-left { margin-left: -13px; }
+  .resize-handle-right { margin-left: 0; }
+
+  .puck-disc {
+    width: 16px;
+    height: 16px;
+  }
+
+  .puck-matchup-mini {
+    display: none;
+  }
+
+  .rink-footer-row {
+    gap: 6px 8px;
+    padding-top: 6px;
+  }
+
+  .snap-feedback {
+    font-size: 0.8rem;
+    min-height: 22px;
+  }
+
+  .ghost-action-btn {
+    padding: 5px 9px;
+    font-size: 0.78rem;
+  }
+
+  .results-section {
+    gap: 9px;
+  }
+
+  .results-title {
+    font-size: 1.32rem;
+  }
+
+  .results-meta {
+    font-size: 0.8rem;
+  }
+
+  .game-card {
+    grid-template-columns: 1fr;
+    padding: 13px 14px;
+    gap: 10px;
+  }
+
+  .game-time-col {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding-right: 0;
+    padding-bottom: 7px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .game-puckdrop {
+    font-size: 1.65rem;
+  }
+
+  .game-arena-ref {
+    width: 100%;
+    margin-top: 0;
+  }
+
+  .game-actions-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .cal-btn {
+    min-width: 0;
+    width: 100%;
+    padding: 9px 8px;
+    font-size: 0.8rem;
+    gap: 5px;
+  }
+
+  .toast-portal {
+    bottom: 12px;
+    width: calc(100vw - 24px);
+  }
+
+  .toast-banner {
+    width: 100%;
+    justify-content: center;
+    font-size: 0.82rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
