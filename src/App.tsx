@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { CalendarPlus, CheckCircle2, ChevronDown, Globe, Moon, Sun, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  CalendarPlus,
+  CheckCircle2,
+  ChevronDown,
+  Globe,
+  Moon,
+  Sun,
+  X,
+} from 'lucide-react';
 import { GAMES, TOURNAMENT_META } from './data/schedule';
 import { downloadMultiGameIcs } from './lib/ics';
 import {
@@ -22,6 +31,18 @@ import { RinkTimeline, type SnapGhostState } from './components/RinkTimeline';
 import { GameCard } from './components/GameCard';
 
 type ThemeMode = 'dark' | 'light';
+type ToastTone = 'success' | 'warning';
+
+interface ToastState {
+  message: string;
+  tone: ToastTone;
+}
+
+interface SnapUndoState {
+  dayKey: string;
+  startMin: number;
+  durationMin: number;
+}
 
 const FULL_DAY_MINUTES = 1440;
 const DEFAULT_WINDOW_MINUTES = 240;
@@ -128,6 +149,7 @@ export function App() {
     )
   );
   const isDraggingRef = useRef<boolean>(false);
+  const dragOriginRef = useRef<SnapUndoState | null>(null);
   const themeTouchedRef = useRef<boolean>(initialParams.theme !== null);
   const [urlCommitTick, setUrlCommitTick] = useState<number>(0);
 
@@ -177,7 +199,8 @@ export function App() {
   const [snapMessage, setSnapMessage] = useState<string>('');
   const [snapCounter, setSnapCounter] = useState<number>(0);
   const [snapGhost, setSnapGhost] = useState<SnapGhostState | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [snapUndoState, setSnapUndoState] = useState<SnapUndoState | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -216,15 +239,87 @@ export function App() {
     [activeDay.games, windowStartMin, windowDurationMin]
   );
 
-  const nextPuckLabel = useMemo(() => {
-    if (!activeDay.isRestDay) return undefined;
+  const nextPlayDay = useMemo(() => {
+    if (!activeDay.isRestDay) return null;
     const idx = days.findIndex((d) => d.dateKey === activeDay.dateKey);
     const nextDay =
       days.slice(idx + 1).find((d) => !d.isRestDay) ??
       days.find((d) => !d.isRestDay);
-    if (!nextDay || nextDay.games.length === 0) return undefined;
-    return `${nextDay.shortLabel} (${nextDay.games[0].localTimeLabel})`;
+    if (!nextDay || nextDay.games.length === 0) return null;
+    return nextDay;
   }, [activeDay, days]);
+
+  const nextPuckLabel = useMemo(() => {
+    if (!nextPlayDay) return undefined;
+    return `${nextPlayDay.shortLabel} (${nextPlayDay.games[0].localTimeLabel})`;
+  }, [nextPlayDay]);
+
+  const selectedNationName = useMemo(() => {
+    if (!selectedNation) return '';
+    return (
+      PARTICIPATING_NATIONS.find((n) => n.code === selectedNation)?.name ??
+      selectedNation
+    );
+  }, [selectedNation]);
+
+  const isAllTbdDay = useMemo(
+    () =>
+      activeDay.games.length > 0 &&
+      activeDay.games.every((gv) => gv.game.away.isTbd && gv.game.home.isTbd),
+    [activeDay.games]
+  );
+
+  const hasNationOnActiveDay = useMemo(
+    () =>
+      Boolean(selectedNation) &&
+      activeDay.games.some(
+        (gv) =>
+          gv.game.away.code === selectedNation ||
+          gv.game.home.code === selectedNation
+      ),
+    [activeDay.games, selectedNation]
+  );
+
+  const showNationOffdayCue =
+    Boolean(selectedNation) &&
+    !activeDay.isRestDay &&
+    !isAllTbdDay &&
+    !hasNationOnActiveDay;
+
+  const nextNationTarget = useMemo(() => {
+    if (!selectedNation) return null;
+    const idx = days.findIndex((d) => d.dateKey === activeDay.dateKey);
+    const ordered = [...days.slice(idx + 1), ...days.slice(0, idx)];
+    for (const day of ordered) {
+      const matchGame = day.games.find(
+        (gv) =>
+          gv.game.away.code === selectedNation ||
+          gv.game.home.code === selectedNation
+      );
+      if (matchGame) {
+        return { day, game: matchGame };
+      }
+    }
+    return null;
+  }, [days, activeDay.dateKey, selectedNation]);
+
+  const isAtTournamentEnd = useMemo(() => {
+    const lastGameDay = [...days].reverse().find((d) => !d.isRestDay);
+    if (!lastGameDay || activeDay.dateKey !== lastGameDay.dateKey) {
+      return false;
+    }
+    if (windowDurationMin >= FULL_DAY_MINUTES) {
+      return true;
+    }
+    const finalGame =
+      lastGameDay.games.find((gv) => gv.game.id === 'g29') ??
+      lastGameDay.games[lastGameDay.games.length - 1];
+    if (!finalGame) return false;
+    if (matchingGames.some((gv) => gv.game.id === finalGame.game.id)) {
+      return true;
+    }
+    return windowStartMin >= finalGame.localMinutesFromMidnight;
+  }, [days, activeDay.dateKey, windowDurationMin, matchingGames, windowStartMin]);
 
   const detectedTimezoneOptions = useMemo(() => {
     const curatedIds = new Set(CURATED_TIMEZONES.map((item) => item.id));
@@ -252,17 +347,17 @@ export function App() {
       window.clearTimeout(toastTimerRef.current);
       toastTimerRef.current = null;
     }
-    setToastMessage(null);
+    setToast(null);
   }, []);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
+  const showToast = useCallback((message: string, tone: ToastTone = 'success') => {
+    setToast({ message, tone });
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
     toastTimerRef.current = window.setTimeout(() => {
       toastTimerRef.current = null;
-      setToastMessage(null);
+      setToast(null);
     }, TOAST_DWELL_MS);
   }, []);
 
@@ -277,13 +372,18 @@ export function App() {
   useEffect(() => {
     if (initialParams.invalidTz && initialDayOutOfRangeRef.current) {
       showToast(
-        'Requested timezone and date are outside the schedule, showing fallback defaults.'
+        'Requested timezone and date are outside the schedule, showing fallback defaults.',
+        'warning'
       );
     } else if (initialParams.invalidTz) {
-      showToast('Unknown timezone requested, showing your local timezone instead.');
+      showToast(
+        'Unknown timezone requested, showing your local timezone instead.',
+        'warning'
+      );
     } else if (initialDayOutOfRangeRef.current) {
       showToast(
-        'Requested date is outside the tournament schedule, showing opening day.'
+        'Requested date is outside the tournament schedule, showing opening day.',
+        'warning'
       );
     }
   }, [initialParams.invalidTz, showToast]);
@@ -324,6 +424,8 @@ export function App() {
 
   const handleSelectDay = (dateKey: string) => {
     isDraggingRef.current = false;
+    dragOriginRef.current = null;
+    setSnapUndoState(null);
     setActiveDayKey(dateKey);
     const targetDay = days.find((d) => d.dateKey === dateKey);
     if (targetDay && targetDay.games.length > 0) {
@@ -352,6 +454,8 @@ export function App() {
   const handleTimeZoneChange = (nextTz: string) => {
     if (!isValidTimeZone(nextTz)) return;
     isDraggingRef.current = false;
+    dragOriginRef.current = null;
+    setSnapUndoState(null);
     try {
       window.localStorage.setItem(TZ_STORAGE_KEY, nextTz);
     } catch {
@@ -377,6 +481,13 @@ export function App() {
   };
 
   const handleDragChange = (nextStart: number, nextDuration: number) => {
+    if (!isDraggingRef.current) {
+      dragOriginRef.current = {
+        dayKey: activeDay.dateKey,
+        startMin: windowStartMin,
+        durationMin: windowDurationMin,
+      };
+    }
     isDraggingRef.current = true;
     setWindowStartMin(nextStart);
     setWindowDurationMin(nextDuration);
@@ -386,8 +497,15 @@ export function App() {
   const handleDragCommit = (
     finalStart: number,
     finalDuration: number,
-    direction: SnapDirection = 'forward'
+    direction: SnapDirection = 'forward',
+    recordUndo = true
   ) => {
+    const origin: SnapUndoState = dragOriginRef.current ?? {
+      dayKey: activeDay.dateKey,
+      startMin: windowStartMin,
+      durationMin: windowDurationMin,
+    };
+    dragOriginRef.current = null;
     isDraggingRef.current = false;
     setUrlCommitTick((t) => t + 1);
     const snap = resolveMagneticSnap(
@@ -400,6 +518,7 @@ export function App() {
 
     if (snap.snapped) {
       const nextCounter = snapCounter + 1;
+      setSnapUndoState(recordUndo ? origin : null);
       setSnapGhost({
         id: nextCounter,
         startMin: finalStart,
@@ -413,6 +532,7 @@ export function App() {
       return;
     }
 
+    setSnapUndoState(null);
     setWindowStartMin(finalStart);
     setWindowDurationMin(finalDuration);
     setSnapMessage('');
@@ -420,15 +540,19 @@ export function App() {
 
   const handleSelectDuration = (nextDuration: number) => {
     if (activeDay.isRestDay) return;
+    dragOriginRef.current = null;
+    setSnapUndoState(null);
     const clampedStart =
       nextDuration >= FULL_DAY_MINUTES
         ? 0
         : Math.min(windowStartMin, FULL_DAY_MINUTES - nextDuration);
-    handleDragCommit(clampedStart, nextDuration);
+    handleDragCommit(clampedStart, nextDuration, 'forward', false);
   };
 
   const handleSelectPuck = (gv: LocalGameView) => {
     isDraggingRef.current = false;
+    dragOriginRef.current = null;
+    setSnapUndoState(null);
     const duration =
       windowDurationMin >= FULL_DAY_MINUTES
         ? DEFAULT_WINDOW_MINUTES
@@ -442,8 +566,26 @@ export function App() {
     );
   };
 
+  const handleUndoSnap = () => {
+    if (!snapUndoState) return;
+    isDraggingRef.current = false;
+    dragOriginRef.current = null;
+    setActiveDayKey(snapUndoState.dayKey);
+    setWindowStartMin(snapUndoState.startMin);
+    setWindowDurationMin(snapUndoState.durationMin);
+    setSnapUndoState(null);
+    setSnapGhost(null);
+    setSnapMessage('Restored previous window.');
+  };
+
   const handleJumpNextPuck = () => {
     isDraggingRef.current = false;
+    dragOriginRef.current = null;
+    const previousWindow: SnapUndoState = {
+      dayKey: activeDay.dateKey,
+      startMin: windowStartMin,
+      durationMin: windowDurationMin,
+    };
     const matchedIds = new Set(matchingGames.map((g) => g.game.id));
     const lastMatchedStart =
       matchingGames.length > 0
@@ -463,6 +605,7 @@ export function App() {
         targetDuration,
         laterSameDay.game.durationMinutes
       );
+      setSnapUndoState(previousWindow);
       setSnapGhost({
         id: snapCounter + 1,
         startMin: windowStartMin,
@@ -478,11 +621,12 @@ export function App() {
     }
 
     const idx = days.findIndex((d) => d.dateKey === activeDay.dateKey);
-    const nextDay =
-      days.slice(idx + 1).find((d) => !d.isRestDay) ??
-      days.find((d) => !d.isRestDay);
+    const upcomingDay = days.slice(idx + 1).find((d) => !d.isRestDay);
+    const wrappedToStart = !upcomingDay;
+    const nextDay = upcomingDay ?? days.find((d) => !d.isRestDay);
     if (nextDay && nextDay.games.length > 0) {
       const firstGame = nextDay.games[0];
+      setSnapUndoState(previousWindow);
       setSnapCounter((c) => c + 1);
       setActiveDayKey(nextDay.dateKey);
       setWindowDurationMin(targetDuration);
@@ -496,12 +640,43 @@ export function App() {
             )
       );
       setSnapMessage(
-        `Jumped to ${nextDay.shortLabel} at ${firstGame.localTimeLabel} (${firstGame.game.away.code} vs ${firstGame.game.home.code})`
+        wrappedToStart
+          ? `End of tournament reached. Wrapped to Opening Day: ${nextDay.shortLabel} at ${firstGame.localTimeLabel} (${firstGame.game.away.code} vs ${firstGame.game.home.code})`
+          : `Jumped to ${nextDay.shortLabel} at ${firstGame.localTimeLabel} (${firstGame.game.away.code} vs ${firstGame.game.home.code})`
       );
     }
   };
 
-  const handleShareView = async () => {
+  const handleJumpToNationGame = () => {
+    if (!nextNationTarget) return;
+    isDraggingRef.current = false;
+    dragOriginRef.current = null;
+    setSnapUndoState({
+      dayKey: activeDay.dateKey,
+      startMin: windowStartMin,
+      durationMin: windowDurationMin,
+    });
+    const isFullDay = windowDurationMin >= FULL_DAY_MINUTES;
+    const targetDuration = isFullDay ? FULL_DAY_MINUTES : windowDurationMin;
+    const { day, game } = nextNationTarget;
+    setSnapCounter((c) => c + 1);
+    setActiveDayKey(day.dateKey);
+    setWindowDurationMin(targetDuration);
+    setWindowStartMin(
+      isFullDay
+        ? 0
+        : centerWindowOnGame(
+            game.localMinutesFromMidnight,
+            targetDuration,
+            game.game.durationMinutes
+          )
+    );
+    setSnapMessage(
+      `Jumped to ${day.shortLabel} at ${game.localTimeLabel} (${game.game.away.code} vs ${game.game.home.code})`
+    );
+  };
+
+  const handleShareView = async (): Promise<'copied' | 'fallback'> => {
     const url = new URL(window.location.href);
     url.searchParams.set('tz', timeZone);
     url.searchParams.set('day', activeDay.dateKey);
@@ -524,9 +699,11 @@ export function App() {
         throw new Error('unavailable');
       }
       await navigator.clipboard.writeText(shareStr);
-      showToast('Shareable window link copied.');
+      showToast('Shareable window link copied.', 'success');
+      return 'copied';
     } catch {
-      showToast('Link updated in address bar to copy.');
+      showToast('Link updated in address bar to copy.', 'warning');
+      return 'fallback';
     }
   };
 
@@ -632,6 +809,45 @@ export function App() {
               <ChevronDown size={14} className="tz-chevron" aria-hidden="true" />
             </label>
 
+            <div
+              className="nation-picker"
+              data-active={selectedNation ? 'true' : 'false'}
+            >
+              <span className="nation-picker-label">Highlight</span>
+              <select
+                className="nation-select"
+                data-testid="nation-select"
+                aria-label="Highlight team"
+                value={selectedNation}
+                onChange={(e) => {
+                  isDraggingRef.current = false;
+                  setSelectedNation(e.target.value);
+                }}
+              >
+                <option value="">All teams</option>
+                {PARTICIPATING_NATIONS.map((nation) => (
+                  <option key={nation.code} value={nation.code}>
+                    {nation.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} className="nation-chevron" aria-hidden="true" />
+              {selectedNation && (
+                <button
+                  type="button"
+                  className="nation-clear-btn"
+                  data-testid="nation-clear-btn"
+                  aria-label="Clear team highlight"
+                  onClick={() => {
+                    isDraggingRef.current = false;
+                    setSelectedNation('');
+                  }}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
             <button
               type="button"
               className="theme-btn"
@@ -681,6 +897,10 @@ export function App() {
               snapGhost={snapGhost}
               highlightedNation={selectedNation}
               nextPuckLabel={nextPuckLabel}
+              canUndoSnap={snapUndoState !== null}
+              onUndoSnap={handleUndoSnap}
+              isAtTournamentEnd={isAtTournamentEnd}
+              showEmptyRecoveryCard={!activeDay.isRestDay && matchingGames.length === 0}
               onDragChange={handleDragChange}
               onDragCommit={handleDragCommit}
               onSelectDuration={handleSelectDuration}
@@ -693,42 +913,24 @@ export function App() {
             <div className="results-header">
               <div className="results-heading-group">
                 <h2 className="results-title" data-testid="results-heading">
-                  {matchingGames.length > 0
-                    ? `${matchingGames.length} game${matchingGames.length === 1 ? '' : 's'} fit${matchingGames.length === 1 ? 's' : ''} your window`
-                    : 'No games fit this window'}
+                  {activeDay.isRestDay
+                    ? 'Rest day'
+                    : matchingGames.length > 0
+                      ? `${matchingGames.length} game${matchingGames.length === 1 ? '' : 's'} fit${matchingGames.length === 1 ? 's' : ''} your window`
+                      : 'No games fit this window'}
                 </h2>
                 <div className="results-cues">
                   <span className="results-meta tabular">
                     {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
                   </span>
-                  <span className="results-cue">15m reminder included</span>
-                  <span className="results-cue">Spoiler-free schedule</span>
+                  {!activeDay.isRestDay && matchingGames.length > 0 && (
+                    <span className="results-reminder-note">15m reminder included</span>
+                  )}
                 </div>
               </div>
 
-              <div className="results-actions">
-                <label className="nation-picker">
-                  <select
-                    className="nation-select"
-                    data-testid="nation-select"
-                    aria-label="Highlight team"
-                    value={selectedNation}
-                    onChange={(e) => {
-                      isDraggingRef.current = false;
-                      setSelectedNation(e.target.value);
-                    }}
-                  >
-                    <option value="">All teams</option>
-                    {PARTICIPATING_NATIONS.map((nation) => (
-                      <option key={nation.code} value={nation.code}>
-                        {nation.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={14} className="nation-chevron" aria-hidden="true" />
-                </label>
-
-                {matchingGames.length > 1 && (
+              {matchingGames.length > 1 && (
+                <div className="results-actions">
                   <button
                     type="button"
                     className="ghost-action-btn batch-ics-btn"
@@ -736,11 +938,29 @@ export function App() {
                     onClick={handleDownloadAllIcs}
                   >
                     <CalendarPlus size={14} aria-hidden="true" />
-                    <span>Add all {matchingGames.length} (.ics)</span>
+                    <span>Add all {matchingGames.length} games (.ics)</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {showNationOffdayCue && (
+              <div className="nation-offday-cue" data-testid="nation-offday-cue">
+                <span>
+                  {selectedNationName} has no scheduled games on {activeDay.shortLabel}.
+                </span>
+                {nextNationTarget && (
+                  <button
+                    type="button"
+                    className="nation-jump-btn"
+                    data-testid="nation-jump-btn"
+                    onClick={handleJumpToNationGame}
+                  >
+                    Jump to {nextNationTarget.day.shortLabel}
                   </button>
                 )}
               </div>
-            </div>
+            )}
 
             <div className="games-list" data-testid="games-list">
               <AnimatePresence mode="popLayout" initial={false}>
@@ -771,20 +991,41 @@ export function App() {
                     transition={{ type: 'spring', stiffness: 400, damping: 32 }}
                   >
                     <div className="empty-window-copy">
-                      <h3>Ice is quiet during this slot</h3>
+                      <h3>
+                        {activeDay.isRestDay
+                          ? 'Tournament rest day'
+                          : 'Ice is quiet during this slot'}
+                      </h3>
                       <p>
                         {activeDay.isRestDay
-                          ? `${activeDay.longLabel} is a tournament rest day with no scheduled puck drops.`
+                          ? nextPlayDay
+                            ? `${activeDay.longLabel} is a tournament rest day. Play resumes ${nextPlayDay.shortLabel} with ${nextPlayDay.games.length} ${nextPlayDay.games.length === 1 ? 'game' : 'games'} starting at ${nextPlayDay.games[0].localTimeLabel}.`
+                            : `${activeDay.longLabel} is a tournament rest day with no scheduled puck drops.`
                           : 'No full 2.5h games fit this window. Drag toward a puck on the ice, widen your window, or jump to the next scheduled puck drop.'}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      className="cal-btn cal-btn-primary"
-                      onClick={handleJumpNextPuck}
-                    >
-                      Jump to next puck drop
-                    </button>
+                    {!activeDay.isRestDay && (
+                      <div className="empty-window-actions">
+                        <button
+                          type="button"
+                          className="cal-btn cal-btn-primary"
+                          onClick={handleJumpNextPuck}
+                        >
+                          Jump to next puck drop
+                        </button>
+                        {activeDay.games.length > 0 && (
+                          <button
+                            type="button"
+                            className="cal-btn cal-btn-secondary"
+                            data-testid="empty-show-all-btn"
+                            onClick={() => handleSelectDuration(FULL_DAY_MINUTES)}
+                          >
+                            Show all {activeDay.games.length}{' '}
+                            {activeDay.games.length === 1 ? 'game' : 'games'}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -817,18 +1058,23 @@ export function App() {
 
         <div className="toast-portal" aria-live="polite">
           <AnimatePresence>
-            {toastMessage && (
+            {toast && (
               <motion.div
-                key={toastMessage}
+                key={`${toast.tone}:${toast.message}`}
                 className="toast-banner"
                 data-testid="calendar-toast"
+                data-tone={toast.tone}
                 initial={{ opacity: 0, y: 16, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 10, scale: 0.96 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 32 }}
               >
-                <CheckCircle2 size={17} className="toast-icon" aria-hidden="true" />
-                <span>{toastMessage}</span>
+                {toast.tone === 'warning' ? (
+                  <AlertTriangle size={17} className="toast-icon" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 size={17} className="toast-icon" aria-hidden="true" />
+                )}
+                <span>{toast.message}</span>
                 <button
                   type="button"
                   className="toast-dismiss-btn"

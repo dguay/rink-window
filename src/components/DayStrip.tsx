@@ -1,5 +1,6 @@
-import { Fragment, useEffect, useMemo, useRef } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
+import { TEAMS } from '../data/schedule';
 import type { LocalTournamentDay } from '../lib/time';
 
 interface DayStripProps {
@@ -7,6 +8,7 @@ interface DayStripProps {
   activeDayKey: string;
   onSelectDay: (dateKey: string) => void;
   highlightedNation?: string;
+  highlightedNationName?: string;
 }
 
 export function getStageMarker(day: LocalTournamentDay): string | null {
@@ -18,7 +20,7 @@ export function getStageMarker(day: LocalTournamentDay): string | null {
 
   if (hasGold && hasBronze) return 'Medals';
   if (hasGold) return 'Gold';
-  if (hasBronze && hasSemi) return 'Semi / Brz';
+  if (hasBronze && hasSemi) return 'SF + Bronze';
   if (hasBronze) return 'Bronze';
   if (hasSemi) return 'Semis';
   if (hasQf) return 'QFs';
@@ -39,10 +41,26 @@ export function DayStrip({
   activeDayKey,
   onSelectDay,
   highlightedNation = '',
+  highlightedNationName = '',
 }: DayStripProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const mountedRef = useRef(false);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const highlightedNationLabel = highlightedNation
+    ? highlightedNationName || TEAMS[highlightedNation]?.name || highlightedNation
+    : '';
+
+  const updateScrollFades = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const nextLeft = el.scrollLeft > 2;
+    const nextRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setCanScrollLeft((prev) => (prev === nextLeft ? prev : nextLeft));
+    setCanScrollRight((prev) => (prev === nextRight ? prev : nextRight));
+  }, []);
 
   const firstPostPrelimIndex = useMemo(() => {
     let seenPrelim = false;
@@ -70,6 +88,28 @@ export function DayStrip({
   useEffect(() => {
     const container = listRef.current;
     if (!container) return;
+    updateScrollFades();
+    const rafId = window.requestAnimationFrame(updateScrollFades);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        updateScrollFades();
+      });
+      observer.observe(container);
+    }
+    window.addEventListener('resize', updateScrollFades);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      window.removeEventListener('resize', updateScrollFades);
+    };
+  }, [days, updateScrollFades]);
+
+  useEffect(() => {
+    const container = listRef.current;
+    if (!container) return;
     const activeBtn = container.querySelector<HTMLElement>(
       `[data-day-key="${activeDayKey}"]`
     );
@@ -81,7 +121,9 @@ export function DayStrip({
       block: 'nearest',
     });
     mountedRef.current = true;
-  }, [activeDayKey]);
+    const rafId = window.requestAnimationFrame(updateScrollFades);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeDayKey, updateScrollFades]);
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (days.length === 0) return;
@@ -110,20 +152,47 @@ export function DayStrip({
         className="day-strip-scroll"
         role="tablist"
         aria-label="Tournament dates"
+        data-fade-left={canScrollLeft ? 'true' : 'false'}
+        data-fade-right={canScrollRight ? 'true' : 'false'}
+        onScroll={updateScrollFades}
       >
         {days.map((day, index) => {
           const isActive = day.dateKey === activeDayKey;
           const stageMarker = getStageMarker(day);
-          const hasMedalGame = day.games.some((g) => isMedalGameEntry(g.game));
-          const hasNation =
+          const medalCount = day.games.filter((g) => isMedalGameEntry(g.game)).length;
+          const hasMedalGame = medalCount > 0;
+          const isAllTbdDay =
+            day.games.length > 0 &&
+            day.games.every((g) => g.game.away.isTbd && g.game.home.isTbd);
+          const isNationMatch =
             Boolean(highlightedNation) &&
             day.games.some(
               (g) =>
                 g.game.away.code === highlightedNation ||
                 g.game.home.code === highlightedNation
             );
-          const isNationDim =
-            Boolean(highlightedNation) && !hasNation && !day.isRestDay;
+          const isNationDim = Boolean(
+            highlightedNation && !day.isRestDay && !isAllTbdDay && !isNationMatch
+          );
+
+          const ariaDetails: string[] = [];
+          if (day.isRestDay) {
+            ariaDetails.push('Rest day, no games');
+          } else {
+            const gameCountLabel = `${day.games.length} ${day.games.length === 1 ? 'game' : 'games'}`;
+            ariaDetails.push(
+              medalCount > 0
+                ? `${gameCountLabel} (${medalCount} medal ${medalCount === 1 ? 'game' : 'games'})`
+                : gameCountLabel
+            );
+          }
+          if (stageMarker) {
+            ariaDetails.push(stageMarker);
+          }
+          if (isNationMatch && highlightedNationLabel) {
+            ariaDetails.push(`includes ${highlightedNationLabel}`);
+          }
+          const chipAriaLabel = `${day.longLabel}: ${ariaDetails.join(', ')}`;
 
           return (
             <Fragment key={day.dateKey}>
@@ -148,10 +217,11 @@ export function DayStrip({
                 tabIndex={isActive ? 0 : -1}
                 aria-selected={isActive}
                 aria-controls="rink-schedule-panel"
+                aria-label={chipAriaLabel}
                 data-active={isActive}
                 data-rest={day.isRestDay}
                 data-medal={hasMedalGame ? 'true' : undefined}
-                data-nation-match={hasNation ? 'true' : undefined}
+                data-nation-match={isNationMatch ? 'true' : undefined}
                 data-nation-dim={isNationDim ? 'true' : undefined}
                 data-day-key={day.dateKey}
                 className="day-chip"
