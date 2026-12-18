@@ -3,7 +3,7 @@ dist/
 .shots/
 test-results/
 playwright-report/
-.impeccable/
+.impeccable/config.local.json
 .taste-skill/
 .DS_Store
 *.tsbuildinfo
