@@ -318,7 +318,7 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=America/Edmonton&day=2027-01-01&theme=light');
 
-    await expect(page.getByTestId('window-readout')).toHaveText('Rest day (no games scheduled)');
+    await expect(page.getByTestId('window-readout')).toHaveText('Rest day (Fri, Jan 1)');
     const durationBtns = page.locator('.duration-btn');
     const count = await durationBtns.count();
     expect(count).toBeGreaterThanOrEqual(5);
@@ -379,13 +379,13 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
     );
   });
 
-  test('Europe/Stockholm shows SF + Bronze and Gold stage markers and Ends at midnight badge on G06', async ({
+  test('Europe/Stockholm shows SF/BRZ and Gold stage markers and Ends at midnight badge on G06', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&duration=1440&theme=light');
 
-    await expect(page.locator('[data-day-key="2027-01-05"]')).toContainText('SF + Bronze');
+    await expect(page.locator('[data-day-key="2027-01-05"]')).toContainText('SF/BRZ');
     await expect(page.locator('[data-day-key="2027-01-06"]')).toContainText('Gold');
     await expect(
       page.getByTestId('game-card-g06').getByTestId('midnight-crossing-badge')
@@ -443,7 +443,7 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
 
     const drawer = page.getByTestId('rink-help-popover');
     await expect(drawer).toBeVisible();
-    await expect(drawer).toHaveAttribute('role', 'dialog');
+    await expect(drawer).toHaveAttribute('role', 'region');
     await expect(helpBtn).toHaveAttribute('aria-controls', 'rink-help-popover');
 
     // Focus must move inside the guide dialog
@@ -491,7 +491,7 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
     );
   });
 
-  test('focusing window sled causes 0px vertical layout shift on results-section', async ({
+  test('focusing window sled causes 0px vertical layout shift and 0px hint overlap with axis or rink', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
@@ -501,13 +501,28 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
     const before = await results.boundingBox();
     expect(before).not.toBeNull();
 
-    // Use keyboard Tab / focus so :focus-visible engages
+    // Use focus so :focus-visible engages
     await page.getByTestId('window-sled').focus();
     await page.waitForTimeout(80);
 
     const after = await results.boundingBox();
     expect(after).not.toBeNull();
     expect(Math.abs(after!.y - before!.y)).toBe(0);
+
+    const hintMetrics = await page.evaluate(() => {
+      const hint = document.querySelector('.rink-keyboard-hint')?.getBoundingClientRect();
+      const axis = document.querySelector('.rink-axis-desktop')?.getBoundingClientRect();
+      const rink = document.querySelector('[data-testid="rink-surface"]')?.getBoundingClientRect();
+      if (!hint || !axis || !rink) return null;
+      return {
+        hintTop: hint.top,
+        axisBottom: axis.bottom,
+        rinkBottom: rink.bottom,
+      };
+    });
+    expect(hintMetrics).not.toBeNull();
+    expect(hintMetrics!.hintTop).toBeGreaterThanOrEqual(hintMetrics!.axisBottom - 0.5);
+    expect(hintMetrics!.hintTop).toBeGreaterThanOrEqual(hintMetrics!.rinkBottom);
   });
 
   test('360px CalendarPlus icon renders uncrushed (>=14px) and 390px staggered puck labels have 0px vertical overlap', async ({
@@ -622,5 +637,212 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
       expect(text).not.toContain('—');
       expect(text).not.toContain('·');
     }
+  });
+
+  test('24h clock toggle switches displayed times to 12:00 and 00:00 and persists across reload via ?clock=24', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    const clockBtn = page.getByTestId('clock-toggle-btn');
+    await expect(clockBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('game-card-g01')).toContainText('12:00 PM');
+
+    await clockBtn.click();
+    await expect(clockBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(clockBtn).toHaveText('24h');
+    await expect(page).toHaveURL(/clock=24/);
+    await expect(page.getByTestId('game-card-g01').locator('.game-puckdrop')).toHaveText('12:00');
+    await expect(page.locator('.rink-axis-desktop')).toContainText('00:00');
+
+    await page.reload();
+    await expect(page.getByTestId('clock-toggle-btn')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('game-card-g01').locator('.game-puckdrop')).toHaveText('12:00');
+
+    await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&start=0&duration=240&clock=24&theme=light');
+    await expect(page.getByTestId('game-card-g03').locator('.game-puckdrop')).toHaveText('00:00');
+  });
+
+  test('TBD playoff and medal cards show 5A/5B, PLAYOFF tag, SF1 L vs SF1 W emblems, and non-duplicated venue note', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2027-01-02&duration=1440&theme=light');
+
+    const relCard = page.getByTestId('game-card-g21');
+    await expect(relCard.locator('.nation-emblem')).toHaveCount(2);
+    await expect(relCard.locator('.nation-emblem').nth(0)).toContainText('5A');
+    await expect(relCard.locator('.nation-emblem').nth(1)).toContainText('5B');
+
+    await expect(page.getByTestId('game-card-g22').locator('.stage-tag')).toHaveText('PLAYOFF');
+
+    await page.goto('/?tz=America/Edmonton&day=2027-01-05&duration=1440&theme=light');
+    const bronzeCard = page.getByTestId('game-card-g28');
+    const goldCard = page.getByTestId('game-card-g29');
+    await expect(bronzeCard.locator('.nation-emblem').nth(0)).toContainText('SF1 L');
+    await expect(goldCard.locator('.nation-emblem').nth(0)).toContainText('SF1 W');
+
+    const bronzeNote = await bronzeCard.locator('.tbd-note').innerText();
+    const goldNote = await goldCard.locator('.tbd-note').innerText();
+    expect(bronzeNote).not.toMatch(/at Rogers Place/i);
+    expect(goldNote).not.toMatch(/at Rogers Place/i);
+  });
+
+  test('team optgroups, full-team Sweden .ics export, and Sweden pinning on Dec 27 Stockholm Full Day', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&duration=1440&theme=light');
+
+    const optgroupLabels = await page
+      .locator('[data-testid="nation-select"] optgroup')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('label')));
+    expect(optgroupLabels).toEqual(['Group A', 'Group B']);
+
+    await page.getByTestId('nation-select').selectOption('SWE');
+
+    const firstCardTestId = await page
+      .locator('[data-testid="games-list"] article')
+      .first()
+      .getAttribute('data-testid');
+    expect(firstCardTestId).toBe('game-card-g06');
+    await expect(page.getByTestId('game-card-g06')).toHaveAttribute('data-highlighted', 'true');
+
+    const nationIcsBtn = page.getByTestId('nation-ics-btn');
+    await expect(nationIcsBtn).toContainText('Add all 4 Sweden games (.ics)');
+
+    const downloadPromise = page.waitForEvent('download');
+    await nationIcsBtn.click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('wjc2027-swe-4-games.ics');
+
+    const icsText = await readFile((await download.path())!, 'utf8');
+    const events = parseIcsEvents(icsText);
+    expect(events).toHaveLength(4);
+    expect(events.every((ev) => ev.alarmTrigger === '-PT15M')).toBe(true);
+  });
+
+  test('invalid query params show persistent role="alert" warning toast', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&team=XYZ&start=9999&theme=light');
+
+    const toast = page.getByTestId('calendar-toast');
+    await expect(toast).toBeVisible();
+    await expect(toast).toHaveAttribute('role', 'alert');
+    await expect(toast).toHaveAttribute('data-tone', 'warning');
+    await expect(toast).toContainText(/team/i);
+    await expect(toast).toContainText(/start time/i);
+
+    await page.getByRole('button', { name: 'Dismiss notification' }).click();
+    await expect(toast).toHaveCount(0);
+  });
+
+  test('smooth 2.5h shrink, All-mode puck Undo via z key, ? Guide shortcut, and skip link target', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    await expect(page.locator('.skip-link')).toHaveAttribute('href', '#matching-games');
+
+    // Smooth 2.5h shrink keeps G01 matched without triggering magnetic snap feedback
+    await page.getByRole('button', { name: '2.5h window' }).click();
+    await expect(page.getByTestId('game-card-g01')).toBeVisible();
+    await expect(page.getByTestId('snap-feedback')).not.toHaveAttribute('data-snapped', 'true');
+
+    // Switch to All day, click a puck to narrow -> Undo button appears, z restores Full Day
+    await page.getByRole('button', { name: 'All day window' }).click();
+    const sled = page.getByTestId('window-sled');
+    await expect(sled).toHaveAttribute('data-full-day', 'true');
+
+    await page.locator('[data-game-id="g02"]').click();
+    await expect(sled).toHaveAttribute('data-full-day', 'false');
+    await expect(page.getByTestId('undo-snap-btn')).toBeVisible();
+
+    await page.keyboard.press('z');
+    await expect(sled).toHaveAttribute('data-full-day', 'true');
+    await expect(page.getByTestId('undo-snap-btn')).toHaveCount(0);
+
+    // '?' key toggles Guide drawer open and closed
+    await page.keyboard.press('?');
+    await expect(page.getByTestId('rink-help-popover')).toBeVisible();
+    await page.keyboard.press('?');
+    await expect(page.getByTestId('rink-help-popover')).toHaveCount(0);
+  });
+
+  test('mobile 390px has zero overlapping ::before hit aprons, compact 6h axis, and SVK/SWE inside rink bounds', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-27&team=SWE&theme=light');
+
+    await expect(page.locator('.rink-axis-compact')).toBeVisible();
+    await expect(page.locator('.rink-axis-desktop')).toBeHidden();
+
+    // Trigger Undo button so we also verify .undo-snap-btn::before vs .ghost-action-btn::before
+    await page.getByTestId('next-puck-btn').click();
+    await expect(page.getByTestId('undo-snap-btn')).toBeVisible();
+
+    const geometry = await page.evaluate(() => {
+      const beforeBox = (selector: string) => {
+        const el = document.querySelector(selector);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        const cs = window.getComputedStyle(el, '::before');
+        if (!cs || cs.content === 'none') {
+          return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+        }
+        const topOff = parseFloat(cs.top) || 0;
+        const bottomOff = parseFloat(cs.bottom) || 0;
+        const leftOff = parseFloat(cs.left) || 0;
+        const rightOff = parseFloat(cs.right) || 0;
+        return {
+          top: r.top + topOff,
+          bottom: r.bottom - bottomOff,
+          left: r.left + leftOff,
+          right: r.right - rightOff,
+        };
+      };
+      const overlaps = (
+        a: { top: number; bottom: number; left: number; right: number } | null,
+        b: { top: number; bottom: number; left: number; right: number } | null
+      ) => {
+        if (!a || !b) return -1;
+        const xOv = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const yOv = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        return xOv > 0 && yOv > 0 ? Math.min(xOv, yOv) : 0;
+      };
+
+      const themeApron = beforeBox('.theme-btn');
+      const nationClearApron = beforeBox('.nation-clear-btn');
+      const tzApron = beforeBox('.tz-picker');
+      const nationApron = beforeBox('.nation-picker');
+      const durationApron = beforeBox('.duration-btn');
+      const rinkRect = document.querySelector('[data-testid="rink-surface"]')?.getBoundingClientRect();
+      const undoApron = beforeBox('.undo-snap-btn');
+      const nextPuckApron = beforeBox('[data-testid="next-puck-btn"]');
+      const svkSweLabel = document.querySelector('[data-game-id="g06"] .puck-matchup-mini')?.getBoundingClientRect();
+
+      return {
+        themeVsNationClear: overlaps(themeApron, nationClearApron),
+        tzVsNation: overlaps(tzApron, nationApron),
+        durationVsRink: overlaps(
+          durationApron,
+          rinkRect
+            ? { top: rinkRect.top, bottom: rinkRect.bottom, left: rinkRect.left, right: rinkRect.right }
+            : null
+        ),
+        undoVsNextPuck: overlaps(undoApron, nextPuckApron),
+        svkSweBottomMargin:
+          rinkRect && svkSweLabel ? Math.round(rinkRect.bottom - svkSweLabel.bottom) : -1,
+      };
+    });
+
+    expect(geometry.themeVsNationClear).toBe(0);
+    expect(geometry.tzVsNation).toBe(0);
+    expect(geometry.durationVsRink).toBe(0);
+    expect(geometry.undoVsNextPuck).toBe(0);
+    expect(geometry.svkSweBottomMargin).toBeGreaterThanOrEqual(4);
   });
 });

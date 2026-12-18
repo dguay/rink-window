@@ -4,6 +4,7 @@ import {
   buildGoogleCalendarUrl,
   buildIcsFilename,
   buildMultiGameIcsFilename,
+  buildTeamIcsFilename,
   DEFAULT_REMINDER_MINUTES,
   formatIcsUtcStamp,
   generateIcsContent,
@@ -11,7 +12,14 @@ import {
   parseIcsEvent,
   parseIcsEvents,
 } from './ics';
-import { CURATED_TIMEZONES, projectGameToTimeZone, TIMEZONE_GROUPS } from './time';
+import {
+  CURATED_TIMEZONES,
+  formatMinutesAsClock,
+  formatWindowRange,
+  isDefault24hTimeZone,
+  projectGameToTimeZone,
+  TIMEZONE_GROUPS,
+} from './time';
 
 describe('RFC 5545 .ics export and Google Calendar URLs for all 29 games', () => {
   it('generates and parses a valid .ics file for every single one of the 29 games with exact UTC and local consistency', () => {
@@ -163,5 +171,44 @@ describe('RFC 5545 .ics export and Google Calendar URLs for all 29 games', () =>
     expect(TIMEZONE_GROUPS.reduce((sum, g) => sum + g.options.length, 0)).toBe(
       CURATED_TIMEZONES.length
     );
+  });
+
+  it('formats 24-hour clock times, window ranges, timezone defaults, and team .ics filenames', () => {
+    expect(formatMinutesAsClock(0, '24h')).toBe('00:00');
+    expect(formatMinutesAsClock(1440, '24h')).toBe('24:00');
+    expect(formatMinutesAsClock(21 * 60 + 30, '24h')).toBe('21:30');
+    expect(formatMinutesAsClock(0, '12h')).toBe('12:00 AM');
+    expect(formatMinutesAsClock(21 * 60 + 30, '12h')).toBe('9:30 PM');
+
+    expect(formatWindowRange(0, 240, 'CET', '24h')).toBe('00:00 to 04:00 (CET)');
+    expect(formatWindowRange(20 * 60, 240, 'CET', '24h')).toBe('20:00 to 24:00 (CET)');
+    expect(formatWindowRange(0, 240, 'CET', '12h')).toBe('12:00 AM to 4:00 AM (CET)');
+    expect(formatWindowRange(0, 1440, 'CET', '24h')).toBe('Full day (CET)');
+
+    expect(isDefault24hTimeZone('Europe/Stockholm')).toBe(true);
+    expect(isDefault24hTimeZone('Asia/Tokyo')).toBe(true);
+    expect(isDefault24hTimeZone('UTC')).toBe(true);
+    expect(isDefault24hTimeZone('America/Edmonton')).toBe(false);
+    expect(isDefault24hTimeZone('Australia/Sydney')).toBe(false);
+
+    // G02 starts 2026-12-26T20:30:00Z = 21:30 CET in Europe/Stockholm (ends 00:00 CET)
+    const g02Stockholm24 = projectGameToTimeZone(GAMES[1], 'Europe/Stockholm', '24h');
+    expect(g02Stockholm24.localTimeLabel).toBe('21:30');
+    expect(g02Stockholm24.localEndTimeLabel).toBe('00:00');
+
+    // G03 starts 2026-12-26T23:00:00Z = 00:00 CET in Europe/Stockholm (ends 02:30 CET)
+    const g03Stockholm24 = projectGameToTimeZone(GAMES[2], 'Europe/Stockholm', '24h');
+    expect(g03Stockholm24.localTimeLabel).toBe('00:00');
+    expect(g03Stockholm24.localEndTimeLabel).toBe('02:30');
+
+    // Default remains 12h when clockFormat is omitted
+    const g03Stockholm12 = projectGameToTimeZone(GAMES[2], 'Europe/Stockholm');
+    expect(g03Stockholm12.localTimeLabel).toBe('12:00 AM');
+
+    // G03 starts 2026-12-26T23:00:00Z = 17:00 MDT in America/Edmonton
+    const g03Edmonton24 = projectGameToTimeZone(GAMES[2], 'America/Edmonton', '24h');
+    expect(g03Edmonton24.localTimeLabel).toBe('17:00');
+
+    expect(buildTeamIcsFilename('SWE', 4)).toBe('wjc2027-swe-4-games.ics');
   });
 });

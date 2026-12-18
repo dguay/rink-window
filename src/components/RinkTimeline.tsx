@@ -3,8 +3,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Check, Compass, HelpCircle, Magnet, Share2, X } from 'lucide-react';
 import {
   formatMinutesAsClock,
+  formatWindowRange,
   getGamesInWindow,
   getIcePuckLabel,
+  type ClockFormat,
   type LocalGameView,
   type LocalTournamentDay,
   type SnapDirection,
@@ -21,11 +23,14 @@ interface RinkTimelineProps {
   windowStartMin: number;
   windowDurationMin: number;
   tzAbbr: string;
-  snapMessage: string;
+  clockFormat?: ClockFormat;
+  snapMessage: string | null;
+  snapKind?: 'snap' | 'info';
   snapCounter: number;
   snapGhost: SnapGhostState | null;
   highlightedNation?: string;
   nextPuckLabel?: string;
+  nextPlayDaySummary?: string;
   canUndoSnap?: boolean;
   onUndoSnap?: () => void;
   isAtTournamentEnd?: boolean;
@@ -49,17 +54,22 @@ const DURATION_PRESETS = [
   { label: '6h', minutes: 360 },
 ] as const;
 
-const AXIS_TICKS = [
-  { label: '12 AM', pct: 0 },
-  { label: '4 AM', pct: (4 / 24) * 100 },
-  { label: '8 AM', pct: (8 / 24) * 100 },
-  { label: '12 PM', pct: 50 },
-  { label: '4 PM', pct: (16 / 24) * 100 },
-  { label: '8 PM', pct: (20 / 24) * 100 },
-  { label: '12 AM', pct: 100 },
-];
+const DESKTOP_AXIS_HOURS = [0, 4, 8, 12, 16, 20, 24] as const;
+const COMPACT_AXIS_HOURS = [0, 6, 12, 18, 24] as const;
 
-function formatCompactClock(totalMinutes: number): string {
+function formatAxisHour(hour: number, clockFormat: ClockFormat): string {
+  if (clockFormat === '24h') {
+    return hour === 24 ? '24:00' : `${String(hour).padStart(2, '0')}:00`;
+  }
+  if (hour === 0 || hour === 24) return '12 AM';
+  if (hour === 12) return '12 PM';
+  return hour < 12 ? `${hour} AM` : `${hour - 12} PM`;
+}
+
+function formatCompactClock(totalMinutes: number, clockFormat: ClockFormat): string {
+  if (clockFormat === '24h') {
+    return formatMinutesAsClock(totalMinutes, '24h');
+  }
   const normalized = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
   const hour24 = Math.floor(normalized / 60);
   const minute = normalized % 60;
@@ -83,11 +93,14 @@ export function RinkTimeline({
   windowStartMin,
   windowDurationMin,
   tzAbbr,
+  clockFormat = '12h',
   snapMessage,
+  snapKind = 'info',
   snapCounter,
   snapGhost,
   highlightedNation = '',
   nextPuckLabel,
+  nextPlayDaySummary,
   canUndoSnap = false,
   onUndoSnap,
   isAtTournamentEnd = false,
@@ -159,6 +172,34 @@ export function RinkTimeline({
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('pointerdown', handlePointerDown);
     };
+  }, [helpOpen]);
+
+  useEffect(() => {
+    const handleHelpShortcut = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== '?') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      if (helpOpen) {
+        setHelpOpen(false);
+        helpBtnRef.current?.focus();
+      } else {
+        setHelpOpen(true);
+      }
+    };
+
+    window.addEventListener('keydown', handleHelpShortcut);
+    return () => window.removeEventListener('keydown', handleHelpShortcut);
   }, [helpOpen]);
 
   useEffect(() => {
@@ -354,7 +395,6 @@ export function RinkTimeline({
   const visualStartMin = liveDrag ? liveDrag.start : windowStartMin;
   const visualDurationMin = liveDrag ? liveDrag.duration : windowDurationMin;
 
-  const windowEndMin = windowStartMin + windowDurationMin;
   const leftPct = (visualStartMin / 1440) * 100;
   const widthPct = (visualDurationMin / 1440) * 100;
   const rightEdgePct = leftPct + widthPct;
@@ -383,21 +423,30 @@ export function RinkTimeline({
     }
   }
 
-  const endLabel =
-    windowEndMin >= 1440 ? '12:00 AM (+1d)' : formatMinutesAsClock(windowEndMin);
-  const windowLabel = isFullDay
-    ? `Full day (${tzAbbr})`
-    : `${formatMinutesAsClock(windowStartMin)} to ${endLabel} (${tzAbbr})`;
+  const windowLabel = formatWindowRange(
+    windowStartMin,
+    windowDurationMin,
+    tzAbbr,
+    clockFormat
+  );
 
   const windowHeading = activeDay.isRestDay
-    ? 'Rest day (no games scheduled)'
+    ? `Rest day (${activeDay.shortLabel})`
     : windowLabel;
 
   const deckSubcopy = activeDay.isRestDay
-    ? 'No tournament games are scheduled on this date.'
+    ? nextPlayDaySummary || 'No tournament games are scheduled on this date.'
     : isFullDay
       ? `Showing all games on ${activeDay.shortLabel}. Pick a shorter window or click any puck to focus.`
       : `Drag the lit ice window across ${activeDay.shortLabel} or resize its side tabs`;
+
+  const isMagneticSnapFeedback = Boolean(snapMessage && snapKind === 'snap');
+  const isInfoFeedback = Boolean(snapMessage && snapKind === 'info');
+  const snapFeedbackState = isMagneticSnapFeedback
+    ? 'true'
+    : isInfoFeedback
+      ? 'info'
+      : 'false';
 
   const sledTransition = liveDrag
     ? { duration: 0 }
@@ -472,7 +521,7 @@ export function RinkTimeline({
           id="rink-help-popover"
           className="help-drawer"
           data-testid="rink-help-popover"
-          role="dialog"
+          role="region"
           aria-labelledby="rink-help-title"
         >
           <div className="help-popover-header">
@@ -494,17 +543,22 @@ export function RinkTimeline({
           </div>
           <ul className="help-popover-list">
             <li>
-              <strong>2.5h duration bars:</strong> Every game lasts about 2.5 hours. A
-              game fits only when its full bar stays inside the lit window.
+              <strong>2.5h duration bars:</strong> Every game lasts about 2.5 hours. Solid
+              bars fit your window; dashed bars fall outside.
             </li>
             <li>
-              <strong>Colors:</strong> Gold marks medal games, red marks games fitting
-              your window, and blue marks your highlighted team.
+              <strong>Colors:</strong> Red marks games fitting your window, gold marks medal
+              games, and blue marks your highlighted team.
             </li>
             <li>
-              <strong>Controls:</strong> Drag or resize the lit window, tap any puck to
-              center it, or press Left/Right arrows (<code>Shift</code> for 1h,{' '}
-              <code>[</code> and <code>]</code> to resize).
+              <strong>Magnetic snap and Undo:</strong> Dropping an empty window snaps to the
+              next puck drop. Press <code>Undo</code> or <code>z</code> anytime to step back.
+            </li>
+            <li>
+              <strong>Controls:</strong> Drag or resize the window, tap a puck to focus it,
+              use arrow keys on dates or the window (<code>Shift</code> for 1h,{' '}
+              <code>[</code> and <code>]</code> to resize), or press <code>?</code> for this
+              guide.
             </li>
           </ul>
         </div>
@@ -717,7 +771,10 @@ export function RinkTimeline({
                   gv.game.home.code === highlightedNation);
               const isNationDim = Boolean(highlightedNation) && !isNationMatch;
               const staggerLevel = puckStaggers[index] ?? 0;
-              const compactTime = formatCompactClock(gv.localMinutesFromMidnight);
+              const compactTime = formatCompactClock(
+                gv.localMinutesFromMidnight,
+                clockFormat
+              );
               const iceLabel = getIcePuckLabel(gv.game);
               const compactIceLabel = getCompactIcePuckLabel(gv.game);
               const edgeAlign = pct < 6 ? 'left' : pct > 86 ? 'right' : undefined;
@@ -774,17 +831,31 @@ export function RinkTimeline({
           )}
         </div>
 
-        {/* Exact percentage-aligned Hour Axis */}
-        <div className="rink-axis tabular" aria-hidden="true">
-          {AXIS_TICKS.map((tick, idx) => (
+        {/* Exact percentage-aligned Hour Axis (desktop 4h ticks, compact <=420px 6h ticks) */}
+        <div className="rink-axis rink-axis-desktop tabular" aria-hidden="true">
+          {DESKTOP_AXIS_HOURS.map((hour, idx) => (
             <span
-              key={`${tick.label}-${idx}`}
+              key={`desktop-${hour}`}
               className="rink-axis-tick"
               data-first={idx === 0}
-              data-last={idx === AXIS_TICKS.length - 1}
-              style={{ left: `${tick.pct}%` }}
+              data-last={idx === DESKTOP_AXIS_HOURS.length - 1}
+              style={{ left: `${(hour / 24) * 100}%` }}
             >
-              {tick.label}
+              {formatAxisHour(hour, clockFormat)}
+            </span>
+          ))}
+        </div>
+
+        <div className="rink-axis rink-axis-compact tabular" aria-hidden="true">
+          {COMPACT_AXIS_HOURS.map((hour, idx) => (
+            <span
+              key={`compact-${hour}`}
+              className="rink-axis-tick"
+              data-first={idx === 0}
+              data-last={idx === COMPACT_AXIS_HOURS.length - 1}
+              style={{ left: `${(hour / 24) * 100}%` }}
+            >
+              {formatAxisHour(hour, clockFormat)}
             </span>
           ))}
         </div>
@@ -802,23 +873,21 @@ export function RinkTimeline({
         <div className="rink-status-group">
           <div
             className="snap-feedback"
-            data-snapped={Boolean(!activeDay.isRestDay && snapMessage)}
+            data-snapped={snapFeedbackState}
             data-testid="snap-feedback"
             role="status"
             aria-live="polite"
           >
-            {activeDay.isRestDay ? (
-              <span>Rest day: jump ahead to the next scheduled puck drop.</span>
-            ) : snapMessage ? (
+            {snapMessage ? (
               <>
-                <Magnet size={14} aria-hidden="true" />
+                {isMagneticSnapFeedback && <Magnet size={13} aria-hidden="true" />}
                 <span>{snapMessage}</span>
               </>
-            ) : matchingCount === 0 ? (
+            ) : activeDay.isRestDay ? null : matchingCount === 0 ? (
               <span>
                 {liveDrag !== null
                   ? 'Empty window: release to snap to the next puck drop.'
-                  : 'No full 2.5h games fit this slot. Drag toward a puck or jump to the next puck drop.'}
+                  : `0 of ${totalGames} ${totalGames === 1 ? 'game fits' : 'games fit'}`}
               </span>
             ) : matchingCount < totalGames ? (
               <span>

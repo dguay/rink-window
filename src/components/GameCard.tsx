@@ -44,16 +44,21 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
   const hasTbd = game.away.isTbd || game.home.isTbd;
   const showArenaTimeRef = visitorTimeZone !== TOURNAMENT_META.arenaTimeZone;
   const isTbdKnockout =
-    game.away.isTbd &&
-    game.home.isTbd &&
-    game.round !== 'Bronze Medal' &&
-    game.round !== 'Gold Medal';
+    game.round === 'Quarterfinal' || game.round === 'Semifinal';
   const tbdSubtitle =
     game.round === 'Quarterfinal'
       ? 'Teams set after Dec 31 standings'
       : game.round === 'Semifinal'
         ? 'Quarterfinal winners (reseeded Jan 2)'
         : game.away.bracketNote ?? 'Teams set after Dec 31 standings';
+  const cleanedBracketNote = (() => {
+    const rawNote = game.away.bracketNote?.trim();
+    if (!rawNote) return '';
+    const escapedArena = game.venue.arena.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return rawNote
+      .replace(new RegExp(`\\s+at\\s+${escapedArena}\\.?$`, 'i'), '')
+      .trim();
+  })();
 
   return (
     <motion.article
@@ -92,7 +97,7 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
             data-medal={Boolean(game.isMedalGame)}
             data-tbd={hasTbd && !game.isMedalGame}
           >
-            {game.stageLabel}
+            {isTbdKnockout ? 'PLAYOFF' : game.stageLabel}
           </span>
           {view.crossesFromArenaDate && (
             <span
@@ -160,8 +165,8 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
               {game.venue.arena}, {game.venue.city}
             </span>
           </span>
-          {hasTbd && !isTbdKnockout && game.away.bracketNote && (
-            <span className="tbd-note">{game.away.bracketNote}</span>
+          {hasTbd && !isTbdKnockout && cleanedBracketNote && (
+            <span className="tbd-note">{cleanedBracketNote}</span>
           )}
         </div>
       </div>

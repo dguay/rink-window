@@ -49,6 +49,12 @@ export function detectVisitorTimeZone(): string {
   return 'UTC';
 }
 
+export type ClockFormat = '12h' | '24h';
+
+export function isDefault24hTimeZone(tz: string): boolean {
+  return tz.startsWith('Europe/') || tz.startsWith('Asia/') || tz === 'UTC';
+}
+
 export function isValidTimeZone(tz: string): boolean {
   try {
     Intl.DateTimeFormat(undefined, { timeZone: tz });
@@ -125,8 +131,23 @@ function getDatePartsInTz(date: Date, timeZone: string) {
   };
 }
 
-export function formatMinutesAsClock(totalMinutes: number): string {
-  const normalized = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+export function formatMinutesAsClock(
+  totalMinutes: number,
+  clockFormat: ClockFormat = '12h'
+): string {
+  const rounded = Math.round(totalMinutes);
+  if (clockFormat === '24h') {
+    if (rounded === 1440) {
+      return '24:00';
+    }
+    const normalized = ((rounded % 1440) + 1440) % 1440;
+    const hour24 = Math.floor(normalized / 60);
+    const minute = normalized % 60;
+    const hourStr = hour24 < 10 ? `0${hour24}` : `${hour24}`;
+    const minStr = minute < 10 ? `0${minute}` : `${minute}`;
+    return `${hourStr}:${minStr}`;
+  }
+  const normalized = ((rounded % 1440) + 1440) % 1440;
   const hour24 = Math.floor(normalized / 60);
   const minute = normalized % 60;
   const suffix = hour24 >= 12 ? 'PM' : 'AM';
@@ -135,7 +156,20 @@ export function formatMinutesAsClock(totalMinutes: number): string {
   return `${hour12}:${minStr} ${suffix}`;
 }
 
-export function formatTimeInTz(date: Date, timeZone: string): string {
+export function formatTimeInTz(
+  date: Date,
+  timeZone: string,
+  clockFormat: ClockFormat = '12h'
+): string {
+  if (clockFormat === '24h') {
+    const formatted = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
+    return formatted.startsWith('24:') ? `00:${formatted.slice(3)}` : formatted;
+  }
   return new Intl.DateTimeFormat('en-US', {
     timeZone,
     hour: 'numeric',
@@ -144,7 +178,33 @@ export function formatTimeInTz(date: Date, timeZone: string): string {
   }).format(date);
 }
 
-export function projectGameToTimeZone(game: TournamentGame, timeZone: string): LocalGameView {
+export function formatWindowRange(
+  startMin: number,
+  durationMin: number,
+  tzAbbr: string,
+  clockFormat: ClockFormat = '12h'
+): string {
+  if (durationMin >= 1440) {
+    return `Full day (${tzAbbr})`;
+  }
+  const endMin = startMin + durationMin;
+  if (clockFormat === '24h') {
+    const startLabel = formatMinutesAsClock(startMin, '24h');
+    const endLabel =
+      endMin >= 1440 ? '24:00' : formatMinutesAsClock(endMin, '24h');
+    return `${startLabel} to ${endLabel} (${tzAbbr})`;
+  }
+  const startLabel = formatMinutesAsClock(startMin, '12h');
+  const endLabel =
+    endMin >= 1440 ? '12:00 AM (+1d)' : formatMinutesAsClock(endMin, '12h');
+  return `${startLabel} to ${endLabel} (${tzAbbr})`;
+}
+
+export function projectGameToTimeZone(
+  game: TournamentGame,
+  timeZone: string,
+  clockFormat: ClockFormat = '12h'
+): LocalGameView {
   const startDate = new Date(game.utcStart);
   const endDate = new Date(startDate.getTime() + game.durationMinutes * 60_000);
 
@@ -178,8 +238,8 @@ export function projectGameToTimeZone(game: TournamentGame, timeZone: string): L
     endMs: endDate.getTime(),
     localDateKey: startParts.dateKey,
     localMinutesFromMidnight: startParts.minutesFromMidnight,
-    localTimeLabel: formatTimeInTz(startDate, timeZone),
-    localEndTimeLabel: formatTimeInTz(endDate, timeZone),
+    localTimeLabel: formatTimeInTz(startDate, timeZone, clockFormat),
+    localEndTimeLabel: formatTimeInTz(endDate, timeZone, clockFormat),
     localDayShort,
     localDayLong,
     tzAbbr: getTimeZoneAbbreviation(startDate, timeZone),
@@ -227,13 +287,16 @@ function formatDateKeyLabels(dateKey: string) {
   };
 }
 
-export function buildLocalTournamentDays(timeZone: string): {
+export function buildLocalTournamentDays(
+  timeZone: string,
+  clockFormat: ClockFormat = '12h'
+): {
   days: LocalTournamentDay[];
   allGames: LocalGameView[];
 } {
-  const allGames = GAMES.map((g) => projectGameToTimeZone(g, timeZone)).sort(
-    (a, b) => a.startMs - b.startMs
-  );
+  const allGames = GAMES.map((g) =>
+    projectGameToTimeZone(g, timeZone, clockFormat)
+  ).sort((a, b) => a.startMs - b.startMs);
 
   const byDate = new Map<string, LocalGameView[]>();
   for (const gv of allGames) {
