@@ -10,12 +10,11 @@ interface GameCardProps {
   view: LocalGameView;
   index: number;
   visitorTimeZone: string;
-  windowEndMin: number;
   onCalendarConfirmed: (message: string) => void;
 }
 
 export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard(
-  { view, index, visitorTimeZone, windowEndMin, onCalendarConfirmed },
+  { view, index, visitorTimeZone, onCalendarConfirmed },
   ref
 ) {
   const { game } = view;
@@ -45,8 +44,6 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
   const showArenaTimeRef = visitorTimeZone !== TOURNAMENT_META.arenaTimeZone;
   const isSingleSlotTbd =
     game.round === 'Quarterfinal' || game.round === 'Semifinal';
-  const gameEndMin = view.localMinutesFromMidnight + game.durationMinutes;
-  const runsPastWindow = windowEndMin < 1440 && gameEndMin > windowEndMin;
 
   return (
     <motion.article
@@ -96,11 +93,6 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
             <span className="crossing-tag" data-testid="midnight-crossing-badge">
               <Clock size={12} aria-hidden="true" />
               <span>Finishes past midnight</span>
-            </span>
-          )}
-          {runsPastWindow && (
-            <span className="game-overrun-note tabular">
-              Runs past window end (~{view.localEndTimeLabel})
             </span>
           )}
           <span className="game-number-note tabular">

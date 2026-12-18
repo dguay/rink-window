@@ -9,10 +9,10 @@ const VIEWPORTS = [
 
 const THEMES = ['dark', 'light'] as const;
 
-test.describe('Rink Window public launch E2E verification', () => {
+test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
   for (const vp of VIEWPORTS) {
     for (const theme of THEMES) {
-      test(`cold start Opening Night (${vp.name}, ${theme}) renders above the fold, magnetically snaps empty window, and exports valid .ics`, async ({
+      test(`Case 1 Opening Night (${vp.name}, ${theme}) reveals only games that fit, snaps empty window, and exports valid .ics`, async ({
         page,
       }) => {
         const errors: string[] = [];
@@ -26,18 +26,17 @@ test.describe('Rink Window public launch E2E verification', () => {
 
         await expect(page.getByRole('heading', { name: 'Rink Window' })).toBeVisible();
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        // Default 4h window (11:15 AM to 3:15 PM) fits ONLY G01 (12:00 PM to 2:30 PM), NOT G02 (2:30 PM to 5:00 PM)
+        await expect(page.getByTestId('results-heading')).toHaveText('1 game fits your window');
         await expect(page.getByTestId('game-card-g01')).toBeVisible();
-        await expect(page.getByTestId('game-card-g01')).toContainText('Czechia');
-        await expect(page.getByTestId('game-card-g01')).toContainText('Norway');
+        await expect(page.getByTestId('game-card-g02')).toHaveCount(0);
 
-        // Verify mobile above-the-fold payoff
         if (vp.width <= 390) {
           const cardBox = await page.getByTestId('game-card-g01').boundingBox();
           expect(cardBox).not.toBeNull();
           expect(cardBox!.y).toBeLessThan(620);
         }
 
-        // Confirm zero horizontal overflow
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth
         );
@@ -64,9 +63,7 @@ test.describe('Rink Window public launch E2E verification', () => {
         const download = await downloadPromise;
         expect(download.suggestedFilename()).toBe('wjc2027-g01-cze-vs-nor.ics');
 
-        const downloadedPath = await download.path();
-        expect(downloadedPath).toBeTruthy();
-        const icsText = await readFile(downloadedPath!, 'utf8');
+        const icsText = await readFile((await download.path())!, 'utf8');
         const parsed = parseIcsEvent(icsText);
         expect(parsed.dtStart).toBe('20261226T180000Z');
         expect(parsed.dtEnd).toBe('20261226T203000Z');
@@ -74,11 +71,92 @@ test.describe('Rink Window public launch E2E verification', () => {
 
         await expect(page.getByTestId('calendar-toast')).toContainText('Calendar file ready');
 
-        // Verify Google Calendar link integrity
         const gcalHref = await page.getByTestId('gcal-btn-g01').getAttribute('href');
         expect(gcalHref).toContain('https://calendar.google.com/calendar/render?');
         expect(gcalHref).toContain('20261226T180000Z%2F20261226T203000Z');
+        expect(errors).toEqual([]);
+      });
 
+      test(`Case 2 TBD Bracket Game (${vp.name}, ${theme}) renders clear TBD details, excludes overrunning QF, and exports valid .ics`, async ({
+        page,
+      }) => {
+        const errors: string[] = [];
+        page.on('console', (msg) => {
+          if (msg.type() === 'error') errors.push(msg.text());
+        });
+        page.on('pageerror', (err) => errors.push(String(err)));
+
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.goto(`/?tz=America/Edmonton&day=2027-01-02&theme=${theme}&duration=360`);
+
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        // 6h window (9:15 AM to 3:15 PM) fits G21 (10:00-12:30) and G22 (12:00-2:30), excludes G23 (2:30-5:00)
+        await expect(page.getByTestId('results-heading')).toHaveText('2 games fit your window');
+        await expect(page.getByTestId('game-card-g21')).toContainText('Relegation Game');
+        await expect(page.getByTestId('game-card-g22')).toContainText('Quarterfinal 1');
+        await expect(page.getByTestId('game-card-g22')).toContainText('Teams set after Dec 31 standings');
+        await expect(page.getByTestId('game-card-g23')).toHaveCount(0);
+
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        );
+        expect(overflow).toBeLessThanOrEqual(1);
+
+        const downloadPromise = page.waitForEvent('download');
+        await page.getByTestId('ics-btn-g22').click();
+        const download = await downloadPromise;
+        const icsText = await readFile((await download.path())!, 'utf8');
+        const parsed = parseIcsEvent(icsText);
+        expect(parsed.dtStart).toBe('20270102T180000Z');
+        expect(parsed.dtEnd).toBe('20270102T203000Z');
+        expect(parsed.summary).toBe('WJC 2027 Quarterfinal 1 (Teams TBD)');
+        expect(errors).toEqual([]);
+      });
+
+      test(`Case 3 Midnight Timezone Crossing (${vp.name}, ${theme}) renders Europe/Stockholm rollover unclipped and exports valid .ics`, async ({
+        page,
+      }) => {
+        const errors: string[] = [];
+        page.on('console', (msg) => {
+          if (msg.type() === 'error') errors.push(msg.text());
+        });
+        page.on('pageerror', (err) => errors.push(String(err)));
+
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        // Europe/Stockholm Dec 27 00:00 to 04:00 CET: fits G03 (12:00 AM to 2:30 AM), excludes G04 (2:30 AM to 5:00 AM)
+        await page.goto(`/?tz=Europe/Stockholm&day=2026-12-27&theme=${theme}&start=0&duration=240`);
+
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        const rinkBox = await page.getByTestId('rink-surface').boundingBox();
+        const midnightLabelBox = await page
+          .locator('[data-game-id="g03"] .puck-label')
+          .boundingBox();
+        expect(rinkBox).not.toBeNull();
+        expect(midnightLabelBox).not.toBeNull();
+        expect(midnightLabelBox!.x).toBeGreaterThanOrEqual(rinkBox!.x);
+
+        await expect(page.getByTestId('results-heading')).toHaveText('1 game fits your window');
+        await expect(page.getByTestId('game-card-g03')).toBeVisible();
+        await expect(page.getByTestId('game-card-g03')).toContainText('12:00 AM');
+        await expect(page.getByTestId('game-card-g03')).toContainText('CET');
+        await expect(page.getByTestId('game-card-g03')).toContainText('Dec 26, 5:00 PM in Edmonton');
+        await expect(page.getByTestId('game-card-g03').getByTestId('midnight-crossing-badge')).toContainText(
+          'Next day for you: Sun, Dec 27'
+        );
+        await expect(page.getByTestId('game-card-g04')).toHaveCount(0);
+
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        );
+        expect(overflow).toBeLessThanOrEqual(1);
+
+        const downloadPromise = page.waitForEvent('download');
+        await page.getByTestId('ics-btn-g03').click();
+        const download = await downloadPromise;
+        const icsText = await readFile((await download.path())!, 'utf8');
+        const parsed = parseIcsEvent(icsText);
+        expect(parsed.dtStart).toBe('20261226T230000Z');
+        expect(parsed.dtEnd).toBe('20261227T013000Z');
         expect(errors).toEqual([]);
       });
     }
@@ -104,36 +182,13 @@ test.describe('Rink Window public launch E2E verification', () => {
 
     const after = await sled.boundingBox();
     expect(after).not.toBeNull();
-    // Width must stay unchanged (moved, not resized)
     expect(Math.abs(after!.width - before!.width)).toBeLessThan(3);
     expect(after!.x).toBeGreaterThan(before!.x + 15);
   });
 
-  test('cold start TBD bracket game (Jan 2 Quarterfinals and Jan 5 Gold Medal) renders clear TBD copy, scrolls active day into view, and exports valid .ics', async ({
+  test('cold-start Jan 5 Gold Medal day scrolls active day into view at 390px and shows both medal games on Full day', async ({
     page,
   }) => {
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
-    page.on('pageerror', (err) => errors.push(String(err)));
-
-    await page.setViewportSize({ width: 1280, height: 860 });
-    await page.goto('/?tz=America/Edmonton&day=2027-01-02&theme=dark&duration=360');
-
-    await expect(page.getByTestId('game-card-g21')).toContainText('Relegation Game');
-    await expect(page.getByTestId('game-card-g22')).toContainText('Quarterfinal 1');
-    await expect(page.getByTestId('game-card-g22')).toContainText('Teams set after Dec 31 standings');
-
-    const downloadPromise = page.waitForEvent('download');
-    await page.getByTestId('ics-btn-g22').click();
-    const download = await downloadPromise;
-    const icsText = await readFile((await download.path())!, 'utf8');
-    const parsed = parseIcsEvent(icsText);
-    expect(parsed.dtStart).toBe('20270102T180000Z');
-    expect(parsed.summary).toBe('WJC 2027 Quarterfinal 1 (Teams TBD)');
-
-    // Cold-start Jan 5 at 390px mobile: active day chip must auto-scroll into viewport!
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/?tz=America/Edmonton&day=2027-01-05&theme=dark&duration=1440');
     await page.waitForTimeout(250);
@@ -144,44 +199,9 @@ test.describe('Rink Window public launch E2E verification', () => {
 
     await expect(page.getByTestId('game-card-g28')).toContainText('Bronze Medal Game');
     await expect(page.getByTestId('game-card-g29')).toContainText('Gold Medal Game');
-    expect(errors).toEqual([]);
   });
 
-  test('cold start midnight timezone crossing (Europe/Stockholm) keeps midnight puck unclipped and shows clear rollover copy', async ({
-    page,
-  }) => {
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
-    page.on('pageerror', (err) => errors.push(String(err)));
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&theme=dark&start=0&duration=240');
-
-    // Verify 12:00 AM puck and its label are NOT clipped at left board
-    const rinkBox = await page.getByTestId('rink-surface').boundingBox();
-    const midnightLabelBox = await page
-      .locator('[data-game-id="g03"] .puck-label')
-      .boundingBox();
-    expect(rinkBox).not.toBeNull();
-    expect(midnightLabelBox).not.toBeNull();
-    expect(midnightLabelBox!.x).toBeGreaterThanOrEqual(rinkBox!.x);
-
-    await expect(page.getByTestId('game-card-g03')).toBeVisible();
-    await expect(page.getByTestId('game-card-g03')).toContainText('12:00 AM');
-    await expect(page.getByTestId('game-card-g03')).toContainText('CET');
-    await expect(page.getByTestId('game-card-g03')).toContainText('Dec 26, 5:00 PM in Edmonton');
-    await expect(page.getByTestId('game-card-g03').getByTestId('midnight-crossing-badge')).toContainText(
-      'Next day for you: Sun, Dec 27'
-    );
-
-    await expect(page.getByTestId('game-card-g04')).toBeVisible();
-    await expect(page.getByTestId('game-card-g04')).toContainText('2:30 AM');
-    expect(errors).toEqual([]);
-  });
-
-  test('360px calendar buttons never overflow or shift neighbor on confirmation, and resize handles hit-test above pucks', async ({
+  test('360px calendar buttons never overflow or shift neighbor on confirmation, resize handles hit-test cleanly, and day 6 peeks at 390px', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 800 });
@@ -195,7 +215,6 @@ test.describe('Rink Window public launch E2E verification', () => {
     expect(gcalBefore).not.toBeNull();
     expect(gcalBefore!.x + gcalBefore!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width - 10);
 
-    // Trigger .ics download and verify zero overflow and zero neighbor button jump
     const dlPromise = page.waitForEvent('download');
     await page.getByTestId('ics-btn-g01').click();
     await dlPromise;
@@ -205,7 +224,6 @@ test.describe('Rink Window public launch E2E verification', () => {
     expect(gcalAfter!.x + gcalAfter!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width - 10);
     expect(Math.abs(gcalAfter!.x - gcalBefore!.x)).toBeLessThanOrEqual(1);
 
-    // Verify both resize handles hit-test cleanly to .resize-handle (never occluded by pucks)
     const hitResults = await page.evaluate(() => {
       return ['resize-left', 'resize-right'].map((tid) => {
         const el = document.querySelector(`[data-testid="${tid}"]`);
@@ -217,7 +235,6 @@ test.describe('Rink Window public launch E2E verification', () => {
     });
     expect(hitResults).toEqual(['ok', 'ok']);
 
-    // Verify 390px day strip visibly peeks chip 6
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=dark');
     const chip6Box = await page.locator('[data-day-key="2026-12-31"]').boundingBox();
@@ -225,7 +242,7 @@ test.describe('Rink Window public launch E2E verification', () => {
     expect(chip6Box!.x).toBeLessThan(380);
   });
 
-  test('360px rest day renders cleanly without wrapped duration buttons or hidden banner', async ({
+  test('360px rest day renders cleanly and UI contains zero em dashes or middle dots', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 800 });
@@ -235,11 +252,8 @@ test.describe('Rink Window public launch E2E verification', () => {
     const btnYs = await page.locator('.duration-btn').evaluateAll((els) =>
       els.map((el) => Math.round(el.getBoundingClientRect().y))
     );
-    // All 5 duration buttons sit on the exact same single row
     expect(new Set(btnYs).size).toBe(1);
-  });
 
-  test('contains zero em dashes or middle dots in rendered UI copy', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=dark&duration=1440');
     const bodyText = await page.locator('body').innerText();

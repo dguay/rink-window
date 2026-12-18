@@ -32,7 +32,7 @@ interface RinkTimelineProps {
 }
 
 const DURATION_OPTIONS = [
-  { label: '2h', minutes: 120 },
+  { label: '2.5h', minutes: 150 },
   { label: '3h', minutes: 180 },
   { label: '4h', minutes: 240 },
   { label: '6h', minutes: 360 },
@@ -49,7 +49,7 @@ const AXIS_TICKS = [
   { label: '12 AM', pct: 100 },
 ];
 
-const MIN_DURATION = 90;
+const MIN_DURATION = 150;
 
 function formatCompactClock(totalMinutes: number): string {
   const normalized = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
@@ -553,7 +553,7 @@ export function RinkTimeline({
             <span>
               {matchingGames.length === 0
                 ? 'Empty window: release to snap to the next puck drop'
-                : `${matchingGames.length} of ${activeDay.games.length} puck drop${activeDay.games.length === 1 ? '' : 's'} start in your window`}
+                : `${matchingGames.length} of ${activeDay.games.length} game${activeDay.games.length === 1 ? '' : 's'} on ${activeDay.shortLabel} fit your window`}
             </span>
           )}
         </div>

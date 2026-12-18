@@ -27,48 +27,36 @@ async function waitForServer(url, timeoutMs = 12000) {
 const baseUrl = 'http://127.0.0.1:4174';
 const consoleErrors = [];
 
+const CASES = [
+  { id: 'opening', query: 'tz=America/Edmonton&day=2026-12-26' },
+  { id: 'tbd-quarterfinals', query: 'tz=America/Edmonton&day=2027-01-02&duration=360' },
+  { id: 'midnight-stockholm', query: 'tz=Europe/Stockholm&day=2026-12-27&start=0&duration=240' },
+];
+
+const VIEWPORTS = [
+  { id: 'desktop-1280', width: 1280, height: 860 },
+  { id: 'mobile-390', width: 390, height: 844 },
+];
+
+const THEMES = ['dark', 'light'];
+
 try {
   await waitForServer(baseUrl);
   const browser = await chromium.launch();
 
-  const captures = [
-    {
-      file: 'desktop-1280-dark-opening.png',
-      url: `${baseUrl}/?tz=America/Edmonton&day=2026-12-26&theme=dark`,
-      viewport: { width: 1280, height: 860 },
-      fullPage: true,
-    },
-    {
-      file: 'desktop-1280-light-opening.png',
-      url: `${baseUrl}/?tz=America/Edmonton&day=2026-12-26&theme=light`,
-      viewport: { width: 1280, height: 860 },
-      fullPage: true,
-    },
-    {
-      file: 'mobile-390-dark-opening.png',
-      url: `${baseUrl}/?tz=America/Edmonton&day=2026-12-26&theme=dark`,
-      viewport: { width: 390, height: 844 },
-      fullPage: true,
-    },
-    {
-      file: 'mobile-390-light-opening.png',
-      url: `${baseUrl}/?tz=America/Edmonton&day=2026-12-26&theme=light`,
-      viewport: { width: 390, height: 844 },
-      fullPage: true,
-    },
-    {
-      file: 'desktop-1280-dark-tbd-quarterfinals.png',
-      url: `${baseUrl}/?tz=America/Edmonton&day=2027-01-02&theme=dark&duration=360`,
-      viewport: { width: 1280, height: 860 },
-      fullPage: true,
-    },
-    {
-      file: 'mobile-390-dark-midnight-stockholm.png',
-      url: `${baseUrl}/?tz=Europe/Stockholm&day=2026-12-27&theme=dark&start=0&duration=240`,
-      viewport: { width: 390, height: 844 },
-      fullPage: true,
-    },
-  ];
+  const captures = [];
+  for (const c of CASES) {
+    for (const vp of VIEWPORTS) {
+      for (const theme of THEMES) {
+        const file = `${vp.id}-${theme}-${c.id}.png`;
+        captures.push({
+          file,
+          url: `${baseUrl}/?${c.query}&theme=${theme}`,
+          viewport: { width: vp.width, height: vp.height },
+        });
+      }
+    }
+  }
 
   for (const cap of captures) {
     const page = await browser.newPage({ viewport: cap.viewport, deviceScaleFactor: 2 });
@@ -78,8 +66,8 @@ try {
     page.on('pageerror', (e) => consoleErrors.push(`${cap.file}: ${String(e)}`));
     await page.goto(cap.url, { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(450);
-    await page.screenshot({ path: path.join(outDir, cap.file), fullPage: cap.fullPage });
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(outDir, cap.file), fullPage: true });
     await page.close();
   }
 
@@ -101,7 +89,6 @@ try {
   const rink = vpage.getByTestId('rink-surface');
   const box = await rink.boundingBox();
   if (box) {
-    // 1. Drag across evening games (5:00 PM CAN vs SUI and 7:30 PM USA vs GER)
     const sled = vpage.getByTestId('window-sled');
     const sbox = await sled.boundingBox();
     if (sbox) {
@@ -113,7 +100,6 @@ try {
       await vpage.waitForTimeout(700);
     }
 
-    // 2. Drag to empty morning ice (~14% = 3:20 AM) and release to demonstrate magnetic snap + goal-light pulse
     await vpage.mouse.move(box.x + box.width * 0.14, box.y + box.height * 0.5);
     await vpage.mouse.down();
     await vpage.mouse.move(box.x + box.width * 0.16, box.y + box.height * 0.5, { steps: 12 });
@@ -121,7 +107,6 @@ try {
     await vpage.mouse.up();
     await vpage.waitForTimeout(950);
 
-    // 3. Click Download .ics to show spring confirmation toast
     const dlPromise = vpage.waitForEvent('download');
     await vpage.getByTestId('ics-btn-g01').click();
     await dlPromise;

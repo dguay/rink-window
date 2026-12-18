@@ -94,10 +94,36 @@ describe('2027 IIHF World Juniors official 29-game schedule', () => {
     expect(g04Utc.crossesFromArenaDate).toBe(true);
   });
 
-  it('magnetically snaps empty windows to the next scheduled puck drop, including across rest days', () => {
+  it('reveals only games whose full 150-minute slot fits inside the window, including midnight-crossing rules', () => {
+    const { days } = buildLocalTournamentDays('America/Edmonton');
+    const openingDay = days.find((d) => d.dateKey === '2026-12-26')!;
+
+    // Default 4h window (11:15 AM to 3:15 PM): G01 (12:00 PM to 2:30 PM) fits; G02 (2:30 PM to 5:00 PM) does NOT fit
+    const default4h = getGamesInWindow(openingDay.games, 11 * 60 + 15, 240);
+    expect(default4h.map((g) => g.game.id)).toEqual(['g01']);
+
+    // Exact 2.5h (150m) boundary: 12:00 PM to 2:30 PM fits G01; 12:00 PM to 2:25 PM does not; 12:05 PM to 2:35 PM does not
+    expect(getGamesInWindow(openingDay.games, 12 * 60, 150).map((g) => g.game.id)).toEqual(['g01']);
+    expect(getGamesInWindow(openingDay.games, 12 * 60, 145)).toEqual([]);
+    expect(getGamesInWindow(openingDay.games, 12 * 60 + 5, 150)).toEqual([]);
+
+    // 6h window (11:15 AM to 5:15 PM): both G01 (12:00-2:30) and G02 (2:30-5:00) fit completely
+    const sixHour = getGamesInWindow(openingDay.games, 11 * 60 + 15, 360);
+    expect(sixHour.map((g) => g.game.id)).toEqual(['g01', 'g02']);
+
+    // Midnight-crossing game in UTC: G03 starts 23:00 UTC Dec 26, finishes 01:30 UTC Dec 27
+    const utcDays = buildLocalTournamentDays('UTC').days;
+    const utcDec26 = utcDays.find((d) => d.dateKey === '2026-12-26')!;
+    // Window ending before midnight (19:30 to 23:30) excludes 23:00 game that ends at 01:30
+    expect(getGamesInWindow(utcDec26.games, 19 * 60 + 30, 240).map((g) => g.game.id)).not.toContain('g03');
+    // Window running through midnight (20:00 to 24:00) includes late-night game G03
+    expect(getGamesInWindow(utcDec26.games, 20 * 60, 240).map((g) => g.game.id)).toContain('g03');
+  });
+
+  it('magnetically snaps empty windows to the next scheduled game that fits, including 2.5h/3h slots and rest days', () => {
     const { days } = buildLocalTournamentDays('America/Edmonton');
 
-    // Empty morning window on Boxing Day (8:00 AM to 11:00 AM) -> snaps to 12:00 PM CZE vs NOR
+    // Empty morning window on Boxing Day (8:00 AM to 11:00 AM, 3h) -> snaps to 12:00 PM CZE vs NOR and fits completely
     const morningSnap = resolveMagneticSnap(days, '2026-12-26', 8 * 60, 180);
     expect(morningSnap.snapped).toBe(true);
     expect(morningSnap.dayKey).toBe('2026-12-26');
@@ -107,13 +133,36 @@ describe('2027 IIHF World Juniors official 29-game schedule', () => {
     expect(
       getGamesInWindow(day0.games, morningSnap.windowStartMin, morningSnap.windowDurationMin)
         .map((g) => g.game.id)
-    ).toContain('g01');
+    ).toEqual(['g01']);
 
-    // Empty late night window on Dec 31 (9:00 PM to 11:30 PM) -> jumps across Jan 1 rest day to Jan 2 Relegation (10:00 AM)
+    // Exact 2.5h (150m) snap from empty morning slot -> lands at 12:00 PM to 2:30 PM and fits G01
+    const tightSnap = resolveMagneticSnap(days, '2026-12-26', 8 * 60, 150);
+    expect(tightSnap.snapped).toBe(true);
+    expect(tightSnap.windowStartMin).toBe(12 * 60);
+    expect(
+      getGamesInWindow(day0.games, tightSnap.windowStartMin, tightSnap.windowDurationMin)
+        .map((g) => g.game.id)
+    ).toEqual(['g01']);
+
+    // Partial-overlap empty slot (11:00 AM to 2:00 PM, 3h: G01 ends 2:30 PM so doesn't fit) -> snaps cleanly onto G01
+    const partialSnap = resolveMagneticSnap(days, '2026-12-26', 11 * 60, 180);
+    expect(partialSnap.snapped).toBe(true);
+    expect(partialSnap.targetGame?.game.id).toBe('g01');
+    expect(
+      getGamesInWindow(day0.games, partialSnap.windowStartMin, partialSnap.windowDurationMin)
+        .map((g) => g.game.id)
+    ).toEqual(['g01']);
+
+    // Empty late night window on Dec 31 (9:00 PM to 11:30 PM, 2.5h) -> jumps across Jan 1 rest day to Jan 2 Relegation (10:00 AM)
     const restDayJump = resolveMagneticSnap(days, '2026-12-31', 21 * 60, 150);
     expect(restDayJump.snapped).toBe(true);
     expect(restDayJump.crossedDay).toBe(true);
     expect(restDayJump.dayKey).toBe('2027-01-02');
     expect(restDayJump.targetGame?.game.id).toBe('g21');
+    const jan2 = days.find((d) => d.dateKey === '2027-01-02')!;
+    expect(
+      getGamesInWindow(jan2.games, restDayJump.windowStartMin, restDayJump.windowDurationMin)
+        .map((g) => g.game.id)
+    ).toEqual(['g21']);
   });
 });

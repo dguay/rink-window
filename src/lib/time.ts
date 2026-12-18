@@ -258,9 +258,14 @@ export function buildLocalTournamentDays(timeZone: string): {
   return { days, allGames };
 }
 
+export const DEFAULT_GAME_DURATION_MIN = 150;
+
 /**
- * Checks whether a puck drop fits inside the selected free-time window [startMin, startMin + durationMin].
- * A game fits when its scheduled puck drop falls within the visitor's free-time window.
+ * Checks whether a game fits inside the selected free-time window [startMin, startMin + durationMin].
+ * A game fits when its scheduled puck drop starts on or after windowStartMin AND its estimated
+ * end (puck drop + durationMinutes) finishes on or before windowEnd.
+ * When the visitor's window runs through the end of the local day (windowEnd >= 1440), late-night
+ * games that start within the window and finish past midnight also fit.
  */
 export function getGamesInWindow(
   dayGames: readonly LocalGameView[],
@@ -268,33 +273,48 @@ export function getGamesInWindow(
   windowDurationMin: number
 ): LocalGameView[] {
   const windowEnd = windowStartMin + windowDurationMin;
-  return dayGames.filter(
-    (gv) =>
-      gv.localMinutesFromMidnight >= windowStartMin &&
-      gv.localMinutesFromMidnight <= windowEnd
-  );
+  return dayGames.filter((gv) => {
+    const startMin = gv.localMinutesFromMidnight;
+    const endMin = startMin + gv.game.durationMinutes;
+    if (startMin < windowStartMin) return false;
+    if (windowEnd >= 1440) {
+      return startMin < 1440;
+    }
+    return endMin <= windowEnd;
+  });
 }
 
 /**
- * Computes the clamped start minute on a 0..1440 day track so the target puck drop
- * sits cleanly inside the window with comfortable lead-in.
+ * Computes a clamped start minute on a 0..1440 day track so the target game
+ * (puck drop through estimated end) fits completely inside the window.
  */
 export function centerWindowOnGame(
   puckDropMin: number,
-  durationMin: number
+  durationMin: number,
+  gameDurationMin: number = DEFAULT_GAME_DURATION_MIN
 ): number {
-  const leadIn = Math.min(45, Math.round(durationMin * 0.25));
-  const raw = puckDropMin - leadIn;
-  const snapped15 = Math.round(raw / 15) * 15;
-  return Math.max(0, Math.min(1440 - durationMin, snapped15));
+  const effectiveDuration = Math.max(gameDurationMin, durationMin);
+  if (effectiveDuration >= 1440) return 0;
+
+  // For late-night games crossing midnight during play, anchor flush to midnight (end === 1440)
+  // while keeping puckDropMin >= start.
+  if (puckDropMin + gameDurationMin > 1440) {
+    return Math.max(0, Math.min(puckDropMin, 1440 - effectiveDuration));
+  }
+
+  const slack = effectiveDuration - gameDurationMin;
+  const maxLeadIn = Math.min(45, Math.floor(slack / 2 / 15) * 15);
+  const rawStart = puckDropMin - maxLeadIn;
+  const snapped = Math.round(rawStart / 15) * 15;
+  const minValidStart = Math.max(0, puckDropMin + gameDurationMin - effectiveDuration);
+  const maxValidStart = Math.min(puckDropMin, 1440 - effectiveDuration);
+  return Math.max(minValidStart, Math.min(maxValidStart, snapped));
 }
 
 /**
- * Magnetic snap: when a free-time window on `activeDayKey` contains zero games,
- * snap forward to the next scheduled puck drop on the same local day, or across
- * upcoming days (skipping rest days) to the next tournament puck drop. If the
- * window is past the Gold Medal Game, wrap back to the first scheduled game of the day
- * (or the final game if on the last day) so the visitor is never stranded in an empty state.
+ * Magnetic snap: when a free-time window on `activeDayKey` fits zero complete games,
+ * snap forward to the next scheduled game that can fit on the same local day, or across
+ * upcoming days (skipping rest days) to the next tournament game.
  */
 export function resolveMagneticSnap(
   days: readonly LocalTournamentDay[],
@@ -302,69 +322,71 @@ export function resolveMagneticSnap(
   windowStartMin: number,
   windowDurationMin: number
 ): SnapResult {
+  const effectiveDuration = Math.max(DEFAULT_GAME_DURATION_MIN, windowDurationMin);
+  const clampedStart = Math.max(0, Math.min(1440 - effectiveDuration, windowStartMin));
   const activeDay = days.find((d) => d.dateKey === activeDayKey) ?? days[0];
   const currentMatches = getGamesInWindow(
     activeDay.games,
-    windowStartMin,
-    windowDurationMin
+    clampedStart,
+    effectiveDuration
   );
 
   if (currentMatches.length > 0) {
     return {
       snapped: false,
       dayKey: activeDay.dateKey,
-      windowStartMin,
-      windowDurationMin,
+      windowStartMin: clampedStart,
+      windowDurationMin: effectiveDuration,
       targetGame: currentMatches[0],
       crossedDay: false,
       reason: '',
     };
   }
 
-  const windowEnd = windowStartMin + windowDurationMin;
-
-  // 1. Next puck drop later on the same local day
+  // 1. Next game on the same local day starting at or after the window's start
   const laterSameDay = activeDay.games.find(
-    (gv) => gv.localMinutesFromMidnight > windowEnd
+    (gv) => gv.localMinutesFromMidnight >= clampedStart
   );
   if (laterSameDay) {
     const newStart = centerWindowOnGame(
       laterSameDay.localMinutesFromMidnight,
-      windowDurationMin
+      effectiveDuration,
+      laterSameDay.game.durationMinutes
     );
     return {
       snapped: true,
       dayKey: activeDay.dateKey,
       windowStartMin: newStart,
-      windowDurationMin,
+      windowDurationMin: effectiveDuration,
       targetGame: laterSameDay,
       crossedDay: false,
       reason: `Snapped to next puck drop: ${laterSameDay.localTimeLabel} (${laterSameDay.game.away.code} vs ${laterSameDay.game.home.code})`,
     };
   }
 
-  // 2. Next puck drop on an upcoming local day (skipping rest days)
+  // 2. Next game on an upcoming local day (skipping rest days)
   const dayIdx = days.findIndex((d) => d.dateKey === activeDay.dateKey);
   for (let i = dayIdx + 1; i < days.length; i += 1) {
     if (days[i].games.length > 0) {
       const nextGame = days[i].games[0];
       const newStart = centerWindowOnGame(
         nextGame.localMinutesFromMidnight,
-        windowDurationMin
+        effectiveDuration,
+        nextGame.game.durationMinutes
       );
       return {
         snapped: true,
         dayKey: days[i].dateKey,
         windowStartMin: newStart,
-        windowDurationMin,
+        windowDurationMin: effectiveDuration,
         targetGame: nextGame,
         crossedDay: true,
-        reason: `No later puck drop on ${activeDay.shortLabel}. Jumped to ${days[i].shortLabel} at ${nextGame.localTimeLabel}`,
+        reason: `No later game fits on ${activeDay.shortLabel}. Jumped to ${days[i].shortLabel} at ${nextGame.localTimeLabel}`,
       };
     }
   }
 
-  // 3. Past the very last game of the tournament: snap back to the last scheduled puck drop on this day (or tournament)
+  // 3. Past the final game of the tournament: snap back to the final scheduled game
   const fallbackGame =
     activeDay.games[activeDay.games.length - 1] ??
     [...days].reverse().find((d) => d.games.length > 0)?.games.slice(-1)[0] ??
@@ -373,13 +395,14 @@ export function resolveMagneticSnap(
   if (fallbackGame) {
     const newStart = centerWindowOnGame(
       fallbackGame.localMinutesFromMidnight,
-      windowDurationMin
+      effectiveDuration,
+      fallbackGame.game.durationMinutes
     );
     return {
       snapped: true,
       dayKey: fallbackGame.localDateKey,
       windowStartMin: newStart,
-      windowDurationMin,
+      windowDurationMin: effectiveDuration,
       targetGame: fallbackGame,
       crossedDay: fallbackGame.localDateKey !== activeDay.dateKey,
       reason: `Snapped to final puck drop: ${fallbackGame.localDayShort} at ${fallbackGame.localTimeLabel}`,
@@ -389,8 +412,8 @@ export function resolveMagneticSnap(
   return {
     snapped: false,
     dayKey: activeDay.dateKey,
-    windowStartMin,
-    windowDurationMin,
+    windowStartMin: clampedStart,
+    windowDurationMin: effectiveDuration,
     targetGame: null,
     crossedDay: false,
     reason: '',

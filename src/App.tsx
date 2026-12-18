@@ -75,31 +75,39 @@ export function App() {
     return firstGameDay?.dateKey ?? days[0].dateKey;
   }, [days, initialParams.day]);
 
-  const [activeDayKey, setActiveDayKey] = useState<string>(defaultDayKey);
-  const [windowDurationMin, setWindowDurationMin] = useState<number>(() => {
+  const initialDurationMin = useMemo(() => {
     if (
       initialParams.duration !== null &&
-      initialParams.duration >= 90 &&
+      initialParams.duration >= 150 &&
       initialParams.duration <= 1440
     ) {
       return initialParams.duration;
     }
     return 240;
-  });
+  }, [initialParams.duration]);
+
+  const [activeDayKey, setActiveDayKey] = useState<string>(defaultDayKey);
+  const [windowDurationMin, setWindowDurationMin] = useState<number>(initialDurationMin);
 
   const [windowStartMin, setWindowStartMin] = useState<number>(() => {
+    if (initialDurationMin >= 1440) {
+      return 0;
+    }
     if (
       initialParams.start !== null &&
-      initialParams.start >= 0 &&
-      initialParams.start <= 1350
+      initialParams.start >= 0
     ) {
-      return initialParams.start;
+      return Math.min(initialParams.start, 1440 - initialDurationMin);
     }
     const day = days.find((d) => d.dateKey === defaultDayKey) ?? days[0];
     if (day.games.length > 0) {
-      return centerWindowOnGame(day.games[0].localMinutesFromMidnight, 240);
+      return centerWindowOnGame(
+        day.games[0].localMinutesFromMidnight,
+        initialDurationMin,
+        day.games[0].game.durationMinutes
+      );
     }
-    return 12 * 60;
+    return Math.min(12 * 60, 1440 - initialDurationMin);
   });
 
   const [snapMessage, setSnapMessage] = useState<string>('');
@@ -269,16 +277,23 @@ export function App() {
   };
 
   const handleJumpNextPuck = () => {
-    const windowEnd = windowStartMin + windowDurationMin;
+    const matchedIds = new Set(matchingGames.map((g) => g.game.id));
+    const lastMatchedStart =
+      matchingGames.length > 0
+        ? matchingGames[matchingGames.length - 1].localMinutesFromMidnight
+        : windowStartMin - 1;
     const laterSameDay = activeDay.games.find(
-      (gv) => gv.localMinutesFromMidnight > windowEnd
+      (gv) =>
+        !matchedIds.has(gv.game.id) &&
+        gv.localMinutesFromMidnight > lastMatchedStart
     );
     const targetDuration = windowDurationMin >= 1440 ? 240 : windowDurationMin;
 
     if (laterSameDay) {
       const nextStart = centerWindowOnGame(
         laterSameDay.localMinutesFromMidnight,
-        targetDuration
+        targetDuration,
+        laterSameDay.game.durationMinutes
       );
       setSnapGhost({
         id: snapCounter + 1,
@@ -441,8 +456,8 @@ export function App() {
             <div className="results-header">
               <h2 className="results-title" data-testid="results-heading">
                 {matchingGames.length > 0
-                  ? `${matchingGames.length} puck drop${matchingGames.length === 1 ? '' : 's'} in your window`
-                  : 'No puck drops in this window'}
+                  ? `${matchingGames.length} game${matchingGames.length === 1 ? '' : 's'} fit${matchingGames.length === 1 ? 's' : ''} your window`
+                  : 'No games fit this window'}
               </h2>
               <p className="results-meta tabular">
                 {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
@@ -458,7 +473,6 @@ export function App() {
                       view={gv}
                       index={idx}
                       visitorTimeZone={timeZone}
-                      windowEndMin={windowStartMin + windowDurationMin}
                       onCalendarConfirmed={showToast}
                     />
                   ))
