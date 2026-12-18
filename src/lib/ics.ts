@@ -153,6 +153,10 @@ export function buildMultiGameIcsFilename(dateKey: string, count: number): strin
   return `wjc2027-${dateKey}-${count}-games.ics`;
 }
 
+export function buildTeamIcsFilename(teamCode: string, count: number): string {
+  return `wjc2027-${teamCode.toLowerCase()}-${count}-games.ics`;
+}
+
 function triggerIcsDownload(filename: string, content: string): void {
   const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -178,10 +182,12 @@ export function downloadGameIcs(game: TournamentGame): {
 
 export function downloadMultiGameIcs(
   games: readonly TournamentGame[],
-  dateKey: string
+  dateKey: string,
+  customFilename?: string
 ): string {
   const content = generateMultiGameIcsContent(games, { dtStamp: new Date() });
-  const filename = buildMultiGameIcsFilename(dateKey, games.length);
+  const filename =
+    customFilename ?? buildMultiGameIcsFilename(dateKey, games.length);
   triggerIcsDownload(filename, content);
   return filename;
 }

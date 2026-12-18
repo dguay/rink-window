@@ -18,24 +18,25 @@ const TEAM_PALETTES: Record<string, { a: string; b: string; c?: string; style: '
 };
 
 const TBD_CODE_LABELS: Record<string, string> = {
-  L26: 'SF1',
-  L27: 'SF2',
-  W26: 'SF1',
-  W27: 'SF2',
+  L26: 'SF1 L',
+  L27: 'SF2 L',
+  W26: 'SF1 W',
+  W27: 'SF2 W',
 };
 
 export function NationEmblem({ team }: NationEmblemProps) {
   if (team.isTbd) {
     const displayCode = TBD_CODE_LABELS[team.code] ?? team.code;
+    const isWideCode = displayCode.length > 3;
     return (
       <span className="nation-emblem" aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
         <svg width="26" height="18" viewBox="0 0 26 18" fill="none">
           <rect x="0.75" y="0.75" width="24.5" height="16.5" rx="3.5" fill="var(--surface-control)" stroke="var(--border-strong)" strokeWidth="1.5" />
           <text
             x="13"
-            y="12"
+            y={isWideCode ? '11.6' : '12'}
             textAnchor="middle"
-            fontSize="8.5"
+            fontSize={isWideCode ? '7.2' : '8.5'}
             fontWeight="700"
             fontFamily="var(--font-display)"
             fill="var(--ink-secondary)"

@@ -20,7 +20,7 @@ export function getStageMarker(day: LocalTournamentDay): string | null {
 
   if (hasGold && hasBronze) return 'Medals';
   if (hasGold) return 'Gold';
-  if (hasBronze && hasSemi) return 'SF + Bronze';
+  if (hasBronze && hasSemi) return 'SF/BRZ';
   if (hasBronze) return 'Bronze';
   if (hasSemi) return 'Semis';
   if (hasQf) return 'QFs';
@@ -154,6 +154,7 @@ export function DayStrip({
         aria-label="Tournament dates"
         data-fade-left={canScrollLeft ? 'true' : 'false'}
         data-fade-right={canScrollRight ? 'true' : 'false'}
+        data-highlight-active={highlightedNation ? 'true' : undefined}
         onScroll={updateScrollFades}
       >
         {days.map((day, index) => {
@@ -187,7 +188,9 @@ export function DayStrip({
             );
           }
           if (stageMarker) {
-            ariaDetails.push(stageMarker);
+            ariaDetails.push(
+              stageMarker === 'SF/BRZ' ? 'Semifinal and Bronze Medal' : stageMarker
+            );
           }
           if (isNationMatch && highlightedNationLabel) {
             ariaDetails.push(`includes ${highlightedNationLabel}`);
