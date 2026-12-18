@@ -12,6 +12,7 @@ export interface LocalGameView {
   localDayLong: string; // e.g. "Saturday, December 26, 2026"
   tzAbbr: string; // e.g. "EST", "MST", "CET", "UTC"
   crossesFromArenaDate: boolean;
+  endsAtMidnight: boolean;
   crossesMidnightDuringGame: boolean;
 }
 
@@ -67,6 +68,7 @@ const GMT_OFFSET_FALLBACK_ABBR: Record<string, string> = {
   'Europe/Helsinki': 'EET',
   'Europe/Riga': 'EET',
   'Asia/Tokyo': 'JST',
+  'Australia/Sydney': 'AEDT',
 };
 
 export function getTimeZoneAbbreviation(date: Date, timeZone: string): string {
@@ -91,7 +93,7 @@ export function getTimeZoneAbbreviation(date: Date, timeZone: string): string {
 export function formatFriendlyTimeZone(timeZone: string): string {
   const curated = CURATED_TIMEZONES.find((c) => c.id === timeZone);
   if (curated) {
-    return curated.label.replace(/\s*\([^)]*\)$/, '');
+    return curated.label.split(' / ')[0].replace(/\s*\([^)]*\)$/, '');
   }
   const city = timeZone.split('/').pop()?.replace(/_/g, ' ');
   return city || timeZone;
@@ -164,6 +166,12 @@ export function projectGameToTimeZone(game: TournamentGame, timeZone: string): L
     year: 'numeric',
   }).format(startDate);
 
+  const endsOnNextDay = startParts.dateKey !== endParts.dateKey;
+  const endsAtMidnight =
+    endsOnNextDay && endParts.hour === 0 && endParts.minute === 0;
+  const crossesMidnightDuringGame =
+    endsOnNextDay && (endParts.hour > 0 || endParts.minute > 0);
+
   return {
     game,
     startMs: startDate.getTime(),
@@ -176,7 +184,8 @@ export function projectGameToTimeZone(game: TournamentGame, timeZone: string): L
     localDayLong,
     tzAbbr: getTimeZoneAbbreviation(startDate, timeZone),
     crossesFromArenaDate: startParts.dateKey !== game.arenaDate,
-    crossesMidnightDuringGame: startParts.dateKey !== endParts.dateKey,
+    endsAtMidnight,
+    crossesMidnightDuringGame,
   };
 }
 
@@ -520,13 +529,33 @@ export function formatArenaReference(game: TournamentGame): string {
   return `${datePart}, ${timePart} in ${game.venue.city}`;
 }
 
-export const CURATED_TIMEZONES = [
-  { id: 'America/Edmonton', label: 'Edmonton (MDT)' },
-  { id: 'America/Toronto', label: 'Toronto (EST)' },
-  { id: 'America/Vancouver', label: 'Vancouver (PDT)' },
-  { id: 'America/Halifax', label: 'Halifax (AST)' },
-  { id: 'UTC', label: 'UTC' },
-  { id: 'Europe/Stockholm', label: 'Stockholm (CET)' },
-  { id: 'Europe/Helsinki', label: 'Helsinki (EET)' },
-  { id: 'Asia/Tokyo', label: 'Tokyo (JST)' },
+export type TimeZoneGroup = 'North America' | 'Europe' | 'Global';
+
+export interface CuratedTimeZone {
+  id: string;
+  label: string;
+  group: TimeZoneGroup;
+}
+
+export const CURATED_TIMEZONES: readonly CuratedTimeZone[] = [
+  { id: 'America/Edmonton', label: 'Edmonton / Host Arenas', group: 'North America' },
+  { id: 'America/Vancouver', label: 'Vancouver / Los Angeles', group: 'North America' },
+  { id: 'America/Winnipeg', label: 'Winnipeg / Chicago', group: 'North America' },
+  { id: 'America/Toronto', label: 'Toronto / New York', group: 'North America' },
+  { id: 'America/Halifax', label: 'Halifax / Atlantic', group: 'North America' },
+  { id: 'Europe/London', label: 'London', group: 'Europe' },
+  { id: 'Europe/Stockholm', label: 'Stockholm / Central Europe', group: 'Europe' },
+  { id: 'Europe/Prague', label: 'Prague / Berlin / Zurich', group: 'Europe' },
+  { id: 'Europe/Helsinki', label: 'Helsinki / Riga', group: 'Europe' },
+  { id: 'Asia/Tokyo', label: 'Tokyo', group: 'Global' },
+  { id: 'Australia/Sydney', label: 'Sydney', group: 'Global' },
+  { id: 'UTC', label: 'UTC', group: 'Global' },
 ] as const;
+
+export const TIMEZONE_GROUPS: readonly {
+  label: TimeZoneGroup;
+  options: readonly CuratedTimeZone[];
+}[] = (['North America', 'Europe', 'Global'] as const).map((group) => ({
+  label: group,
+  options: CURATED_TIMEZONES.filter((tz) => tz.group === group),
+}));

@@ -107,9 +107,12 @@
   --accent-signal: #dc2626;
   --accent-signal-soft: rgba(220, 38, 38, 0.11);
   --accent-signal-ink: #991b1b;
-  --accent-gold: #9a4708;
+  --accent-gold: #b45309;
   --accent-gold-soft: rgba(180, 83, 9, 0.12);
   --accent-gold-ink: #78350f;
+  --medal-bg: #f59e0b;
+  --medal-ink: #0b111b;
+  --medal-border: #b45309;
   --accent-ok: #046c4e;
   --accent-ok-ink: #ffffff;
 
@@ -154,6 +157,9 @@
   --accent-gold: #f59e0b;
   --accent-gold-soft: rgba(245, 158, 11, 0.18);
   --accent-gold-ink: #fde68a;
+  --medal-bg: #f59e0b;
+  --medal-ink: #0b111b;
+  --medal-border: #fbbf24;
   --accent-ok: #34d399;
   --accent-ok-ink: #022c22;
 

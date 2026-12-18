@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { CheckCircle2, ChevronDown, Globe, Moon, Sun } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, ChevronDown, Globe, Moon, Sun, X } from 'lucide-react';
 import { GAMES, TOURNAMENT_META } from './data/schedule';
+import { downloadMultiGameIcs } from './lib/ics';
 import {
   buildLocalTournamentDays,
   centerWindowOnGame,
@@ -12,6 +13,7 @@ import {
   getTimeZoneAbbreviation,
   isValidTimeZone,
   resolveMagneticSnap,
+  TIMEZONE_GROUPS,
   type LocalGameView,
   type SnapDirection,
 } from './lib/time';
@@ -21,9 +23,46 @@ import { GameCard } from './components/GameCard';
 
 type ThemeMode = 'dark' | 'light';
 
+const FULL_DAY_MINUTES = 1440;
+const DEFAULT_WINDOW_MINUTES = 240;
+const TZ_STORAGE_KEY = 'rink-window-tz';
+const TOAST_DWELL_MS = 4500;
+
+const PARTICIPATING_NATIONS = Array.from(
+  GAMES.reduce((map, game) => {
+    for (const team of [game.away, game.home]) {
+      if (!team.isTbd && !map.has(team.code)) {
+        map.set(team.code, team);
+      }
+    }
+    return map;
+  }, new Map<string, (typeof GAMES)[number]['away']>()).values()
+).sort((a, b) => a.name.localeCompare(b.name));
+
+const PARTICIPATING_NATION_CODES = new Set(PARTICIPATING_NATIONS.map((n) => n.code));
+
+function getStoredTimeZone(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const saved = window.localStorage.getItem(TZ_STORAGE_KEY);
+    return saved && isValidTimeZone(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 function readInitialParams() {
   if (typeof window === 'undefined') {
-    return { tz: null, day: null, theme: null as ThemeMode | null, start: null, duration: null };
+    return {
+      tz: null as string | null,
+      invalidTz: false,
+      day: null as string | null,
+      rawDay: null as string | null,
+      theme: null as ThemeMode | null,
+      start: null as number | null,
+      duration: null as number | null,
+      team: '',
+    };
   }
   const params = new URLSearchParams(window.location.search);
   const tzParam = params.get('tz');
@@ -31,15 +70,28 @@ function readInitialParams() {
   const themeParam = params.get('theme');
   const startParam = params.get('start');
   const durParam = params.get('duration');
+  const teamParam = params.get('team')?.trim().toUpperCase() ?? '';
   const theme: ThemeMode | null =
     themeParam === 'light' || themeParam === 'dark' ? themeParam : null;
 
+  const parsedStart =
+    startParam !== null && startParam.trim() !== '' && !Number.isNaN(Number(startParam))
+      ? Number(startParam)
+      : null;
+  const parsedDuration =
+    durParam !== null && durParam.trim() !== '' && !Number.isNaN(Number(durParam))
+      ? Number(durParam)
+      : null;
+
   return {
     tz: tzParam && isValidTimeZone(tzParam) ? tzParam : null,
+    invalidTz: Boolean(tzParam && !isValidTimeZone(tzParam)),
     day: dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? dayParam : null,
+    rawDay: dayParam,
     theme,
-    start: startParam !== null && !Number.isNaN(Number(startParam)) ? Number(startParam) : null,
-    duration: durParam !== null && !Number.isNaN(Number(durParam)) ? Number(durParam) : null,
+    start: parsedStart,
+    duration: parsedDuration,
+    team: PARTICIPATING_NATION_CODES.has(teamParam) ? teamParam : '',
   };
 }
 
@@ -60,13 +112,24 @@ export function App() {
     getInitialTheme(initialParams.theme)
   );
   const [timeZone, setTimeZone] = useState<string>(
-    () => initialParams.tz ?? detectedTz
+    () => initialParams.tz ?? getStoredTimeZone() ?? detectedTz
   );
+  const [selectedNation, setSelectedNation] = useState<string>(initialParams.team);
 
   const { days } = useMemo(
     () => buildLocalTournamentDays(timeZone),
     [timeZone]
   );
+
+  const initialDayOutOfRangeRef = useRef<boolean>(
+    Boolean(
+      initialParams.rawDay &&
+        (!initialParams.day || !days.some((d) => d.dateKey === initialParams.day))
+    )
+  );
+  const isDraggingRef = useRef<boolean>(false);
+  const themeTouchedRef = useRef<boolean>(initialParams.theme !== null);
+  const [urlCommitTick, setUrlCommitTick] = useState<number>(0);
 
   const defaultDayKey = useMemo(() => {
     if (initialParams.day && days.some((d) => d.dateKey === initialParams.day)) {
@@ -80,25 +143,25 @@ export function App() {
     if (
       initialParams.duration !== null &&
       initialParams.duration >= 150 &&
-      initialParams.duration <= 1440
+      initialParams.duration <= FULL_DAY_MINUTES
     ) {
       return initialParams.duration;
     }
-    return 240;
+    return DEFAULT_WINDOW_MINUTES;
   }, [initialParams.duration]);
 
   const [activeDayKey, setActiveDayKey] = useState<string>(defaultDayKey);
   const [windowDurationMin, setWindowDurationMin] = useState<number>(initialDurationMin);
 
   const [windowStartMin, setWindowStartMin] = useState<number>(() => {
-    if (initialDurationMin >= 1440) {
+    if (initialDurationMin >= FULL_DAY_MINUTES) {
       return 0;
     }
     if (
       initialParams.start !== null &&
       initialParams.start >= 0
     ) {
-      return Math.min(initialParams.start, 1440 - initialDurationMin);
+      return Math.min(initialParams.start, FULL_DAY_MINUTES - initialDurationMin);
     }
     const day = days.find((d) => d.dateKey === defaultDayKey) ?? days[0];
     if (day.games.length > 0) {
@@ -108,7 +171,7 @@ export function App() {
         day.games[0].game.durationMinutes
       );
     }
-    return Math.min(12 * 60, 1440 - initialDurationMin);
+    return Math.min(12 * 60, FULL_DAY_MINUTES - initialDurationMin);
   });
 
   const [snapMessage, setSnapMessage] = useState<string>('');
@@ -153,31 +216,114 @@ export function App() {
     [activeDay.games, windowStartMin, windowDurationMin]
   );
 
-  const timezoneOptions = useMemo(() => {
-    const list: { id: string; label: string }[] = [...CURATED_TIMEZONES];
-    if (!list.some((item) => item.id === detectedTz)) {
-      list.unshift({
+  const nextPuckLabel = useMemo(() => {
+    if (!activeDay.isRestDay) return undefined;
+    const idx = days.findIndex((d) => d.dateKey === activeDay.dateKey);
+    const nextDay =
+      days.slice(idx + 1).find((d) => !d.isRestDay) ??
+      days.find((d) => !d.isRestDay);
+    if (!nextDay || nextDay.games.length === 0) return undefined;
+    return `${nextDay.shortLabel} (${nextDay.games[0].localTimeLabel})`;
+  }, [activeDay, days]);
+
+  const detectedTimezoneOptions = useMemo(() => {
+    const curatedIds = new Set(CURATED_TIMEZONES.map((item) => item.id));
+    const extras: { id: string; label: string }[] = [];
+    if (!curatedIds.has(timeZone)) {
+      extras.push({
+        id: timeZone,
+        label:
+          timeZone === detectedTz
+            ? `Local (${formatFriendlyTimeZone(timeZone)})`
+            : formatFriendlyTimeZone(timeZone),
+      });
+    }
+    if (detectedTz !== timeZone && !curatedIds.has(detectedTz)) {
+      extras.push({
         id: detectedTz,
         label: `Local (${formatFriendlyTimeZone(detectedTz)})`,
       });
     }
-    if (!list.some((item) => item.id === timeZone)) {
-      list.unshift({ id: timeZone, label: formatFriendlyTimeZone(timeZone) });
-    }
-    return list;
+    return extras;
   }, [detectedTz, timeZone]);
 
-  const showToast = (msg: string) => {
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToastMessage(null);
+  }, []);
+
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
     toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
       setToastMessage(null);
-    }, 3000);
-  };
+    }, TOAST_DWELL_MS);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (initialParams.invalidTz && initialDayOutOfRangeRef.current) {
+      showToast(
+        'Requested timezone and date are outside the schedule, showing fallback defaults.'
+      );
+    } else if (initialParams.invalidTz) {
+      showToast('Unknown timezone requested, showing your local timezone instead.');
+    } else if (initialDayOutOfRangeRef.current) {
+      showToast(
+        'Requested date is outside the tournament schedule, showing opening day.'
+      );
+    }
+  }, [initialParams.invalidTz, showToast]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || isDraggingRef.current) return;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tz', timeZone);
+      url.searchParams.set('day', activeDay.dateKey);
+      url.searchParams.set('start', String(windowStartMin));
+      url.searchParams.set('duration', String(windowDurationMin));
+      if (selectedNation) {
+        url.searchParams.set('team', selectedNation);
+      } else {
+        url.searchParams.delete('team');
+      }
+      if (themeTouchedRef.current || url.searchParams.has('theme')) {
+        url.searchParams.set('theme', theme);
+      }
+      const nextRelative = `${url.pathname}${url.search}${url.hash}`;
+      const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (nextRelative !== currentRelative) {
+        window.history.replaceState(null, '', nextRelative);
+      }
+    } catch {
+      // Ignore history API restrictions
+    }
+  }, [
+    timeZone,
+    activeDay.dateKey,
+    windowStartMin,
+    windowDurationMin,
+    selectedNation,
+    theme,
+    urlCommitTick,
+  ]);
 
   const handleSelectDay = (dateKey: string) => {
+    isDraggingRef.current = false;
     setActiveDayKey(dateKey);
     const targetDay = days.find((d) => d.dateKey === dateKey);
     if (targetDay && targetDay.games.length > 0) {
@@ -205,6 +351,12 @@ export function App() {
 
   const handleTimeZoneChange = (nextTz: string) => {
     if (!isValidTimeZone(nextTz)) return;
+    isDraggingRef.current = false;
+    try {
+      window.localStorage.setItem(TZ_STORAGE_KEY, nextTz);
+    } catch {
+      // Ignore private browsing restrictions
+    }
     setTimeZone(nextTz);
     const rebuilt = buildLocalTournamentDays(nextTz);
     const sameDay = rebuilt.days.find((d) => d.dateKey === activeDay.dateKey);
@@ -225,6 +377,7 @@ export function App() {
   };
 
   const handleDragChange = (nextStart: number, nextDuration: number) => {
+    isDraggingRef.current = true;
     setWindowStartMin(nextStart);
     setWindowDurationMin(nextDuration);
     setSnapMessage('');
@@ -235,6 +388,8 @@ export function App() {
     finalDuration: number,
     direction: SnapDirection = 'forward'
   ) => {
+    isDraggingRef.current = false;
+    setUrlCommitTick((t) => t + 1);
     const snap = resolveMagneticSnap(
       days,
       activeDay.dateKey,
@@ -264,15 +419,20 @@ export function App() {
   };
 
   const handleSelectDuration = (nextDuration: number) => {
+    if (activeDay.isRestDay) return;
     const clampedStart =
-      nextDuration >= 1440
+      nextDuration >= FULL_DAY_MINUTES
         ? 0
-        : Math.min(windowStartMin, 1440 - nextDuration);
+        : Math.min(windowStartMin, FULL_DAY_MINUTES - nextDuration);
     handleDragCommit(clampedStart, nextDuration);
   };
 
   const handleSelectPuck = (gv: LocalGameView) => {
-    const duration = windowDurationMin >= 1440 ? 240 : windowDurationMin;
+    isDraggingRef.current = false;
+    const duration =
+      windowDurationMin >= FULL_DAY_MINUTES
+        ? DEFAULT_WINDOW_MINUTES
+        : windowDurationMin;
     const nextStart = centerWindowOnGame(gv.localMinutesFromMidnight, duration);
     setWindowDurationMin(duration);
     setWindowStartMin(nextStart);
@@ -283,6 +443,7 @@ export function App() {
   };
 
   const handleJumpNextPuck = () => {
+    isDraggingRef.current = false;
     const matchedIds = new Set(matchingGames.map((g) => g.game.id));
     const lastMatchedStart =
       matchingGames.length > 0
@@ -293,7 +454,8 @@ export function App() {
         !matchedIds.has(gv.game.id) &&
         gv.localMinutesFromMidnight > lastMatchedStart
     );
-    const targetDuration = windowDurationMin >= 1440 ? 240 : windowDurationMin;
+    const isFullDay = windowDurationMin >= FULL_DAY_MINUTES;
+    const targetDuration = isFullDay ? FULL_DAY_MINUTES : windowDurationMin;
 
     if (laterSameDay) {
       const nextStart = centerWindowOnGame(
@@ -325,7 +487,13 @@ export function App() {
       setActiveDayKey(nextDay.dateKey);
       setWindowDurationMin(targetDuration);
       setWindowStartMin(
-        centerWindowOnGame(firstGame.localMinutesFromMidnight, targetDuration)
+        isFullDay
+          ? 0
+          : centerWindowOnGame(
+              firstGame.localMinutesFromMidnight,
+              targetDuration,
+              firstGame.game.durationMinutes
+            )
       );
       setSnapMessage(
         `Jumped to ${nextDay.shortLabel} at ${firstGame.localTimeLabel} (${firstGame.game.away.code} vs ${firstGame.game.home.code})`
@@ -333,23 +501,44 @@ export function App() {
     }
   };
 
-  const handleShareView = () => {
+  const handleShareView = async () => {
     const url = new URL(window.location.href);
     url.searchParams.set('tz', timeZone);
     url.searchParams.set('day', activeDay.dateKey);
     url.searchParams.set('start', String(windowStartMin));
     url.searchParams.set('duration', String(windowDurationMin));
     url.searchParams.set('theme', theme);
+    if (selectedNation) {
+      url.searchParams.set('team', selectedNation);
+    } else {
+      url.searchParams.delete('team');
+    }
     const shareStr = url.toString();
     try {
       window.history.replaceState(null, '', url.pathname + url.search);
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        void navigator.clipboard.writeText(shareStr);
-      }
     } catch {
-      // Ignore clipboard permission limitations
+      // Ignore history API limitations
     }
-    showToast('Shareable window link copied');
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('unavailable');
+      }
+      await navigator.clipboard.writeText(shareStr);
+      showToast('Shareable window link copied.');
+    } catch {
+      showToast('Link updated in address bar to copy.');
+    }
+  };
+
+  const handleDownloadAllIcs = () => {
+    if (matchingGames.length === 0) return;
+    downloadMultiGameIcs(
+      matchingGames.map((gv) => gv.game),
+      activeDay.dateKey
+    );
+    showToast(
+      `Calendar file ready for ${matchingGames.length} games, open it to add all reminders.`
+    );
   };
 
   return (
@@ -412,18 +601,32 @@ export function App() {
           </div>
 
           <div className="topbar-controls">
-            <label className="tz-picker" aria-label="Local timezone">
+            <label className="tz-picker">
               <Globe size={15} className="tz-globe" aria-hidden="true" />
               <select
                 className="tz-select"
                 data-testid="timezone-select"
+                aria-label="Local timezone"
                 value={timeZone}
                 onChange={(e) => handleTimeZoneChange(e.target.value)}
               >
-                {timezoneOptions.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
+                {detectedTimezoneOptions.length > 0 && (
+                  <optgroup label="Detected">
+                    {detectedTimezoneOptions.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {TIMEZONE_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.options.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
               <ChevronDown size={14} className="tz-chevron" aria-hidden="true" />
@@ -433,57 +636,110 @@ export function App() {
               type="button"
               className="theme-btn"
               data-testid="theme-toggle"
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+              onClick={() => {
+                themeTouchedRef.current = true;
+                setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+              }}
             >
               {theme === 'dark' ? (
                 <>
                   <Sun size={15} aria-hidden="true" />
-                  <span>Light frost</span>
+                  <span>Light mode</span>
                 </>
               ) : (
                 <>
                   <Moon size={15} aria-hidden="true" />
-                  <span>Dark ink</span>
+                  <span>Dark mode</span>
                 </>
               )}
             </button>
           </div>
         </header>
 
-        <main style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <main className="app-main">
           <DayStrip
             days={days}
             activeDayKey={activeDay.dateKey}
+            highlightedNation={selectedNation}
             onSelectDay={handleSelectDay}
           />
 
-          <RinkTimeline
-            activeDay={activeDay}
-            windowStartMin={windowStartMin}
-            windowDurationMin={windowDurationMin}
-            tzAbbr={tzAbbr}
-            snapMessage={snapMessage}
-            snapCounter={snapCounter}
-            snapGhost={snapGhost}
-            onDragChange={handleDragChange}
-            onDragCommit={handleDragCommit}
-            onSelectDuration={handleSelectDuration}
-            onSelectPuck={handleSelectPuck}
-            onJumpNextPuck={handleJumpNextPuck}
-            onShareView={handleShareView}
-          />
+          <div
+            id="rink-schedule-panel"
+            className="schedule-panel"
+            role="tabpanel"
+            aria-labelledby={`day-tab-${activeDay.dateKey}`}
+          >
+            <RinkTimeline
+              activeDay={activeDay}
+              windowStartMin={windowStartMin}
+              windowDurationMin={windowDurationMin}
+              tzAbbr={tzAbbr}
+              snapMessage={snapMessage}
+              snapCounter={snapCounter}
+              snapGhost={snapGhost}
+              highlightedNation={selectedNation}
+              nextPuckLabel={nextPuckLabel}
+              onDragChange={handleDragChange}
+              onDragCommit={handleDragCommit}
+              onSelectDuration={handleSelectDuration}
+              onSelectPuck={handleSelectPuck}
+              onJumpNextPuck={handleJumpNextPuck}
+              onShareView={handleShareView}
+            />
 
           <section className="results-section" aria-label="Matching games">
             <div className="results-header">
-              <h2 className="results-title" data-testid="results-heading">
-                {matchingGames.length > 0
-                  ? `${matchingGames.length} game${matchingGames.length === 1 ? '' : 's'} fit${matchingGames.length === 1 ? 's' : ''} your window`
-                  : 'No games fit this window'}
-              </h2>
-              <p className="results-meta tabular">
-                {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
-              </p>
+              <div className="results-heading-group">
+                <h2 className="results-title" data-testid="results-heading">
+                  {matchingGames.length > 0
+                    ? `${matchingGames.length} game${matchingGames.length === 1 ? '' : 's'} fit${matchingGames.length === 1 ? 's' : ''} your window`
+                    : 'No games fit this window'}
+                </h2>
+                <div className="results-cues">
+                  <span className="results-meta tabular">
+                    {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
+                  </span>
+                  <span className="results-cue">15m reminder included</span>
+                  <span className="results-cue">Spoiler-free schedule</span>
+                </div>
+              </div>
+
+              <div className="results-actions">
+                <label className="nation-picker">
+                  <select
+                    className="nation-select"
+                    data-testid="nation-select"
+                    aria-label="Highlight team"
+                    value={selectedNation}
+                    onChange={(e) => {
+                      isDraggingRef.current = false;
+                      setSelectedNation(e.target.value);
+                    }}
+                  >
+                    <option value="">All teams</option>
+                    {PARTICIPATING_NATIONS.map((nation) => (
+                      <option key={nation.code} value={nation.code}>
+                        {nation.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={14} className="nation-chevron" aria-hidden="true" />
+                </label>
+
+                {matchingGames.length > 1 && (
+                  <button
+                    type="button"
+                    className="ghost-action-btn batch-ics-btn"
+                    data-testid="batch-ics-btn"
+                    onClick={handleDownloadAllIcs}
+                  >
+                    <CalendarPlus size={14} aria-hidden="true" />
+                    <span>Add all {matchingGames.length} (.ics)</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="games-list" data-testid="games-list">
@@ -495,6 +751,11 @@ export function App() {
                       view={gv}
                       index={idx}
                       visitorTimeZone={timeZone}
+                      isHighlighted={
+                        Boolean(selectedNation) &&
+                        (gv.game.away.code === selectedNation ||
+                          gv.game.home.code === selectedNation)
+                      }
                       onCalendarConfirmed={showToast}
                     />
                   ))
@@ -514,7 +775,7 @@ export function App() {
                       <p>
                         {activeDay.isRestDay
                           ? `${activeDay.longLabel} is a tournament rest day with no scheduled puck drops.`
-                          : 'Release the window to snap to the next puck drop, or jump straight ahead.'}
+                          : 'No full 2.5h games fit this window. Drag toward a puck on the ice, widen your window, or jump to the next scheduled puck drop.'}
                       </p>
                     </div>
                     <button
@@ -529,6 +790,7 @@ export function App() {
               </AnimatePresence>
             </div>
           </section>
+          </div>
         </main>
 
         <footer className="site-footer">
@@ -567,6 +829,14 @@ export function App() {
               >
                 <CheckCircle2 size={17} className="toast-icon" aria-hidden="true" />
                 <span>{toastMessage}</span>
+                <button
+                  type="button"
+                  className="toast-dismiss-btn"
+                  aria-label="Dismiss notification"
+                  onClick={dismissToast}
+                >
+                  <X size={15} aria-hidden="true" />
+                </button>
               </motion.div>
             )}
           </AnimatePresence>
