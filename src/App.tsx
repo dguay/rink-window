@@ -49,7 +49,7 @@ function getInitialTheme(urlTheme: ThemeMode | null): ThemeMode {
     const attr = document.documentElement.getAttribute('data-theme');
     if (attr === 'light' || attr === 'dark') return attr;
   }
-  return 'dark';
+  return 'light';
 }
 
 export function App() {
@@ -121,7 +121,7 @@ export function App() {
     document.documentElement.setAttribute('data-theme', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', theme === 'light' ? '#ebf2f8' : '#050b14');
+      meta.setAttribute('content', theme === 'light' ? '#f4f7fb' : '#0b111b');
     }
     try {
       window.localStorage.setItem('rink-window-theme', theme);
@@ -366,23 +366,39 @@ export function App() {
                   height="36"
                   rx="14"
                   fill="none"
-                  stroke="var(--accent-ice)"
-                  strokeWidth="4"
+                  stroke="var(--border-ink)"
+                  strokeWidth="4.5"
+                />
+                <line
+                  x1="22"
+                  y1="15"
+                  x2="22"
+                  y2="49"
+                  stroke="var(--ice-line-blue)"
+                  strokeWidth="3"
+                />
+                <line
+                  x1="42"
+                  y1="15"
+                  x2="42"
+                  y2="49"
+                  stroke="var(--ice-line-blue)"
+                  strokeWidth="3"
                 />
                 <line
                   x1="32"
                   y1="15"
                   x2="32"
                   y2="49"
-                  stroke="var(--accent-goal)"
-                  strokeWidth="3.5"
+                  stroke="var(--accent-signal)"
+                  strokeWidth="4"
                 />
                 <circle
                   cx="32"
                   cy="32"
-                  r="6"
-                  fill="var(--accent-goal)"
-                  stroke="var(--ink-primary)"
+                  r="5.5"
+                  fill="var(--accent-signal)"
+                  stroke="var(--border-ink)"
                   strokeWidth="2.5"
                 />
               </svg>
@@ -423,12 +439,12 @@ export function App() {
               {theme === 'dark' ? (
                 <>
                   <Sun size={15} aria-hidden="true" />
-                  <span>Light ice</span>
+                  <span>Light frost</span>
                 </>
               ) : (
                 <>
                   <Moon size={15} aria-hidden="true" />
-                  <span>Night arena</span>
+                  <span>Dark ink</span>
                 </>
               )}
             </button>

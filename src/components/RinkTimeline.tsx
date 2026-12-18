@@ -272,7 +272,7 @@ export function RinkTimeline({
 
   const sledTransition = liveDrag
     ? { duration: 0 }
-    : { type: 'spring' as const, stiffness: 360, damping: 29, mass: 0.85 };
+    : { type: 'spring' as const, stiffness: 520, damping: 38, mass: 0.7 };
 
   return (
     <section className="rink-deck" aria-label="Interactive ice rink free-time window">
@@ -385,10 +385,11 @@ export function RinkTimeline({
                   )}
                 </AnimatePresence>
 
-                {/* Draggable Resurfaced Free-Time Window Sled */}
+                {/* Draggable Swiss Rink Detent Window Sled */}
                 <motion.div
                   className="window-sled"
                   data-testid="window-sled"
+                  data-snapped={isSnapBloom}
                   role="slider"
                   tabIndex={0}
                   aria-label="Free-time window on ice rink"
@@ -498,6 +499,7 @@ export function RinkTimeline({
                   )}
                   <span
                     className="puck-matchup-mini"
+                    data-edge={edgeAlign}
                     style={
                       isUpperLane
                         ? { top: 'calc(100% + 4px)' }

@@ -9,7 +9,7 @@ html {
   color: var(--ink-primary);
   font-family: var(--font-sans);
   font-size: 16px;
-  line-height: 1.5;
+  line-height: 1.48;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -19,19 +19,17 @@ body {
   margin: 0;
   min-height: 100dvh;
   background-color: var(--bg-arena);
-  background-image: var(--bg-arena-glow);
-  background-repeat: no-repeat;
   overflow-x: clip;
 }
 
 ::selection {
-  background: var(--accent-ice);
-  color: var(--accent-ice-ink);
+  background: var(--accent-cobalt);
+  color: #ffffff;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-ice);
-  outline-offset: 3px;
+  outline: 2px solid var(--accent-cobalt);
+  outline-offset: 2px;
 }
 
 button,
@@ -44,30 +42,32 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
-/* App Shell */
+/* Swiss Grid Shell */
 .app-shell {
   width: 100%;
-  max-width: 1120px;
+  max-width: 1100px;
   margin: 0 auto;
-  padding: 18px 20px 52px;
+  padding: 20px 20px 52px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
-/* Header */
+/* Architectural Top Header with 2px Swiss Rule */
 .topbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 12px 18px;
+  gap: 12px 20px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--border-ink);
 }
 
 .brand-lockup {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 13px;
   min-width: 0;
 }
 
@@ -79,27 +79,28 @@ a {
   width: 40px;
   height: 40px;
   flex-shrink: 0;
-  border-radius: 11px;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   background: var(--surface-deck);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-card);
+  border: 2px solid var(--border-ink);
 }
 
 .brand-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.75rem, 3.4vw, 2.45rem);
+  font-size: clamp(1.9rem, 3.6vw, 2.65rem);
   font-weight: 800;
-  line-height: 0.96;
-  letter-spacing: -0.015em;
+  line-height: 0.92;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
   color: var(--ink-primary);
 }
 
 .brand-subtitle {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   font-size: 0.9rem;
+  font-weight: 600;
   color: var(--ink-secondary);
   line-height: 1.25;
 }
@@ -117,21 +118,20 @@ a {
   align-items: center;
   gap: 6px;
   background: var(--surface-deck);
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  padding: 6px 10px 6px 11px;
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-sm);
+  padding: 6px 9px 6px 10px;
   color: var(--ink-primary);
-  box-shadow: var(--shadow-card);
   min-width: 0;
 }
 
 .tz-picker .tz-globe {
-  color: var(--accent-ice-text);
+  color: var(--accent-cobalt);
   flex-shrink: 0;
 }
 
 .tz-picker .tz-chevron {
-  color: var(--ink-muted);
+  color: var(--ink-secondary);
   flex-shrink: 0;
   pointer-events: none;
 }
@@ -142,7 +142,7 @@ a {
   border: none;
   color: var(--ink-primary);
   font-size: 0.86rem;
-  font-weight: 600;
+  font-weight: 700;
   padding-right: 2px;
   cursor: pointer;
   min-width: 0;
@@ -157,28 +157,27 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--surface-deck);
-  color: var(--ink-primary);
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  background: var(--accent-primary);
+  color: var(--accent-primary-ink);
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-sm);
   padding: 6px 12px;
-  font-size: 0.86rem;
-  font-weight: 600;
+  font-size: 0.84rem;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: var(--shadow-card);
-  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+  transition: opacity 0.14s ease, transform 0.12s ease;
 }
 
 .theme-btn:hover {
-  background: var(--surface-control-hover);
+  opacity: 0.9;
 }
 
 .theme-btn:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
-/* Day Strip */
+/* Swiss Tabular Day Strip */
 .day-strip-section {
   position: relative;
   display: flex;
@@ -187,11 +186,11 @@ a {
 
 .day-strip-scroll {
   display: flex;
-  gap: 7px;
+  gap: 6px;
   overflow-x: auto;
-  padding: 2px 2px 4px;
+  padding: 2px 0 4px;
   scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-color: var(--border-subtle) transparent;
   scroll-snap-type: x proximity;
 }
 
@@ -203,55 +202,58 @@ a {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 7px 8px;
-  border-radius: var(--radius-md);
+  padding: 8px 6px 7px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--surface-deck);
   color: var(--ink-secondary);
   cursor: pointer;
   scroll-snap-align: center;
-  transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
   isolation: isolate;
 }
 
 .day-chip:hover {
-  border-color: var(--border-strong);
+  border-color: var(--border-ink);
   color: var(--ink-primary);
 }
 
 .day-chip[data-active="true"] {
-  border-color: var(--accent-ice);
+  border: 2px solid var(--border-ink);
   color: var(--ink-primary);
+  padding: 7px 5px 6px;
 }
 
 .day-chip[data-rest="true"] {
   border-style: dashed;
-  background: color-mix(in srgb, var(--surface-control) 55%, var(--surface-deck));
+  background: var(--surface-control);
 }
 
 .day-chip-pill {
   position: absolute;
   inset: 0;
-  border-radius: calc(var(--radius-md) - 1px);
-  background: var(--accent-ice-soft);
+  border-radius: 1px;
+  background: var(--accent-cobalt-soft);
   z-index: -1;
 }
 
 .day-chip-weekday {
   font-size: 0.72rem;
-  font-weight: 600;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--ink-muted);
   line-height: 1.1;
 }
 
 .day-chip[data-active="true"] .day-chip-weekday {
-  color: var(--accent-ice-text);
+  color: var(--accent-cobalt);
 }
 
 .day-chip-date {
   font-family: var(--font-display);
-  font-size: 1.22rem;
-  font-weight: 700;
+  font-size: 1.24rem;
+  font-weight: 800;
   line-height: 1.04;
   color: var(--ink-primary);
 }
@@ -268,33 +270,35 @@ a {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--accent-ice);
+  background: var(--border-ink);
 }
 
 .day-dot[data-medal="true"] {
-  background: var(--accent-gold);
+  background: var(--accent-signal);
   width: 6px;
   height: 6px;
 }
 
 .day-rest-label {
-  font-size: 0.72rem;
-  font-weight: 600;
+  font-size: 0.7rem;
+  font-weight: 700;
   color: var(--ink-secondary);
 }
 
 .day-tag {
   font-size: 0.68rem;
-  font-weight: 700;
-  color: var(--accent-gold);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--accent-signal);
   line-height: 1;
 }
 
-/* Rink Stage Deck */
+/* Swiss Rink Stage Deck */
 .rink-deck {
   background: var(--surface-deck);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-md);
   padding: 18px 20px 16px;
   box-shadow: var(--shadow-floating);
   display: flex;
@@ -323,16 +327,17 @@ a {
 .rink-heading {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.45rem, 2.7vw, 2rem);
-  font-weight: 700;
-  line-height: 1.02;
-  letter-spacing: -0.01em;
+  font-size: clamp(1.5rem, 2.8vw, 2.1rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.015em;
   color: var(--ink-primary);
 }
 
 .rink-range-detail {
   margin: 0;
   font-size: 0.88rem;
+  font-weight: 500;
   color: var(--ink-secondary);
 }
 
@@ -340,42 +345,43 @@ a {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .duration-label {
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink-muted);
-  margin-right: 2px;
+  margin-right: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .duration-btn {
-  background: var(--surface-control);
-  color: var(--ink-secondary);
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  padding: 5px 10px;
+  background: var(--surface-deck);
+  color: var(--ink-primary);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .duration-btn:hover {
-  background: var(--surface-control-hover);
-  color: var(--ink-primary);
+  border-color: var(--border-ink);
+  background: var(--surface-control);
 }
 
 .duration-btn[aria-pressed="true"] {
-  background: var(--accent-ice);
-  color: var(--accent-ice-ink);
-  border-color: var(--accent-ice);
-  font-weight: 700;
+  background: var(--accent-primary);
+  color: var(--accent-primary-ink);
+  border-color: var(--border-ink);
 }
 
-/* Atmospheric Lit Ice Rink Sheet */
+/* Crisp Architectural Swiss Ice Sheet */
 .rink-stage-outer {
   position: relative;
   padding: 2px 0;
@@ -383,64 +389,48 @@ a {
 
 .rink-surface {
   position: relative;
-  height: 162px;
+  height: 158px;
   border-radius: var(--radius-rink);
-  border: 2px solid var(--border-strong);
-  background: linear-gradient(
-    180deg,
-    var(--ice-base-top) 0%,
-    var(--ice-base-mid) 48%,
-    var(--ice-base-bottom) 100%
-  );
+  border: 2px solid var(--border-ink);
+  background: var(--ice-sheet);
   overflow: hidden;
   touch-action: none;
   user-select: none;
-  cursor: grab;
-  box-shadow:
-    inset 0 2px 24px var(--ice-sheen),
-    inset 0 -14px 28px rgba(0, 0, 0, 0.22);
+  cursor: ew-resize;
 }
 
 .rink-surface:active {
   cursor: grabbing;
 }
 
-/* Overhead arena floodlight cones illuminating the ice */
+/* Subtle daylight overhead frost sheen */
 .rink-floodlight-beams {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 26% 110% at 20% -18%, var(--ice-flood-pool), transparent 72%),
-    radial-gradient(ellipse 30% 120% at 50% -22%, var(--ice-flood-pool), transparent 74%),
-    radial-gradient(ellipse 26% 110% at 80% -18%, var(--ice-flood-pool), transparent 72%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, transparent 28%, rgba(0, 0, 0, 0.08) 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    transparent 35%,
+    rgba(13, 23, 38, 0.03) 100%
+  );
 }
 
-/* Subtle brushed Zamboni skate-carve grain */
 .rink-ice-texture {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.42;
-  background-image:
-    repeating-linear-gradient(
-      -12deg,
-      transparent 0px,
-      transparent 7px,
-      rgba(255, 255, 255, 0.055) 7px,
-      rgba(255, 255, 255, 0.055) 9px
-    ),
-    repeating-linear-gradient(
-      5deg,
-      transparent 0px,
-      transparent 16px,
-      rgba(186, 230, 253, 0.05) 16px,
-      rgba(186, 230, 253, 0.05) 17px
-    );
+  opacity: 0.45;
+  background-image: repeating-linear-gradient(
+    -15deg,
+    transparent 0px,
+    transparent 11px,
+    var(--ice-frost-sheen) 11px,
+    var(--ice-frost-sheen) 12px
+  );
 }
 
-/* True-geometry rink markings (never stretched into eggs) */
+/* True-geometry Swiss Rink Markings */
 .rink-markings {
   position: absolute;
   inset: 0;
@@ -454,7 +444,7 @@ a {
   bottom: 0;
   width: 2px;
   background: var(--ice-line-red);
-  opacity: 0.72;
+  opacity: 0.45;
 }
 .rink-line-goal-l { left: 26px; }
 .rink-line-goal-r { right: 26px; }
@@ -464,7 +454,7 @@ a {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 4px;
+  width: 3px;
   background: var(--ice-line-blue);
   transform: translateX(-50%);
 }
@@ -476,7 +466,7 @@ a {
   top: 0;
   bottom: 0;
   left: 50%;
-  width: 5px;
+  width: 4px;
   background: var(--ice-line-red);
   transform: translateX(-50%);
 }
@@ -509,7 +499,7 @@ a {
   height: 46px;
   border-radius: 50%;
   border: 1.5px solid var(--ice-line-red);
-  opacity: 0.48;
+  opacity: 0.35;
   transform: translate(-50%, -50%);
 }
 .rink-end-tl { left: 17%; top: 27%; }
@@ -526,6 +516,7 @@ a {
   transform: translateY(-50%);
   background: var(--ice-crease-fill);
   border: 1.5px solid var(--ice-line-red);
+  opacity: 0.7;
 }
 .rink-crease-l {
   left: 26px;
@@ -538,21 +529,19 @@ a {
   border-radius: 22px 0 0 22px;
 }
 
-/* Celebratory arena-wide crimson goal-light bloom on magnetic snap */
+/* Crisp Swiss Signal-Red Detent Pulse on Magnetic Snap */
 .goal-light-bloom {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: var(--accent-signal);
   pointer-events: none;
   z-index: 6;
-  background: radial-gradient(
-    ellipse 72% 65% at 50% 0%,
-    rgba(239, 68, 68, 0.36),
-    rgba(239, 68, 68, 0.08) 48%,
-    transparent 74%
-  );
 }
 
-/* Inset time coordinate track so 00:00 and 24:00 sit cleanly inside the boards */
+/* Inset 24h coordinate track */
 .rink-track {
   position: absolute;
   top: 0;
@@ -561,13 +550,12 @@ a {
   right: 28px;
 }
 
-/* Frosted matte veils on left and right extending cleanly to outer boards */
+/* Subtle architectural frost veil outside the locked window */
 .frost-mask {
   position: absolute;
   top: 0;
   bottom: 0;
   background: var(--ice-frost-veil);
-  backdrop-filter: blur(1.5px);
   pointer-events: none;
   z-index: 2;
 }
@@ -576,81 +564,63 @@ a {
   content: "";
   position: absolute;
   inset: 0;
-  background-image:
-    repeating-linear-gradient(
-      -22deg,
-      transparent 0px,
-      transparent 11px,
-      var(--ice-frost-sheen) 11px,
-      var(--ice-frost-sheen) 12.5px
-    ),
-    repeating-linear-gradient(
-      14deg,
-      transparent 0px,
-      transparent 19px,
-      var(--ice-frost-sheen) 19px,
-      var(--ice-frost-sheen) 20px
-    );
+  background-image: repeating-linear-gradient(
+    -35deg,
+    transparent 0px,
+    transparent 9px,
+    var(--ice-frost-sheen) 9px,
+    var(--ice-frost-sheen) 10.5px
+  );
 }
 
-.frost-mask-left {
-  left: -28px;
-}
+.frost-mask-left { left: -28px; }
+.frost-mask-right { right: -28px; }
 
-.frost-mask-right {
-  right: -28px;
-}
-
-/* Icy-blue fading skate-carve ghost left briefly at release point during magnetic snap */
+/* Dashed mechanical ghost frame showing release origin before magnetic detent lock */
 .snap-ghost {
   position: absolute;
-  top: 6px;
-  bottom: 6px;
-  border-radius: 14px;
-  border: 1.5px solid var(--accent-ice);
-  background: var(--accent-ice-soft);
+  top: 8px;
+  bottom: 8px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--ink-muted);
+  background: transparent;
   pointer-events: none;
   z-index: 2;
 }
 
-/* Draggable Free-Time Window Sled: full-height flush cut matches frost masks cleanly */
+/* Swiss Rink Mechanical Window Sled */
 .window-sled {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-radius: 12px;
-  background: var(--ice-clear-fill);
-  border: 2px solid var(--ice-clear-border);
-  box-shadow: var(--shadow-sled);
+  border-radius: 10px;
+  background: var(--ice-window-fill);
+  border: 2.5px solid var(--ice-window-border);
   z-index: 4;
   cursor: grab;
-  transition: border-color 0.25s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .window-sled:active {
   cursor: grabbing;
 }
 
-.window-sled-specular {
-  position: absolute;
-  inset: 0;
-  border-radius: 10px;
-  pointer-events: none;
-  background: linear-gradient(
-    112deg,
-    transparent 14%,
-    rgba(255, 255, 255, 0.26) 44%,
-    transparent 64%
-  );
+.window-sled[data-snapped="true"] {
+  border-color: var(--accent-signal);
+  background: var(--accent-signal-soft);
 }
 
-/* External edge resize tabs rendered in .rink-track at z-index 9 above pucks */
+.window-sled-specular {
+  display: none;
+}
+
+/* External edge resize tabs at z-index 9 above pucks */
 .resize-handle {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  width: 18px;
-  height: 54px;
+  width: 14px;
+  height: 38px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -658,21 +628,20 @@ a {
   z-index: 9;
   touch-action: none;
   background: var(--surface-deck);
-  border: 1.5px solid var(--ice-clear-border);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
-  transition: background-color 0.16s ease;
+  border: 2px solid var(--border-ink);
+  transition: background-color 0.14s ease;
 }
 
 .resize-handle-left {
-  margin-left: -17px;
+  margin-left: -14px;
   border-right: none;
-  border-radius: 8px 0 0 8px;
+  border-radius: 4px 0 0 4px;
 }
 
 .resize-handle-right {
-  margin-left: -1px;
+  margin-left: 0;
   border-left: none;
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 4px 4px 0;
 }
 
 .resize-handle:hover {
@@ -680,18 +649,17 @@ a {
 }
 
 .resize-handle-grip {
-  width: 3px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--ice-clear-border);
+  width: 2px;
+  height: 16px;
+  background: var(--border-ink);
 }
 
-/* Real Beveled Hockey Puck Markers on the Ice */
+/* Crisp Swiss Geometric Puck Markers */
 .puck-marker {
   position: absolute;
   top: 50%;
   transform: translate(-50%, -50%);
-  z-index: 5;
+  z-index: 6;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -703,55 +671,38 @@ a {
 
 .puck-disc {
   position: relative;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #2f435c 0%, #0d1624 68%, #060b12 100%);
-  border: 1.5px solid rgba(148, 197, 245, 0.55);
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.25);
-  transition: transform 0.26s var(--ease-out-expo), border-color 0.2s ease, box-shadow 0.24s ease, background 0.24s ease;
-}
-
-.puck-disc::after {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: var(--surface-control);
+  border: 2.5px solid var(--border-ink);
+  transition: transform 0.2s var(--ease-swiss), background-color 0.16s ease, border-color 0.16s ease;
 }
 
 .puck-marker[data-active="true"] .puck-disc {
-  background: radial-gradient(circle at 35% 28%, #ff7a7a 0%, var(--accent-goal) 58%, #991b1b 100%);
-  border-color: #ffffff;
-  transform: scale(1.2);
-  box-shadow:
-    0 0 0 5px var(--accent-goal-soft),
-    0 5px 14px rgba(239, 68, 68, 0.55),
-    inset 0 1px 2px rgba(255, 255, 255, 0.65);
+  background: var(--accent-signal);
+  border-color: var(--border-ink);
+  transform: scale(1.22);
 }
 
 .puck-marker[data-medal="true"][data-active="true"] .puck-disc {
-  background: radial-gradient(circle at 35% 28%, #fde68a 0%, #f59e0b 60%, #b45309 100%);
-  box-shadow:
-    0 0 0 6px var(--accent-gold-soft),
-    0 5px 16px rgba(245, 158, 11, 0.6),
-    inset 0 1px 2px rgba(255, 255, 255, 0.75);
+  background: var(--accent-gold);
+  border-color: var(--border-ink);
 }
 
 .puck-label {
   position: absolute;
-  padding: 2px 7px;
-  border-radius: 6px;
-  font-size: 0.74rem;
-  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 0.72rem;
+  font-weight: 800;
   line-height: 1.15;
   white-space: nowrap;
-  background: color-mix(in srgb, var(--surface-deck) 92%, transparent);
+  background: var(--surface-deck);
   color: var(--ink-secondary);
   border: 1px solid var(--border-subtle);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
   pointer-events: none;
-  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+  transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
 }
 
 .puck-label[data-edge="left"] {
@@ -765,29 +716,38 @@ a {
 }
 
 .puck-marker[data-active="true"] .puck-label {
-  color: var(--ink-primary);
-  border-color: var(--accent-ice);
-  background: var(--surface-deck);
+  color: var(--accent-primary-ink);
+  border-color: var(--border-ink);
+  background: var(--accent-primary);
 }
 
 .puck-matchup-mini {
   position: absolute;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--rink-base) 90%, transparent);
   font-family: var(--font-display);
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: 0.82rem;
+  font-weight: 800;
   letter-spacing: 0.02em;
   color: var(--ink-secondary);
   white-space: nowrap;
   pointer-events: none;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
-:root[data-theme="light"] .puck-matchup-mini {
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+.puck-matchup-mini[data-edge="left"] {
+  left: 0;
+  transform: none;
+}
+
+.puck-matchup-mini[data-edge="right"] {
+  right: 0;
+  transform: none;
 }
 
 .puck-marker[data-active="true"] .puck-matchup-mini {
   color: var(--ink-primary);
+  background: color-mix(in srgb, var(--surface-deck) 92%, transparent);
 }
 
 .rink-rest-banner {
@@ -798,28 +758,27 @@ a {
   justify-content: center;
   padding: 14px;
   z-index: 8;
-  background: color-mix(in srgb, var(--surface-deck) 36%, transparent);
+  background: color-mix(in srgb, var(--surface-deck) 55%, transparent);
 }
 
 .rink-rest-pill {
-  padding: 9px 16px;
-  border-radius: 999px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
   background: var(--surface-deck);
-  border: 1.5px solid var(--border-strong);
-  font-size: 0.88rem;
-  font-weight: 600;
+  border: 2px solid var(--border-ink);
+  font-size: 0.86rem;
+  font-weight: 700;
   color: var(--ink-primary);
   text-align: center;
-  box-shadow: var(--shadow-card);
 }
 
-/* Percentage-aligned Hour Axis matching .rink-track inset */
+/* Exact Percentage-Aligned Hour Axis */
 .rink-axis {
   position: relative;
-  height: 22px;
+  height: 20px;
   margin: 7px 28px 0;
-  font-size: 0.76rem;
-  font-weight: 600;
+  font-size: 0.74rem;
+  font-weight: 700;
   color: var(--ink-muted);
 }
 
@@ -838,36 +797,37 @@ a {
   transform: translateX(-82%);
 }
 
-/* Status & Snap Feedback Row */
+/* Status & Detent Feedback Row */
 .rink-footer-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .snap-feedback {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-height: 28px;
+  min-height: 26px;
   font-size: 0.86rem;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink-secondary);
 }
 
-/* Calm ice-blue confirmation for magnetic snap (celebratory, never an error) */
 .snap-feedback[data-snapped="true"] {
-  color: var(--ink-primary);
-  background: var(--accent-ice-soft);
-  border: 1px solid color-mix(in srgb, var(--accent-ice) 45%, transparent);
-  padding: 4px 12px;
-  border-radius: 999px;
+  color: var(--accent-signal-ink);
+  background: var(--accent-signal-soft);
+  border: 1px solid var(--accent-signal);
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
 }
 
 .snap-feedback[data-snapped="true"] svg {
-  color: var(--accent-ice-text);
+  color: var(--accent-signal);
   flex-shrink: 0;
 }
 
@@ -882,32 +842,31 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--surface-control);
+  background: var(--surface-deck);
   color: var(--ink-primary);
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  padding: 6px 12px;
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-sm);
+  padding: 5px 11px;
   font-size: 0.82rem;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+  transition: background-color 0.14s ease, transform 0.12s ease;
 }
 
 .ghost-action-btn:hover {
-  background: var(--surface-control-hover);
-  border-color: var(--border-strong);
+  background: var(--surface-control);
 }
 
 .ghost-action-btn:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
-/* Results Section */
+/* Results Ledger Section */
 .results-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .results-header {
@@ -916,20 +875,25 @@ a {
   align-items: baseline;
   justify-content: space-between;
   gap: 4px 16px;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid var(--border-ink);
 }
 
 .results-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.4rem, 2.4vw, 1.8rem);
-  font-weight: 700;
-  line-height: 1.08;
+  font-size: clamp(1.4rem, 2.5vw, 1.85rem);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
   color: var(--ink-primary);
 }
 
 .results-meta {
   margin: 0;
   font-size: 0.86rem;
+  font-weight: 700;
   color: var(--ink-secondary);
 }
 
@@ -937,21 +901,20 @@ a {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 10px;
 }
 
-/* Game Card */
+/* Swiss Sports Schedule Slip (Tabular Row Card) */
 .game-card {
   background: var(--surface-card);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  padding: 15px 18px;
-  box-shadow: var(--shadow-card);
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-sm);
+  padding: 14px 18px;
   display: grid;
-  grid-template-columns: 172px minmax(0, 1fr) auto;
+  grid-template-columns: 168px minmax(0, 1fr) auto;
   gap: 14px 18px;
   align-items: center;
-  transition: background-color 0.18s ease, border-color 0.18s ease;
+  transition: background-color 0.14s ease;
 }
 
 .game-card:hover {
@@ -959,38 +922,37 @@ a {
 }
 
 .game-card[data-medal="true"] {
-  border-color: color-mix(in srgb, var(--accent-gold) 65%, var(--border-strong));
-  background-image: radial-gradient(
-    ellipse 70% 80% at 15% 0%,
-    var(--accent-gold-soft),
-    transparent 65%
-  );
+  border-width: 2px;
+  border-color: var(--accent-signal);
 }
 
 .game-time-col {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding-right: 14px;
+  border-right: 1px solid var(--border-subtle);
 }
 
 .game-puckdrop {
   font-family: var(--font-display);
-  font-size: 1.85rem;
+  font-size: 1.95rem;
   font-weight: 800;
-  line-height: 0.96;
-  letter-spacing: -0.01em;
+  line-height: 0.94;
+  letter-spacing: -0.015em;
   color: var(--ink-primary);
 }
 
 .game-tz-span {
-  font-size: 0.84rem;
-  font-weight: 600;
-  color: var(--accent-ice-text);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent-cobalt);
   white-space: nowrap;
 }
 
 .game-arena-ref {
   font-size: 0.78rem;
+  font-weight: 600;
   color: var(--ink-muted);
   margin-top: 2px;
   white-space: nowrap;
@@ -999,7 +961,7 @@ a {
 .game-main-col {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -1013,39 +975,45 @@ a {
 .stage-tag {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 0.75rem;
-  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  font-size: 0.73rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
   background: var(--surface-control);
-  color: var(--ink-secondary);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-subtle);
 }
 
 .stage-tag[data-medal="true"] {
-  background: var(--accent-gold-soft);
-  color: var(--accent-gold-ink);
+  background: var(--accent-signal);
+  color: #ffffff;
+  border-color: var(--accent-signal);
 }
 
 .stage-tag[data-tbd="true"] {
-  background: var(--accent-ice-soft);
+  background: var(--accent-cobalt-soft);
   color: var(--ink-primary);
+  border-color: var(--accent-cobalt);
 }
 
 .crossing-tag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 0.75rem;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  font-size: 0.74rem;
   font-weight: 700;
-  background: var(--accent-goal-soft);
-  color: var(--accent-goal-ink);
+  background: var(--accent-signal-soft);
+  color: var(--accent-signal-ink);
+  border: 1px solid var(--accent-signal);
 }
 
 .game-number-note {
   font-size: 0.76rem;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink-muted);
 }
 
@@ -1063,7 +1031,7 @@ a {
 }
 
 .team-name {
-  font-size: 1.12rem;
+  font-size: 1.14rem;
   font-weight: 700;
   color: var(--ink-primary);
   line-height: 1.2;
@@ -1072,7 +1040,7 @@ a {
 .matchup-vs {
   font-family: var(--font-display);
   font-size: 0.96rem;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--ink-muted);
   text-transform: uppercase;
 }
@@ -1083,6 +1051,7 @@ a {
   align-items: center;
   gap: 4px 12px;
   font-size: 0.86rem;
+  font-weight: 500;
   color: var(--ink-secondary);
 }
 
@@ -1097,64 +1066,56 @@ a {
   color: var(--ink-muted);
 }
 
-.game-overrun-note {
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: var(--accent-gold-ink);
-  background: var(--accent-gold-soft);
-  padding: 2px 8px;
-  border-radius: 6px;
-}
-
 .game-actions-col {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  min-width: 164px;
+  min-width: 162px;
 }
 
 .cal-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   border-radius: var(--radius-sm);
-  padding: 8px 13px;
-  font-size: 0.86rem;
-  font-weight: 700;
+  padding: 8px 12px;
+  font-size: 0.84rem;
+  font-weight: 800;
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
 }
 
 .cal-btn:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 .cal-btn-primary {
-  background: var(--accent-ice);
-  color: var(--accent-ice-ink);
-  border: 1px solid transparent;
+  background: var(--accent-primary);
+  color: var(--accent-primary-ink);
+  border: 1.5px solid var(--border-ink);
 }
 
 .cal-btn-primary:hover {
-  filter: brightness(1.07);
+  opacity: 0.9;
 }
 
 .cal-btn-primary[data-confirmed="true"] {
   background: var(--accent-ok);
   color: var(--accent-ok-ink);
+  border-color: var(--accent-ok);
 }
 
 .cal-btn-secondary {
-  background: var(--surface-control);
+  background: var(--surface-deck);
   color: var(--ink-primary);
-  border: 1px solid var(--border-strong);
+  border: 1.5px solid var(--border-ink);
 }
 
 .cal-btn-secondary:hover {
-  background: var(--surface-control-hover);
+  background: var(--surface-control);
 }
 
 .cal-btn-secondary[data-confirmed="true"] {
@@ -1162,12 +1123,12 @@ a {
   color: var(--accent-ok);
 }
 
-/* Empty / Rest Day Card */
+/* Empty / Rest Day Slip */
 .empty-window-card {
   background: var(--surface-card);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  padding: 22px 20px;
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-sm);
+  padding: 20px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1179,17 +1140,18 @@ a {
   margin: 0 0 4px;
   font-family: var(--font-display);
   font-size: 1.45rem;
-  font-weight: 700;
+  font-weight: 800;
+  text-transform: uppercase;
   color: var(--ink-primary);
 }
 
 .empty-window-copy p {
   margin: 0;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   color: var(--ink-secondary);
 }
 
-/* Floating Bottom-Center Confirmation Toast (never blocks right-side Google Calendar buttons) */
+/* Bottom-Center Confirmation Toast */
 .toast-portal {
   position: fixed;
   bottom: 18px;
@@ -1207,12 +1169,12 @@ a {
   gap: 9px;
   background: var(--surface-deck);
   color: var(--ink-primary);
-  border: 1.5px solid var(--accent-ok);
-  border-radius: 999px;
-  padding: 9px 16px;
+  border: 2px solid var(--accent-ok);
+  border-radius: var(--radius-sm);
+  padding: 9px 15px;
   font-size: 0.86rem;
-  font-weight: 600;
-  box-shadow: var(--shadow-floating);
+  font-weight: 700;
+  box-shadow: var(--shadow-toast);
 }
 
 .toast-icon {
@@ -1222,16 +1184,17 @@ a {
 
 /* Footer */
 .site-footer {
-  margin-top: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-subtle);
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 2px solid var(--border-ink);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 10px 24px;
   font-size: 0.82rem;
-  color: var(--ink-muted);
+  font-weight: 500;
+  color: var(--ink-secondary);
 }
 
 .footer-links {
@@ -1241,16 +1204,13 @@ a {
 }
 
 .footer-links a {
-  color: var(--ink-secondary);
+  color: var(--ink-primary);
+  font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.footer-links a:hover {
-  color: var(--ink-primary);
-}
-
-/* Mobile Responsive (360px - 760px): compact above-the-fold payoff */
+/* Mobile Responsive (360px - 760px) */
 @media (max-width: 760px) {
   .app-shell {
     padding: 12px 12px 44px;
@@ -1261,6 +1221,7 @@ a {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
+    padding-bottom: 10px;
   }
 
   .brand-lockup {
@@ -1270,11 +1231,10 @@ a {
   .brand-mark {
     width: 34px;
     height: 34px;
-    border-radius: 9px;
   }
 
   .brand-title {
-    font-size: 1.6rem;
+    font-size: 1.65rem;
   }
 
   .brand-subtitle {
@@ -1292,7 +1252,7 @@ a {
 
   .tz-picker {
     flex: 1;
-    padding: 5px 10px;
+    padding: 5px 8px;
   }
 
   .tz-select {
@@ -1302,7 +1262,7 @@ a {
 
   .theme-btn {
     padding: 5px 11px;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
   }
 
   .day-strip-scroll {
@@ -1314,8 +1274,12 @@ a {
   .day-chip {
     flex: 0 0 64px;
     min-width: 64px;
-    padding: 6px 6px;
+    padding: 6px 5px;
     gap: 1px;
+  }
+
+  .day-chip[data-active="true"] {
+    padding: 5px 4px;
   }
 
   .day-chip-date {
@@ -1323,8 +1287,7 @@ a {
   }
 
   .rink-deck {
-    padding: 12px 12px 11px;
-    border-radius: 16px;
+    padding: 12px 12px 10px;
     gap: 8px;
   }
 
@@ -1354,13 +1317,13 @@ a {
   .duration-btn {
     flex: 1;
     text-align: center;
-    padding: 4px 6px;
+    padding: 4px 5px;
     font-size: 0.78rem;
   }
 
   .rink-surface {
     height: 118px;
-    border-radius: 20px;
+    border-radius: 18px;
   }
 
   .rink-track {
@@ -1383,15 +1346,15 @@ a {
   }
 
   .resize-handle {
-    width: 15px;
-    height: 46px;
+    width: 13px;
+    height: 36px;
   }
-  .resize-handle-left { margin-left: -14px; }
-  .resize-handle-right { margin-left: -1px; }
+  .resize-handle-left { margin-left: -13px; }
+  .resize-handle-right { margin-left: 0; }
 
   .puck-disc {
-    width: 19px;
-    height: 19px;
+    width: 16px;
+    height: 16px;
   }
 
   .puck-matchup-mini {
@@ -1399,16 +1362,17 @@ a {
   }
 
   .rink-footer-row {
-    gap: 6px 10px;
+    gap: 6px 8px;
+    padding-top: 6px;
   }
 
   .snap-feedback {
     font-size: 0.8rem;
-    min-height: 24px;
+    min-height: 22px;
   }
 
   .ghost-action-btn {
-    padding: 5px 10px;
+    padding: 5px 9px;
     font-size: 0.78rem;
   }
 
@@ -1435,7 +1399,9 @@ a {
     flex-wrap: wrap;
     align-items: baseline;
     gap: 2px 10px;
+    padding-right: 0;
     padding-bottom: 7px;
+    border-right: none;
     border-bottom: 1px solid var(--border-subtle);
   }
 
@@ -1472,7 +1438,6 @@ a {
   .toast-banner {
     width: 100%;
     justify-content: center;
-    border-radius: 12px;
     font-size: 0.82rem;
   }
 }

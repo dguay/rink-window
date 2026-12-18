@@ -82,7 +82,7 @@ try {
   vpage.on('console', (m) => {
     if (m.type() === 'error') consoleErrors.push(`clip: ${m.text()}`);
   });
-  await vpage.goto(`${baseUrl}/?tz=America/Edmonton&day=2026-12-26&theme=dark`, { waitUntil: 'networkidle' });
+  await vpage.goto(`${baseUrl}/?tz=America/Edmonton&day=2026-12-26&theme=light`, { waitUntil: 'networkidle' });
   await vpage.evaluate(() => document.fonts.ready);
   await vpage.waitForTimeout(600);
 
