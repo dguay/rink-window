@@ -1,4 +1,4 @@
-import { forwardRef, useState } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { CalendarPlus, Check, Clock, ExternalLink, MapPin } from 'lucide-react';
 import { TOURNAMENT_META } from '../data/schedule';
@@ -21,6 +21,19 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
   const { game } = view;
   const [icsConfirmed, setIcsConfirmed] = useState(false);
   const [gcalConfirmed, setGcalConfirmed] = useState(false);
+  const icsTimerRef = useRef<number | null>(null);
+  const gcalTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (icsTimerRef.current !== null) {
+        window.clearTimeout(icsTimerRef.current);
+      }
+      if (gcalTimerRef.current !== null) {
+        window.clearTimeout(gcalTimerRef.current);
+      }
+    };
+  }, []);
 
   const gcalUrl = buildGoogleCalendarUrl(game);
 
@@ -30,7 +43,13 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
     onCalendarConfirmed(
       'Calendar file ready (15 min reminder). Open it to add to your calendar.'
     );
-    window.setTimeout(() => setIcsConfirmed(false), 2600);
+    if (icsTimerRef.current !== null) {
+      window.clearTimeout(icsTimerRef.current);
+    }
+    icsTimerRef.current = window.setTimeout(() => {
+      icsTimerRef.current = null;
+      setIcsConfirmed(false);
+    }, 2600);
   };
 
   const handleGoogleCalendar = () => {
@@ -38,7 +57,13 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
     onCalendarConfirmed(
       `Opened Google Calendar for ${game.stageLabel}`
     );
-    window.setTimeout(() => setGcalConfirmed(false), 2400);
+    if (gcalTimerRef.current !== null) {
+      window.clearTimeout(gcalTimerRef.current);
+    }
+    gcalTimerRef.current = window.setTimeout(() => {
+      gcalTimerRef.current = null;
+      setGcalConfirmed(false);
+    }, 2400);
   };
 
   const hasTbd = game.away.isTbd || game.home.isTbd;
@@ -149,10 +174,12 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
                 <NationEmblem team={game.away} />
                 <span className="team-name">{game.away.name}</span>
               </span>
-              <span className="matchup-vs">vs</span>
-              <span className="team-side">
-                <NationEmblem team={game.home} />
-                <span className="team-name">{game.home.name}</span>
+              <span className="matchup-opponent">
+                <span className="matchup-vs">vs</span>
+                <span className="team-side">
+                  <NationEmblem team={game.home} />
+                  <span className="team-name">{game.home.name}</span>
+                </span>
               </span>
             </>
           )}
