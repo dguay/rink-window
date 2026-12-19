@@ -548,7 +548,7 @@ export function RinkTimeline({
                 data-testid="rink-help-btn"
                 aria-expanded={helpOpen}
                 aria-controls={helpOpen ? 'rink-help-popover' : undefined}
-                aria-label="How Rink Window works"
+                aria-label="How the schedule works"
                 onClick={() => setHelpOpen((prev) => !prev)}
               >
                 <HelpCircle size={14} aria-hidden="true" />
@@ -606,7 +606,7 @@ export function RinkTimeline({
         >
           <div className="help-popover-header">
             <span id="rink-help-title" className="help-popover-title">
-              Rink Window guide
+              Schedule guide
             </span>
             <button
               ref={helpCloseRef}
@@ -645,37 +645,46 @@ export function RinkTimeline({
       )}
 
       <div className="rink-stage-outer">
-        <div
-          className="rink-surface"
-          data-testid="rink-surface"
-          data-rest-day={activeDay.isRestDay ? 'true' : 'false'}
-          onPointerDown={(e) => {
-            if (activeDay.isRestDay) return;
-            startPointerInteraction(e, 'scrub');
-          }}
-          onPointerMove={handlePointerMove}
-          onPointerUp={finishPointerInteraction}
-          onPointerCancel={cancelPointerInteraction}
-        >
-          <div className="rink-floodlight-beams" aria-hidden="true" />
-          <div className="rink-ice-texture" aria-hidden="true" />
+        <div className="rink-boards-shell">
+          <div
+            className="rink-surface"
+            data-testid="rink-surface"
+            data-rest-day={activeDay.isRestDay ? 'true' : 'false'}
+            onPointerDown={(e) => {
+              if (activeDay.isRestDay) return;
+              startPointerInteraction(e, 'scrub');
+            }}
+            onPointerMove={handlePointerMove}
+            onPointerUp={finishPointerInteraction}
+            onPointerCancel={cancelPointerInteraction}
+          >
+            <div className="rink-floodlight-beams" aria-hidden="true" />
+            <div className="rink-ice-texture" aria-hidden="true" />
 
-          {/* Authentic circular-geometry IIHF rink markings */}
-          <div className="rink-markings" aria-hidden="true">
-            <div className="rink-line-goal-l" />
-            <div className="rink-line-goal-r" />
-            <div className="rink-crease-l" />
-            <div className="rink-crease-r" />
-            <div className="rink-line-blue-l" />
-            <div className="rink-line-blue-r" />
-            <div className="rink-line-center" />
-            <div className="rink-center-circle" />
-            <div className="rink-center-dot" />
-            <div className="rink-end-circle rink-end-tl" />
-            <div className="rink-end-circle rink-end-bl" />
-            <div className="rink-end-circle rink-end-tr" />
-            <div className="rink-end-circle rink-end-br" />
-          </div>
+            {/* Authentic circular-geometry IIHF rink markings */}
+            <div className="rink-markings" aria-hidden="true">
+              <div className="rink-line-goal-l" />
+              <div className="rink-line-goal-r" />
+              <div className="rink-crease-l" />
+              <div className="rink-crease-r" />
+              <div className="rink-line-blue-l" />
+              <div className="rink-line-blue-r" />
+              <div className="rink-line-center" />
+              <div className="rink-center-circle" />
+              <div className="rink-center-dot" />
+              <div className="rink-end-circle rink-end-tl" />
+              <div className="rink-end-circle rink-end-bl" />
+              <div className="rink-end-circle rink-end-tr" />
+              <div className="rink-end-circle rink-end-br" />
+              <div className="rink-faceoff-dot rink-dot-tl" />
+              <div className="rink-faceoff-dot rink-dot-bl" />
+              <div className="rink-faceoff-dot rink-dot-tr" />
+              <div className="rink-faceoff-dot rink-dot-br" />
+              <div className="rink-faceoff-dot rink-dot-ntl" />
+              <div className="rink-faceoff-dot rink-dot-nbl" />
+              <div className="rink-faceoff-dot rink-dot-ntr" />
+              <div className="rink-faceoff-dot rink-dot-nbr" />
+            </div>
 
           {/* Celebratory arena-wide crimson goal-light bloom on magnetic snap */}
           <AnimatePresence>
@@ -910,6 +919,7 @@ export function RinkTimeline({
               </button>
             </div>
           )}
+          </div>
         </div>
 
         {/* Exact percentage-aligned Hour Axis (desktop 4h ticks, compact <=420px 6h ticks) */}

@@ -122,7 +122,7 @@ export function generateMultiGameIcsContent(
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Rink Window//2027 IIHF World Juniors//EN',
+    'PRODID:-//2027 World Juniors//2027 IIHF World Junior Championship//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
   ];

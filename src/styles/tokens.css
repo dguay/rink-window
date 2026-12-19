@@ -68,7 +68,7 @@
   --font-sans: "Source Sans 3", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --radius-sm: 2px;
   --radius-md: 4px;
-  --radius-rink: 26px;
+  --radius-rink: 28px;
   --ease-swiss: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -89,15 +89,43 @@
   --ink-secondary: #334155;
   --ink-muted: #475569;
 
-  --ice-sheet: #ffffff;
-  --ice-frost-veil: rgba(226, 234, 244, 0.56);
+  --rink-board-shell-bg: #e2e8f0;
+  --rink-board-shell-border: #0d1726;
+  --rink-board-inner-border: #94a3b8;
+  --ice-sheet: #f2f7fc;
+  --ice-zamboni-bands: repeating-linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.82) 0px,
+    rgba(255, 255, 255, 0.82) 24px,
+    rgba(216, 230, 245, 0.46) 24px,
+    rgba(216, 230, 245, 0.46) 48px
+  );
+  --ice-floodlight: linear-gradient(
+    112deg,
+    rgba(255, 255, 255, 0.65) 0%,
+    transparent 32%,
+    rgba(255, 255, 255, 0.42) 55%,
+    transparent 76%
+  );
+  --ice-frost-veil: rgba(198, 211, 226, 0.56);
   --ice-frost-sheen: rgba(13, 23, 38, 0.045);
-  --ice-window-fill: rgba(29, 78, 216, 0.11);
+  --ice-window-fill: rgba(255, 255, 255, 0.44);
   --ice-window-border: #0d1726;
   --ice-line-red: #dc2626;
-  --ice-line-blue: rgba(29, 78, 216, 0.52);
-  --ice-crease-fill: rgba(29, 78, 216, 0.1);
+  --ice-line-blue: rgba(29, 78, 216, 0.54);
+  --ice-crease-fill: rgba(29, 78, 216, 0.14);
+  --handle-bg: #0d1726;
+  --handle-border: #ffffff;
+  --handle-grip: #ffffff;
+  --puck-rubber-bg: radial-gradient(circle at 35% 32%, #475569 0%, #1e293b 58%, #0d1726 100%);
+  --puck-rubber-border: #0d1726;
+  --puck-active-bg: radial-gradient(circle at 35% 32%, #f87171 0%, #dc2626 58%, #991b1b 100%);
+  --puck-medal-bg: radial-gradient(circle at 35% 32%, #fde047 0%, #f59e0b 58%, #b45309 100%);
+  --puck-shadow: 0 2px 5px rgba(13, 23, 38, 0.28), inset 0 1px 1px rgba(255, 255, 255, 0.32);
 
+  --surface-active-pill: rgba(29, 78, 216, 0.1);
+  --ink-active-weekday: #1d4ed8;
+  --ink-time-sub: #1d4ed8;
   --accent-primary: #0d1726;
   --accent-primary-ink: #ffffff;
   --accent-cobalt: #1d4ed8;
@@ -110,7 +138,7 @@
   --accent-gold-soft: rgba(180, 83, 9, 0.12);
   --accent-gold-ink: #78350f;
   --medal-bg: #f59e0b;
-  --medal-ink: #0b111b;
+  --medal-ink: #0d0d0f;
   --medal-border: #b45309;
   --accent-ok: #046c4e;
   --accent-ok-ink: #ffffff;
@@ -119,49 +147,77 @@
   --shadow-toast: 0 12px 28px -8px rgba(13, 23, 38, 0.25);
 }
 
-/* Dark Theme: Swiss Night (Architectural slate-ink drafting board, crisp white rules, signal red & electric cobalt) */
+/* Dark Theme: Carbon Arena (True neutral obsidian & graphite surfaces, chalk-white rules, signal red & restrained ice cobalt) */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg-arena: #0b111b;
-  --surface-deck: #101826;
-  --surface-card: #101826;
-  --surface-card-hover: #162133;
-  --surface-control: #182334;
-  --surface-control-hover: #213047;
-  --border-ink: #e2ebf5;
-  --border-subtle: #28384f;
-  --border-strong: #d8e4f2;
+  --bg-arena: #0c0c0d;
+  --surface-deck: #141416;
+  --surface-card: #141416;
+  --surface-card-hover: #1b1b1e;
+  --surface-control: #1c1c1f;
+  --surface-control-hover: #26262a;
+  --border-ink: #f0f0ee;
+  --border-subtle: #2b2b2f;
+  --border-strong: #d4d4d8;
 
-  --ink-primary: #f4f8fc;
-  --ink-secondary: #b6c7dc;
-  --ink-muted: #8ea5c0;
+  --ink-primary: #f5f5f3;
+  --ink-secondary: #c4c4c9;
+  --ink-muted: #98989f;
 
-  --ice-sheet: #131e2e;
-  --ice-frost-veil: rgba(7, 11, 18, 0.62);
-  --ice-frost-sheen: rgba(226, 235, 245, 0.06);
-  --ice-window-fill: rgba(56, 189, 248, 0.16);
-  --ice-window-border: #f4f8fc;
+  --rink-board-shell-bg: #222226;
+  --rink-board-shell-border: #44444d;
+  --rink-board-inner-border: #34343c;
+  --ice-sheet: #1d1f23;
+  --ice-zamboni-bands: repeating-linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.036) 0px,
+    rgba(255, 255, 255, 0.036) 24px,
+    rgba(0, 0, 0, 0.048) 24px,
+    rgba(0, 0, 0, 0.048) 48px
+  );
+  --ice-floodlight: linear-gradient(
+    112deg,
+    rgba(255, 255, 255, 0.055) 0%,
+    transparent 28%,
+    rgba(255, 255, 255, 0.038) 50%,
+    transparent 74%
+  );
+  --ice-frost-veil: rgba(7, 7, 9, 0.66);
+  --ice-frost-sheen: rgba(255, 255, 255, 0.055);
+  --ice-window-fill: rgba(255, 255, 255, 0.09);
+  --ice-window-border: #f5f5f3;
   --ice-line-red: #ef4444;
-  --ice-line-blue: rgba(56, 189, 248, 0.52);
-  --ice-crease-fill: rgba(56, 189, 248, 0.14);
+  --ice-line-blue: rgba(110, 168, 254, 0.5);
+  --ice-crease-fill: rgba(110, 168, 254, 0.15);
+  --handle-bg: #ebebea;
+  --handle-border: #121215;
+  --handle-grip: #121215;
+  --puck-rubber-bg: radial-gradient(circle at 35% 32%, #52525b 0%, #18181b 62%, #09090b 100%);
+  --puck-rubber-border: #d4d4d8;
+  --puck-active-bg: radial-gradient(circle at 35% 32%, #f87171 0%, #dc2626 58%, #991b1b 100%);
+  --puck-medal-bg: radial-gradient(circle at 35% 32%, #fde047 0%, #f59e0b 58%, #b45309 100%);
+  --puck-shadow: 0 3px 6px rgba(0, 0, 0, 0.48), inset 0 1px 1px rgba(255, 255, 255, 0.28);
 
-  --accent-primary: #f4f8fc;
-  --accent-primary-ink: #0b111b;
-  --accent-cobalt: #38bdf8;
-  --accent-cobalt-ink: #0b111b;
-  --accent-cobalt-soft: rgba(56, 189, 248, 0.16);
+  --surface-active-pill: rgba(255, 255, 255, 0.08);
+  --ink-active-weekday: #f5f5f3;
+  --ink-time-sub: #c4c4c9;
+  --accent-primary: #f5f5f3;
+  --accent-primary-ink: #0c0c0d;
+  --accent-cobalt: #6ea8fe;
+  --accent-cobalt-ink: #0c0c0d;
+  --accent-cobalt-soft: rgba(110, 168, 254, 0.14);
   --accent-signal: #ef4444;
-  --accent-signal-soft: rgba(239, 68, 68, 0.18);
+  --accent-signal-soft: rgba(239, 68, 68, 0.16);
   --accent-signal-ink: #fecaca;
   --accent-gold: #f59e0b;
-  --accent-gold-soft: rgba(245, 158, 11, 0.18);
+  --accent-gold-soft: rgba(245, 158, 11, 0.16);
   --accent-gold-ink: #fde68a;
   --medal-bg: #f59e0b;
-  --medal-ink: #0b111b;
+  --medal-ink: #0c0c0d;
   --medal-border: #fbbf24;
   --accent-ok: #34d399;
-  --accent-ok-ink: #022c22;
+  --accent-ok-ink: #052e16;
 
-  --shadow-floating: 0 2px 0 rgba(0, 0, 0, 0.32);
-  --shadow-toast: 0 14px 32px -8px rgba(0, 0, 0, 0.65);
+  --shadow-floating: 0 2px 0 rgba(0, 0, 0, 0.36);
+  --shadow-toast: 0 14px 32px -8px rgba(0, 0, 0, 0.72);
 }

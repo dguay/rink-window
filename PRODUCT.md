@@ -12,7 +12,7 @@ Hockey fans across North America and Europe planning which 2027 IIHF World Junio
 
 ## Product Purpose
 
-Rink Window turns the 29-game 2027 IIHF World Junior Championship schedule into a time-window planner in the visitor's local timezone. Instead of manually converting arena start times across a static table, visitors place a free-time window on a 24-hour ice rink timeline, immediately see which full games fit that slot, and export chosen games to their calendar in one tap. Success means a fan can find a watchable game and add a reliable reminder to their calendar in seconds with zero timezone math and zero spoiler risk.
+This app turns the 29-game 2027 IIHF World Junior Championship schedule into a time-window planner in the visitor's local timezone. Instead of manually converting arena start times across a static table, visitors place a free-time window on a 24-hour ice rink timeline, immediately see which full games fit that slot, and export chosen games to their calendar in one tap. Success means a fan can find a watchable game and add a reliable reminder to their calendar in seconds with zero timezone math and zero spoiler risk.
 
 ## Positioning
 
@@ -38,7 +38,7 @@ Time-window-first schedule discovery rather than a static fixture table or live-
 
 ## Brand Commitments
 
-- **Product name:** Rink Window.
+- **Product name:** 2027 World Juniors.
 - **Canonical URL:** `https://rink-window.vercel.app/`.
 - **Voice:** Direct, utilitarian sports schedule copy; clear time and stage facts without filler, hype, or spoiler-prone commentary.
 - **Existing brand assets:** Custom SVG favicon (`public/favicon.svg`) and Open Graph social preview image (`public/og-card.png`).

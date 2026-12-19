@@ -298,7 +298,7 @@ export function App() {
     document.documentElement.setAttribute('data-theme', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', theme === 'light' ? '#f4f7fb' : '#0b111b');
+      meta.setAttribute('content', theme === 'light' ? '#f4f7fb' : '#0c0c0d');
     }
     try {
       window.localStorage.setItem('rink-window-theme', theme);
@@ -1096,9 +1096,9 @@ export function App() {
               </svg>
             </div>
             <div>
-              <h1 className="brand-title">Rink Window</h1>
+              <h1 className="brand-title">2027 World Juniors</h1>
               <p className="brand-subtitle">
-                2027 World Juniors, Edmonton and Red Deer
+                Edmonton and Red Deer, Dec 26 to Jan 5
               </p>
             </div>
           </div>

@@ -198,7 +198,7 @@ a {
 }
 
 .tz-picker .tz-globe {
-  color: var(--accent-cobalt);
+  color: var(--ink-secondary);
   flex-shrink: 0;
 }
 
@@ -430,7 +430,7 @@ a {
   position: absolute;
   inset: 0;
   border-radius: 1px;
-  background: var(--accent-cobalt-soft);
+  background: var(--surface-active-pill);
   z-index: -1;
 }
 
@@ -444,7 +444,7 @@ a {
 }
 
 .day-chip[data-active="true"] .day-chip-weekday {
-  color: var(--accent-cobalt);
+  color: var(--ink-active-weekday);
 }
 
 .day-strip-scroll[data-highlight-active="true"]
@@ -757,18 +757,26 @@ a {
   flex-shrink: 0;
 }
 
-/* Crisp Architectural Swiss Ice Sheet */
+/* Zamboni Gloss Ice Sheet inside Neutral Dasher Boards */
 .rink-stage-outer {
   position: relative;
   padding: 2px 0;
   --rink-track-inset: 28px;
+  --rink-board-pad: 5px;
+}
+
+.rink-boards-shell {
+  padding: var(--rink-board-pad);
+  border-radius: calc(var(--radius-rink) + 6px);
+  background: var(--rink-board-shell-bg);
+  border: 2px solid var(--rink-board-shell-border);
 }
 
 .rink-surface {
   position: relative;
   height: 162px;
   border-radius: var(--radius-rink);
-  border: 2px solid var(--border-ink);
+  border: 1.5px solid var(--rink-board-inner-border);
   background: var(--ice-sheet);
   overflow: hidden;
   touch-action: pan-y;
@@ -785,31 +793,19 @@ a {
   cursor: default;
 }
 
-/* Subtle daylight overhead frost sheen */
+/* Horizontal Zamboni resurfacing passes + diagonal arena floodlight gloss */
 .rink-floodlight-beams {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.16) 0%,
-    transparent 35%,
-    rgba(13, 23, 38, 0.03) 100%
-  );
+  background: var(--ice-floodlight);
 }
 
 .rink-ice-texture {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.45;
-  background-image: repeating-linear-gradient(
-    -15deg,
-    transparent 0px,
-    transparent 11px,
-    var(--ice-frost-sheen) 11px,
-    var(--ice-frost-sheen) 12px
-  );
+  background: var(--ice-zamboni-bands);
 }
 
 /* True-geometry Swiss Rink Markings */
@@ -889,6 +885,24 @@ a {
 .rink-end-tr { left: 83%; top: 27%; }
 .rink-end-br { left: 83%; top: 73%; }
 
+.rink-faceoff-dot {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ice-line-red);
+  opacity: 0.45;
+  transform: translate(-50%, -50%);
+}
+.rink-dot-tl { left: 17%; top: 27%; }
+.rink-dot-bl { left: 17%; top: 73%; }
+.rink-dot-tr { left: 83%; top: 27%; }
+.rink-dot-br { left: 83%; top: 73%; }
+.rink-dot-ntl { left: 38.5%; top: 27%; }
+.rink-dot-nbl { left: 38.5%; top: 73%; }
+.rink-dot-ntr { left: 61.5%; top: 27%; }
+.rink-dot-nbr { left: 61.5%; top: 73%; }
+
 .rink-crease-l,
 .rink-crease-r {
   position: absolute;
@@ -932,7 +946,7 @@ a {
   right: var(--rink-track-inset);
 }
 
-/* Subtle architectural frost veil outside the locked window */
+/* Clean arena spotlight veil outside the locked window */
 .frost-mask {
   position: absolute;
   top: 0;
@@ -940,19 +954,6 @@ a {
   background: var(--ice-frost-veil);
   pointer-events: none;
   z-index: 2;
-}
-
-.frost-mask::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: repeating-linear-gradient(
-    -35deg,
-    transparent 0px,
-    transparent 9px,
-    var(--ice-frost-sheen) 9px,
-    var(--ice-frost-sheen) 10.5px
-  );
 }
 
 .frost-mask-left { left: calc(var(--rink-track-inset) * -1); }
@@ -970,14 +971,15 @@ a {
   z-index: 2;
 }
 
-/* Swiss Rink Mechanical Window Sled */
+/* Zamboni Gloss Overhead Spotlight Window Sled */
 .window-sled {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-radius: 10px;
   background: var(--ice-window-fill);
-  border: 2.5px solid var(--ice-window-border);
+  border-width: 4px 2px;
+  border-style: solid;
+  border-color: var(--ice-window-border);
   z-index: 4;
   cursor: grab;
   touch-action: pan-y;
@@ -1017,15 +1019,15 @@ a {
   top: 50%;
   transform: translateY(-50%);
   width: 14px;
-  height: 28px;
+  height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: ew-resize;
   z-index: 9;
   touch-action: pan-y;
-  background: var(--surface-deck);
-  border: 2px solid var(--border-ink);
+  background: var(--handle-bg);
+  border: 2px solid var(--handle-border);
   transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
@@ -1060,7 +1062,7 @@ a {
 
 @media (hover: hover) {
   .resize-handle:hover {
-    background: var(--surface-control-hover);
+    background: var(--accent-primary);
   }
 }
 
@@ -1070,13 +1072,15 @@ a {
 }
 
 .resize-handle[data-dragging="true"] .resize-handle-grip {
-  background: var(--accent-primary-ink);
+  border-color: var(--accent-cobalt-ink);
 }
 
 .resize-handle-grip {
-  width: 2px;
-  height: 12px;
-  background: var(--border-ink);
+  width: 5px;
+  height: 13px;
+  background: transparent;
+  border-left: 1.5px solid var(--handle-grip);
+  border-right: 1.5px solid var(--handle-grip);
 }
 
 /* Proportional 2.5h Duration Trails extending from each puck center */
@@ -1217,33 +1221,34 @@ a {
 
 .puck-disc {
   position: relative;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: var(--surface-control);
-  border: 2.5px solid var(--border-ink);
-  transition: transform 0.2s var(--ease-swiss), background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  background: var(--puck-rubber-bg);
+  border: 2px solid var(--puck-rubber-border);
+  box-shadow: var(--puck-shadow);
+  transition: transform 0.2s var(--ease-swiss), background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .puck-marker[data-medal="true"] .puck-disc {
-  background: color-mix(in srgb, var(--medal-bg) 38%, var(--surface-control));
+  background: color-mix(in srgb, var(--medal-bg) 42%, var(--surface-control));
   border-color: var(--medal-border);
 }
 
 .puck-marker[data-active="true"] .puck-disc {
-  background: var(--accent-signal);
+  background: var(--puck-active-bg);
   border-color: var(--border-ink);
-  transform: scale(1.2);
+  transform: scale(1.16);
 }
 
 .puck-marker[data-medal="true"][data-active="true"] .puck-disc {
-  background: var(--medal-bg);
+  background: var(--puck-medal-bg);
   border-color: var(--border-ink);
 }
 
 .puck-marker[data-nation-match="true"] .puck-disc {
   border-color: var(--accent-cobalt);
-  box-shadow: 0 0 0 3px var(--accent-cobalt-soft), 0 0 0 1.5px var(--accent-cobalt);
+  box-shadow: 0 0 0 3px var(--accent-cobalt-soft), 0 0 0 1.5px var(--accent-cobalt), var(--puck-shadow);
 }
 
 /* Consistent vertical grammar: time label ALWAYS above disc, matchup ALWAYS below disc */
@@ -1416,7 +1421,7 @@ a {
 .rink-axis {
   position: relative;
   height: 20px;
-  margin: 7px var(--rink-track-inset) 0;
+  margin: 7px calc(var(--rink-track-inset) + var(--rink-board-pad) + 2px) 0;
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--ink-muted);
@@ -1873,7 +1878,7 @@ a {
 .game-tz-span {
   font-size: 0.82rem;
   font-weight: 700;
-  color: var(--accent-cobalt);
+  color: var(--ink-time-sub);
   white-space: nowrap;
 }
 
@@ -2647,6 +2652,12 @@ a {
     color: var(--ink-primary);
   }
 
+  .rink-boards-shell {
+    --rink-board-pad: 3px;
+    padding: var(--rink-board-pad);
+    border-radius: 22px;
+  }
+
   .rink-surface {
     height: 132px;
     border-radius: 18px;
@@ -2661,7 +2672,7 @@ a {
 
   .rink-axis {
     height: 14px;
-    margin: 2px var(--rink-track-inset) 0;
+    margin: 2px calc(var(--rink-track-inset) + 5px) 0;
     font-size: 0.74rem;
   }
 
@@ -3159,6 +3170,12 @@ a {
   .rink-stage-outer {
     padding: 0;
     --rink-track-inset: 22px;
+  }
+
+  .rink-boards-shell {
+    --rink-board-pad: 3px;
+    padding: var(--rink-board-pad);
+    border-radius: 21px;
   }
 
   .rink-surface {
