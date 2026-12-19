@@ -1192,5 +1192,79 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(printSheet.locator('[data-print-game-id]')).toHaveCount(4);
     await expect(printSheet).toContainText('Sweden vs Finland');
     await expect(printSheet).toContainText('Slovakia vs Sweden');
+
+    // Light-mode, 12h clock print pass (Toronto EST) verifies 12h local/arena times and black-on-white ink
+    await page.emulateMedia({ media: 'screen' });
+    await page.goto('/?tz=America/Toronto&day=2026-12-26&clock=12&theme=light');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+    await page.emulateMedia({ media: 'print' });
+    await expect(printSheet).toBeVisible();
+    await expect(page.locator('.topbar')).toBeHidden();
+    await expect(page.locator('.app-main')).toBeHidden();
+    await expect(page.getByTestId('print-sheet-scope')).toHaveText(
+      'Full Tournament Schedule (29 Games)'
+    );
+    await expect(printSheet.locator('[data-print-game-id]')).toHaveCount(29);
+    await expect(printSheet).toContainText('Local times: Toronto (EST), 12h clock');
+    await expect(printSheet).toContainText('1:00 PM EST');
+    await expect(printSheet).toContainText('Ends ~3:30 PM');
+    await expect(printSheet).toContainText('Arena: Dec 26, 12:00 PM in Edmonton');
+
+    const lightPrintStyles = await page.evaluate(() => {
+      const bodyCs = window.getComputedStyle(document.body);
+      const sheetCs = window.getComputedStyle(
+        document.querySelector('[data-testid="print-schedule-sheet"]')!
+      );
+      const text = (document.querySelector('[data-testid="print-schedule-sheet"]') as HTMLElement)
+        .innerText;
+      return {
+        bodyBg: bodyCs.backgroundColor,
+        sheetColor: sheetCs.color,
+        hasEmDash: text.includes('—'),
+        hasMiddleDot: text.includes('·'),
+      };
+    });
+    expect(lightPrintStyles.bodyBg).toBe('rgb(255, 255, 255)');
+    expect(lightPrintStyles.sheetColor).toBe('rgb(0, 0, 0)');
+    expect(lightPrintStyles.hasEmDash).toBe(false);
+    expect(lightPrintStyles.hasMiddleDot).toBe(false);
+  });
+
+  test('tablet-portrait 768px and 820px with highlighted nation keeps results heading and cues uncrushed without overlap', async ({
+    page,
+  }) => {
+    for (const width of [768, 820] as const) {
+      await page.setViewportSize({ width, height: 1024 });
+      await page.goto(
+        '/?tz=Europe/Stockholm&day=2026-12-27&duration=1440&clock=24&team=USA&theme=dark'
+      );
+
+      const metrics = await page.evaluate(() => {
+        const title = document.querySelector('[data-testid="results-heading"]')?.getBoundingClientRect();
+        const cues = document.querySelector('.results-cues')?.getBoundingClientRect();
+        const actions = document.querySelector('.results-actions')?.getBoundingClientRect();
+        const overflowX = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+        const overlaps = (a: DOMRect | undefined, b: DOMRect | undefined) => {
+          if (!a || !b) return -1;
+          const xOv = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const yOv = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          return xOv > 0 && yOv > 0 ? Math.min(xOv, yOv) : 0;
+        };
+        return {
+          titleWidth: title?.width ?? 0,
+          cuesWidth: cues?.width ?? 0,
+          titleVsActions: overlaps(title, actions),
+          cuesVsActions: overlaps(cues, actions),
+          overflowX,
+        };
+      });
+
+      expect(metrics.titleWidth).toBeGreaterThanOrEqual(400);
+      expect(metrics.cuesWidth).toBeGreaterThanOrEqual(400);
+      expect(metrics.titleVsActions).toBe(0);
+      expect(metrics.cuesVsActions).toBe(0);
+      expect(metrics.overflowX).toBeLessThanOrEqual(1);
+    }
   });
 });

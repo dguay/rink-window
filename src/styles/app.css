@@ -1592,7 +1592,7 @@ a {
 
 .results-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(280px, auto) minmax(0, 1fr);
   align-items: end;
   gap: 4px 16px;
   padding-bottom: 8px;
@@ -2386,6 +2386,29 @@ a {
 
   .game-actions-col {
     min-width: 148px;
+  }
+}
+
+/* Tablet & Narrow Desktop Results Header Stacking (761px - 1080px): keep title and cues uncrushed when batch/nation actions show */
+@media (min-width: 761px) and (max-width: 1080px) {
+  .results-header[data-has-batch="true"] {
+    gap: 6px 16px;
+  }
+
+  .results-header[data-has-batch="true"] .results-title {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .results-header[data-has-batch="true"] .results-cues {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .results-header[data-has-batch="true"] .results-actions {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-content: flex-start;
   }
 }
 
