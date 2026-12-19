@@ -74,6 +74,8 @@ export function CalendarBuilderModal({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const confirmTimerRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const [selectedTeams, setSelectedTeams] = useState<string[]>(() =>
     initialNation ? [initialNation] : []
@@ -106,7 +108,7 @@ export function CalendarBuilderModal({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === 'Tab' && dialogRef.current) {
@@ -135,12 +137,17 @@ export function CalendarBuilderModal({
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
       document.body.style.overflow = prevOverflow;
+      previouslyFocused?.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
       if (confirmTimerRef.current !== null) {
         window.clearTimeout(confirmTimerRef.current);
       }
-      previouslyFocused?.focus();
     };
-  }, [onClose]);
+  }, []);
 
   const handleToggleAllGames = () => {
     setDownloaded(false);

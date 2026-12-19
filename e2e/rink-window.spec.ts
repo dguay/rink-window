@@ -1704,4 +1704,55 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
       }
     }
   });
+
+  test('calendar panels keep focus stable across App re-renders and builder download confirmation reverts cleanly', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    // 1. Import help panel must NOT steal focus when App re-renders (e.g. changing reminder)
+    const helpBtn = page.getByTestId('import-help-btn');
+    await helpBtn.click();
+    await expect(page.getByTestId('import-help-close')).toBeFocused();
+
+    const reminderSelect = page.getByTestId('reminder-select');
+    await reminderSelect.focus();
+    await reminderSelect.selectOption('30');
+    await expect(reminderSelect).toBeFocused();
+
+    // Closing import help via Escape still restores focus to the trigger
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('calendar-import-help')).toHaveCount(0);
+    await expect(helpBtn).toBeFocused();
+
+    // 2. Builder modal must NOT steal focus on reminder change or download toast, and download button must revert from "File ready"
+    const openBuilderBtn = page.getByTestId('open-calendar-builder-btn');
+    await openBuilderBtn.click();
+    await expect(page.getByTestId('calendar-builder-close')).toBeFocused();
+
+    await page.getByTestId('builder-team-CAN').click();
+    const reminder60Btn = page.getByTestId('builder-reminder-60');
+    await reminder60Btn.focus();
+    await reminder60Btn.click();
+    await expect(reminder60Btn).toBeFocused();
+
+    const downloadBtn = page.getByTestId('builder-download-btn');
+    const dlPromise = page.waitForEvent('download');
+    await downloadBtn.click();
+    await dlPromise;
+
+    await expect(downloadBtn).toHaveAttribute('data-confirmed', 'true');
+    await expect(downloadBtn).toContainText('File ready');
+    await expect(downloadBtn).toBeFocused();
+
+    // Download button must revert back from "File ready" after ~2.4s even though App re-rendered for the toast
+    await expect(downloadBtn).toHaveAttribute('data-confirmed', 'false', { timeout: 5000 });
+    await expect(downloadBtn).toContainText('Download 4 games (.ics)');
+
+    // Pressing Escape after multiple App re-renders must still restore focus to the builder trigger
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('calendar-builder-modal')).toHaveCount(0);
+    await expect(openBuilderBtn).toBeFocused();
+  });
 });

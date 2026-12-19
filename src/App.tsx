@@ -1187,6 +1187,14 @@ export function App() {
     }
   }, []);
 
+  const handleCloseBuilder = useCallback(() => {
+    setBuilderOpen(false);
+  }, []);
+
+  const handleCloseImportHelp = useCallback(() => {
+    setImportHelpOpen(false);
+  }, []);
+
   const handleDownloadAllIcs = () => {
     if (matchingGames.length === 0) return;
     downloadMultiGameIcs(
@@ -1602,7 +1610,7 @@ export function App() {
             <AnimatePresence>
               {importHelpOpen && (
                 <CalendarImportHelpPanel
-                  onClose={() => setImportHelpOpen(false)}
+                  onClose={handleCloseImportHelp}
                   restoreFocusTo={importHelpBtnRef.current}
                 />
               )}
@@ -1794,7 +1802,7 @@ export function App() {
               initialNation={selectedNation}
               reminderMinutes={reminderMinutes}
               onChangeReminder={handleReminderChange}
-              onClose={() => setBuilderOpen(false)}
+              onClose={handleCloseBuilder}
               onCalendarConfirmed={showToast}
             />
           )}

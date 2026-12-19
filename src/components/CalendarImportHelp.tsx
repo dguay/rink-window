@@ -63,6 +63,10 @@ export function CalendarImportHelpPanel({
   restoreFocusTo,
 }: CalendarImportHelpPanelProps) {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  const restoreFocusToRef = useRef(restoreFocusTo);
+  onCloseRef.current = onClose;
+  restoreFocusToRef.current = restoreFocusTo;
 
   useEffect(() => {
     closeBtnRef.current?.focus();
@@ -70,14 +74,14 @@ export function CalendarImportHelpPanel({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
-        restoreFocusTo?.focus();
+        onCloseRef.current();
+        restoreFocusToRef.current?.focus();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, restoreFocusTo]);
+  }, []);
 
   return (
     <motion.div
