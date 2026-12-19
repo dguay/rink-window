@@ -2,15 +2,17 @@
 
 Static web app for the **2027 IIHF World Junior Championship** (December 26, 2026 to January 5, 2027 in Edmonton and Red Deer, Alberta).
 
-Drag a free-time window across the lit ice rink to see which puck drops fit your schedule in your local timezone. Empty windows magnetically snap to the next scheduled puck drop. One tap downloads an RFC 5545 `.ics` calendar file (with a 15-minute reminder) or opens Google Calendar.
+Drag a free-time window across the lit ice rink to see which puck drops fit your schedule in your local timezone. Empty windows magnetically snap to the next scheduled puck drop. Export single games or custom multi-team/stage calendars as RFC 5545 `.ics` files (with configurable reminders), subscribe to static `webcal://` feeds, open Google Calendar or Outlook Web in one tap, copy plain-text watch-group snippets, or print a full tournament schedule.
 
 ## Features
 
 - All **29 verified official puck drops** baked in canonical ISO-8601 UTC (derived from Hockey Canada / IIHF `America/Edmonton` year-round UTC-6 schedule)
-- Automatic visitor timezone conversion (`Intl.DateTimeFormat`) with explicit midnight rollover indicators and timezone switcher
-- Interactive lit ice rink window drag, side-tab resize, keyboard controls, and magnetic snap across gaps and rest days
-- One-tap `.ics` export and Google Calendar launch links
-- Light ("Morning Skate") and Dark ("Night Arena") themes, self-hosted fonts, custom SVG favicon, and Open Graph social preview card
+- Automatic visitor timezone detection (`Intl.DateTimeFormat`), searchable full-IANA timezone combobox (pinned presets plus city, country, abbreviation, and UTC-offset search including half-hour zones), 12h/24h clock toggle, and explicit midnight rollover indicators
+- Interactive lit ice rink window drag, side-tab resize, keyboard controls, magnetic snap across gaps and rest days, spoiler-free live next puck-drop countdown, and vertical timeline `NOW` marker
+- Flexible calendar export: configurable reminder lead times (`None`, `15m`, `30m`, `60m`), custom multi-team and stage `.ics` builder modal (with an all-29-games preset), one-tap Google Calendar and Outlook Web compose links, and on-demand Apple, Google, and Outlook import help
+- Build-time static subscribable `.ics` / `webcal://` feeds (`/feeds/all.ics` plus per-nation feeds for all 10 teams) and installable offline PWA support (web app manifest, PNG icons, and clean-URL offline service worker)
+- Watch-group sharing and printing: shareable deep-link URLs, one-tap plain-text clipboard snippets for single games or active windows (with manual-copy fallback), and a high-contrast multi-day printable tournament schedule (full 29 games or highlighted nation)
+- Light ("Morning Skate") and Dark ("Carbon Arena") themes, self-hosted fonts, custom SVG favicon, and Open Graph social preview card
 - Zero backend, zero environment variables, zero accounts, zero scores or spoilers, zero ads
 
 ## Development and Verification
@@ -20,7 +22,7 @@ npm install
 npm run dev
 ```
 
-Run the full verification suite (TypeScript check, 29-game & 29-ICS Vitest suite, production `vite build`, and Playwright E2E suite against the built `dist/` bundle):
+Run the full verification suite (TypeScript check, Vitest unit suite across schedule, timezone, ICS, feeds, and share modules, production `vite build` with static `.ics` feed and service worker generation, and Playwright E2E suite against the built `dist/` bundle):
 
 ```sh
 npm run check

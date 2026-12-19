@@ -21,18 +21,18 @@ Time-window-first schedule discovery rather than a static fixture table or live-
 ## Operating Context
 
 - Used on desktop and mobile browsers during the holiday period (December 26, 2026 to January 5, 2027) across North American and European timezones, where late Edmonton/Red Deer puck drops frequently cross midnight into the visitor's next calendar day.
-- Integrates into visitors' existing calendar tools via RFC 5545 `.ics` downloads (Apple Calendar, Outlook, desktop/mobile calendar apps) and Google Calendar template URLs.
-- Shared between friends, family, or watch-group members via query-parameter URLs that preserve timezone, day, window start, window duration, and theme preference.
-- Deployed as a static single-page web app to Vercel (`https://rink-window.vercel.app/`) with no server runtime, environment variables, or external API calls.
+- Integrates into visitors' existing calendar tools via RFC 5545 `.ics` downloads (single game, active window, team, or custom multi-team/stage builder), build-time static subscribable `.ics` / `webcal://` feeds, and one-tap Google Calendar and Outlook Web compose URLs.
+- Shared between friends, family, or watch-group members via query-parameter URLs (`tz`, `day`, `start`, `duration`, `team`, `clock`, `theme`), one-tap plain-text watch-plan clipboard snippets (with manual-copy fallback), and a high-contrast multi-day printable tournament schedule.
+- Deployed as a static, installable offline PWA to Vercel (`https://rink-window.vercel.app/`) with no server runtime, environment variables, or external API calls.
 
 ## Capabilities and Constraints
 
 - **Scope:** Strictly the 2027 IIHF World Junior Championship (29 official games across Rogers Place in Edmonton and Marchant Crane Centrium in Red Deer, Alberta).
 - **Canonical schedule data:** All 29 verified puck drops stored in ISO-8601 UTC (`src/data/schedule.ts`), derived from official IIHF and Hockey Canada schedules using `America/Edmonton` (permanent UTC-6). Every game assumes a 150-minute duration for fit and calendar end-time calculations.
-- **Timezone handling:** Automatic visitor timezone detection via `Intl.DateTimeFormat`, a curated North American/European/global timezone selector, arena-time reference when viewing outside `America/Edmonton`, and explicit midnight-rollover indicators (`Next day for you` and `Finishes past midnight`).
-- **Interactive window controls:** Pointer drag, bare-ice scrub, side-tab resize (minimum 150 minutes up to full day), preset duration toggles (`2.5h`, `3h`, `4h`, `6h`, `All`), puck click-to-center, magnetic snap across empty gaps and tournament rest days (January 1 and January 3 in arena time), and one-tap jump to the next puck drop.
-- **Calendar export contract:** One-tap RFC 5545 `.ics` file download (CRLF line endings, 75-octet UTF-8 line folding, deterministic UIDs, 15-minute `VALARM` reminder) and Google Calendar render links.
-- **Shareable URL contract:** Preserves and reads `tz`, `day`, `start`, `duration`, and `theme` query parameters, with one-tap link copy.
+- **Timezone handling & live discovery:** Automatic visitor timezone detection via `Intl.DateTimeFormat`, a searchable full-IANA timezone combobox with pinned North American/European/global presets (searchable by city, country, IANA identifier, abbreviation, or UTC offset, including half-hour zones), 12h/24h clock format toggle, arena-time reference when viewing outside `America/Edmonton`, explicit midnight-rollover indicators (`Next day for you`, `Ends at midnight`, and `Finishes past midnight`), a spoiler-free live next puck-drop countdown with jump-to-game action, and a vertical timeline `NOW` marker (hidden post-tournament).
+- **Interactive window controls:** Pointer drag, bare-ice scrub, side-tab resize (minimum 150 minutes up to full day), preset duration toggles (`2.5h`, `3h`, `4h`, `6h`, `All`), puck click-to-center, nation highlighting with off-day jump cue, magnetic snap across empty gaps and tournament rest days (January 1 and January 3 in arena time), undo snap, and one-tap jump to the next puck drop.
+- **Calendar export & subscriptions:** One-tap RFC 5545 `.ics` downloads (`src/lib/ics-core.ts` and `src/lib/ics.ts`: CRLF line endings, 75-octet UTF-8 line folding, deterministic UIDs, and configurable `VALARM` reminder lead time of `None`, `15m`, `30m`, or `60m` persisted locally), a custom multi-team and tournament-stage `.ics` builder modal (including an `All 29 games` preset), one-tap Google Calendar and Outlook Web compose links, on-demand Apple/Google/Outlook import help, and build-time static subscribable `.ics` / `webcal://` feeds (`/feeds/all.ics` plus `/feeds/<code3>.ics` for all 10 participating nations).
+- **Watch-group sharing, printing & offline PWA:** Shareable URL state (`tz`, `day`, `start`, `duration`, `team`, `clock`, `theme`), one-tap plain-text clipboard snippets for single games and active watch windows (with accessible manual-copy fallback panel), a high-contrast `@media print` multi-day tournament schedule (all 29 games or highlighted nation), and installable offline PWA support (`public/manifest.webmanifest`, brand-derived PNG icons, and a service worker precaching the clean-URL app shell).
 - **Permanent architectural and editorial constraints:** Zero backend, zero accounts, zero ads, zero tracking, and permanently spoiler-free (never display live or final scores). Playoff games (relegation, quarterfinals, semifinals, bronze, and gold medal games) use TBD bracket labels by default, with only optional manual static updates allowed once playoff matchups are determined.
 - **Terminology:** Use "puck drop" for start times, "window" for the visitor's free-time interval, "rest day" for days with no scheduled games, and official IIHF stage and venue names (`Rogers Place`, `Marchant Crane Centrium`).
 
@@ -41,15 +41,16 @@ Time-window-first schedule discovery rather than a static fixture table or live-
 - **Product name:** 2027 World Juniors.
 - **Canonical URL:** `https://rink-window.vercel.app/`.
 - **Voice:** Direct, utilitarian sports schedule copy; clear time and stage facts without filler, hype, or spoiler-prone commentary.
-- **Existing brand assets:** Custom SVG favicon (`public/favicon.svg`) and Open Graph social preview image (`public/og-card.png`).
+- **Existing brand assets:** Custom SVG favicon (`public/favicon.svg`), Open Graph social preview image (`public/og-card.png`), and installable PWA manifest and PNG icon set (`public/manifest.webmanifest`, `public/icons/*`).
 - **Attribution:** Always credit the official IIHF 2027 World Junior Championship and Hockey Canada schedules with direct links (`TOURNAMENT_META` in `src/data/schedule.ts`).
 
 ## Evidence on Hand
 
 - `src/data/schedule.ts`: Verified 29-game official 2027 IIHF World Junior Championship schedule with ISO-8601 UTC timestamps, venues, groups, rounds, and TBD playoff metadata.
-- `src/data/schedule.test.ts` and `src/lib/ics.test.ts`: Automated Vitest verification covering all 29 games and RFC 5545 `.ics` generation/parsing.
-- `e2e/rink-window.spec.ts`: Playwright end-to-end verification suite covering timezone conversion, dragging, magnetic snap, calendar export, and responsive layouts.
-- `public/favicon.svg` and `public/og-card.png`: Shipped icon and Open Graph preview assets.
+- `src/data/schedule.test.ts`, `src/lib/ics.test.ts`, `src/lib/feeds.test.ts`, `src/lib/share.test.ts`, and `src/lib/time.test.ts`: Automated Vitest verification covering all 29 games, RFC 5545 `.ics` generation and reminder options, static feeds, plain-text watch-group snippets, and full-IANA timezone/countdown/NOW-marker helpers.
+- `vite/staticPublishPlugin.ts` and `vercel.json`: Build-time static `.ics` feed and service worker generation with hosting headers and clean-URL rewrites.
+- `e2e/rink-window.spec.ts`: Playwright end-to-end verification suite covering searchable IANA timezone conversion, live countdown and `NOW` marker, dragging, magnetic snap, configurable reminders, custom calendar builder, Outlook links, import help, static feeds, offline PWA reload, watch-group snippets, print schedules, and responsive layouts.
+- `public/favicon.svg`, `public/og-card.png`, `public/manifest.webmanifest`, and `public/icons/*`: Shipped icon, Open Graph preview, and PWA install assets.
 - **Absences not to fabricate:** No TV or streaming broadcast channel listings, no ticket-purchase links or pricing, no live scores or standings feeds, no user testimonials, and no usage or traffic metrics.
 
 ## Product Principles
