@@ -1476,8 +1476,11 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByTestId('subscribe-section')).toBeVisible();
 
     // Timezone switching works offline
-    await page.getByTestId('timezone-select').selectOption('Europe/Stockholm');
-    await expect(page.getByTestId('timezone-select')).toHaveValue('Europe/Stockholm');
+    const combobox = page.getByTestId('timezone-combobox');
+    await combobox.click();
+    await combobox.fill('Stockholm');
+    await page.keyboard.press('Enter');
+    await expect(combobox).toHaveAttribute('data-value', 'Europe/Stockholm');
     await expect(page.getByTestId('game-card-g01')).toContainText('CET');
 
     // Client-side .ics download works offline

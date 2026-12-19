@@ -3872,8 +3872,8 @@ a {
   }
 
   .rink-deck {
-    padding: 5px 10px 4px;
-    gap: 5px;
+    padding: 4px 10px 3px;
+    gap: 4px;
   }
 
   .rink-deck-header {
@@ -4138,14 +4138,14 @@ a {
 
   .results-section {
     margin-top: 0;
-    gap: 3px;
+    gap: 2px;
   }
 
   .results-header {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: baseline;
-    gap: 2px 8px;
-    padding-bottom: 2px;
+    gap: 1px 8px;
+    padding-bottom: 1px;
   }
 
   .results-title {
@@ -4180,7 +4180,7 @@ a {
   }
 
   .reminder-picker {
-    min-height: 28px;
+    min-height: 26px;
     padding: 1px 5px 1px 6px;
     gap: 3px;
   }
@@ -4198,7 +4198,7 @@ a {
   .copy-window-btn,
   .print-schedule-btn {
     flex: 1 1 auto;
-    min-height: 28px;
+    min-height: 26px;
     padding: 1px 5px;
     font-size: 0.72rem;
     gap: 3px;
