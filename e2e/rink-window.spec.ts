@@ -496,6 +496,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+    await page.evaluate(() => document.fonts.ready);
 
     const results = page.locator('.results-section');
     const before = await results.boundingBox();

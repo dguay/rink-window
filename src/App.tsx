@@ -1515,7 +1515,8 @@ export function App() {
                   }}
                 >
                   <SlidersHorizontal size={14} aria-hidden="true" />
-                  <span>Custom calendar</span>
+                  <span className="action-label-full">Custom calendar</span>
+                  <span className="action-label-compact">Custom</span>
                 </button>
 
                 <button
@@ -1528,7 +1529,8 @@ export function App() {
                   onClick={() => setImportHelpOpen((prev) => !prev)}
                 >
                   <HelpCircle size={14} aria-hidden="true" />
-                  <span>Import help</span>
+                  <span className="action-label-full">Import help</span>
+                  <span className="action-label-compact">Help</span>
                 </button>
 
                 {!activeDay.isRestDay && orderedMatchingGames.length > 0 && (

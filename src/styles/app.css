@@ -3691,21 +3691,21 @@ a {
   }
 
   .results-section {
-    margin-top: 2px;
-    gap: 4px;
+    margin-top: 0;
+    gap: 3px;
   }
 
   .results-header {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: center;
-    gap: 3px 8px;
-    padding-bottom: 4px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 2px 8px;
+    padding-bottom: 2px;
   }
 
   .results-title {
-    grid-column: 1 / -1;
+    grid-column: 1;
     grid-row: 1;
-    font-size: 1.14rem;
+    font-size: 1.12rem;
   }
 
   .results-meta {
@@ -3713,32 +3713,38 @@ a {
   }
 
   .results-cues {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    gap: 2px 8px;
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    gap: 2px 6px;
   }
 
   .results-reminder-note {
-    font-size: 0.74rem;
+    font-size: 0.72rem;
   }
 
   .results-actions {
     grid-column: 1 / -1;
-    grid-row: 3;
+    grid-row: 2;
     justify-content: flex-start;
     width: 100%;
     max-width: 100%;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: 4px;
   }
 
   .reminder-picker {
     min-height: 28px;
-    padding: 1px 6px 1px 7px;
+    padding: 1px 5px 1px 6px;
+    gap: 3px;
+  }
+
+  .reminder-picker-label {
+    display: none;
   }
 
   .reminder-select {
-    font-size: 0.76rem;
+    font-size: 0.74rem;
   }
 
   .calendar-builder-btn,
@@ -3747,8 +3753,17 @@ a {
   .print-schedule-btn {
     flex: 1 1 auto;
     min-height: 28px;
-    padding: 1px 7px;
-    font-size: 0.76rem;
+    padding: 1px 5px;
+    font-size: 0.72rem;
+    gap: 3px;
+  }
+
+  .calendar-builder-btn svg,
+  .import-help-btn svg,
+  .copy-window-btn svg,
+  .print-schedule-btn svg {
+    width: 12px;
+    height: 12px;
   }
 
   .results-actions .action-label-full {
