@@ -7,7 +7,12 @@ import {
   type ClockFormat,
   type LocalGameView,
 } from '../lib/time';
-import { buildGoogleCalendarUrl, downloadGameIcs } from '../lib/ics';
+import {
+  buildGoogleCalendarUrl,
+  buildOutlookCalendarUrl,
+  downloadGameIcs,
+  type ReminderMinutes,
+} from '../lib/ics';
 import { NationEmblem } from './NationEmblem';
 
 interface GameCardProps {
@@ -15,6 +20,7 @@ interface GameCardProps {
   index: number;
   visitorTimeZone: string;
   clockFormat: ClockFormat;
+  reminderMinutes: ReminderMinutes;
   isHighlighted?: boolean;
   onCalendarConfirmed: (message: string) => void;
   onCopyGameSnippet: (view: LocalGameView) => Promise<'copied' | 'fallback'>;
@@ -26,6 +32,7 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
     index,
     visitorTimeZone,
     clockFormat,
+    reminderMinutes,
     isHighlighted,
     onCalendarConfirmed,
     onCopyGameSnippet,
@@ -35,9 +42,11 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
   const { game } = view;
   const [icsConfirmed, setIcsConfirmed] = useState(false);
   const [gcalConfirmed, setGcalConfirmed] = useState(false);
+  const [outlookConfirmed, setOutlookConfirmed] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'fallback'>('idle');
   const icsTimerRef = useRef<number | null>(null);
   const gcalTimerRef = useRef<number | null>(null);
+  const outlookTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -48,6 +57,9 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
       if (gcalTimerRef.current !== null) {
         window.clearTimeout(gcalTimerRef.current);
       }
+      if (outlookTimerRef.current !== null) {
+        window.clearTimeout(outlookTimerRef.current);
+      }
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
@@ -55,12 +67,15 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
   }, []);
 
   const gcalUrl = buildGoogleCalendarUrl(game);
+  const outlookUrl = buildOutlookCalendarUrl(game);
 
   const handleDownloadIcs = () => {
-    downloadGameIcs(game);
+    downloadGameIcs(game, { reminderMinutes });
     setIcsConfirmed(true);
+    const reminderNote =
+      reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes} min reminder`;
     onCalendarConfirmed(
-      'Calendar file ready (15 min reminder). Open it to add to your calendar.'
+      `Calendar file ready (${reminderNote}). Open it to add to your calendar.`
     );
     if (icsTimerRef.current !== null) {
       window.clearTimeout(icsTimerRef.current);
@@ -73,15 +88,25 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
 
   const handleGoogleCalendar = () => {
     setGcalConfirmed(true);
-    onCalendarConfirmed(
-      `Opened Google Calendar for ${game.stageLabel}`
-    );
+    onCalendarConfirmed(`Opened Google Calendar for ${game.stageLabel}`);
     if (gcalTimerRef.current !== null) {
       window.clearTimeout(gcalTimerRef.current);
     }
     gcalTimerRef.current = window.setTimeout(() => {
       gcalTimerRef.current = null;
       setGcalConfirmed(false);
+    }, 2400);
+  };
+
+  const handleOutlookCalendar = () => {
+    setOutlookConfirmed(true);
+    onCalendarConfirmed(`Opened Outlook Web for ${game.stageLabel}`);
+    if (outlookTimerRef.current !== null) {
+      window.clearTimeout(outlookTimerRef.current);
+    }
+    outlookTimerRef.current = window.setTimeout(() => {
+      outlookTimerRef.current = null;
+      setOutlookConfirmed(false);
     }, 2400);
   };
 
@@ -102,6 +127,9 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
   const showArenaTimeRef = visitorTimeZone !== TOURNAMENT_META.arenaTimeZone;
   const isTbdKnockout =
     game.round === 'Quarterfinal' || game.round === 'Semifinal';
+  const actionMatchupLabel = isTbdKnockout
+    ? game.stageLabel
+    : `${game.away.name} vs ${game.home.name}`;
   const tbdSubtitle =
     game.round === 'Quarterfinal'
       ? 'Teams set after Dec 31 standings'
@@ -253,28 +281,57 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
           )}
         </motion.button>
 
-        <motion.a
-          whileTap={{ scale: 0.96 }}
-          href={gcalUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="cal-btn cal-btn-secondary"
-          data-confirmed={gcalConfirmed}
-          data-testid={`gcal-btn-${game.id}`}
-          onClick={handleGoogleCalendar}
-        >
-          {gcalConfirmed ? (
-            <>
-              <Check size={14} aria-hidden="true" />
-              <span>Opened</span>
-            </>
-          ) : (
-            <>
-              <ExternalLink size={14} aria-hidden="true" />
-              <span>Google Calendar</span>
-            </>
-          )}
-        </motion.a>
+        <div className="game-actions-links">
+          <motion.a
+            whileTap={{ scale: 0.96 }}
+            href={gcalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="cal-btn cal-btn-secondary cal-btn-link"
+            data-confirmed={gcalConfirmed}
+            data-testid={`gcal-btn-${game.id}`}
+            aria-label={`Add ${actionMatchupLabel} to Google Calendar`}
+            title="Open in Google Calendar"
+            onClick={handleGoogleCalendar}
+          >
+            {gcalConfirmed ? (
+              <>
+                <Check size={14} aria-hidden="true" />
+                <span>Opened</span>
+              </>
+            ) : (
+              <>
+                <ExternalLink size={14} aria-hidden="true" />
+                <span>Google</span>
+              </>
+            )}
+          </motion.a>
+
+          <motion.a
+            whileTap={{ scale: 0.96 }}
+            href={outlookUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="cal-btn cal-btn-secondary cal-btn-link"
+            data-confirmed={outlookConfirmed}
+            data-testid={`outlook-btn-${game.id}`}
+            aria-label={`Add ${actionMatchupLabel} to Outlook Web`}
+            title="Open in Outlook Web"
+            onClick={handleOutlookCalendar}
+          >
+            {outlookConfirmed ? (
+              <>
+                <Check size={14} aria-hidden="true" />
+                <span>Opened</span>
+              </>
+            ) : (
+              <>
+                <ExternalLink size={14} aria-hidden="true" />
+                <span>Outlook</span>
+              </>
+            )}
+          </motion.a>
+        </div>
 
         <motion.button
           type="button"
@@ -283,7 +340,7 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
           data-confirmed={copyState === 'copied'}
           data-copy-state={copyState}
           data-testid={`copy-game-btn-${game.id}`}
-          aria-label={`Copy schedule snippet for ${isTbdKnockout ? game.stageLabel : `${game.away.name} vs ${game.home.name}`}`}
+          aria-label={`Copy schedule snippet for ${actionMatchupLabel}`}
           onClick={handleCopySnippet}
         >
           {copyState === 'copied' ? (

@@ -1,8 +1,130 @@
 import { TOURNAMENT_META, type TournamentGame } from '../data/schedule';
 import { getMatchupHeadline } from './time';
 
-export const DEFAULT_REMINDER_MINUTES = 15;
+export type ReminderMinutes = 0 | 15 | 30 | 60;
+
+export const DEFAULT_REMINDER_MINUTES: ReminderMinutes = 15;
 export const DEFAULT_STATIC_DTSTAMP_ISO = '2026-12-18T12:00:00Z';
+
+export const REMINDER_OPTIONS: readonly { value: ReminderMinutes; label: string }[] = [
+  { value: 0, label: 'None' },
+  { value: 15, label: '15m' },
+  { value: 30, label: '30m' },
+  { value: 60, label: '60m' },
+];
+
+export function isValidReminderMinutes(value: number): value is ReminderMinutes {
+  return value === 0 || value === 15 || value === 30 || value === 60;
+}
+
+export function formatReminderCue(reminderMinutes: ReminderMinutes): string {
+  return reminderMinutes === 0 ? 'No reminder' : `${reminderMinutes}m reminder included`;
+}
+
+export type CalendarStageId =
+  | 'group-a'
+  | 'group-b'
+  | 'relegation'
+  | 'quarterfinals'
+  | 'semifinals'
+  | 'bronze-medal'
+  | 'gold-medal';
+
+export interface CalendarStageDefinition {
+  id: CalendarStageId;
+  label: string;
+}
+
+export const CALENDAR_STAGES: readonly CalendarStageDefinition[] = [
+  { id: 'group-a', label: 'Group A' },
+  { id: 'group-b', label: 'Group B' },
+  { id: 'relegation', label: 'Relegation' },
+  { id: 'quarterfinals', label: 'Quarterfinals' },
+  { id: 'semifinals', label: 'Semifinals' },
+  { id: 'bronze-medal', label: 'Bronze Medal' },
+  { id: 'gold-medal', label: 'Gold Medal' },
+];
+
+export interface CalendarSelection {
+  teamCodes?: readonly string[];
+  stageIds?: readonly CalendarStageId[];
+  allGames?: boolean;
+}
+
+export function matchesCalendarStage(
+  game: TournamentGame,
+  stageId: CalendarStageId
+): boolean {
+  switch (stageId) {
+    case 'group-a':
+      return game.round === 'Preliminary' && game.group === 'Group A';
+    case 'group-b':
+      return game.round === 'Preliminary' && game.group === 'Group B';
+    case 'relegation':
+      return game.round === 'Relegation';
+    case 'quarterfinals':
+      return game.round === 'Quarterfinal';
+    case 'semifinals':
+      return game.round === 'Semifinal';
+    case 'bronze-medal':
+      return game.round === 'Bronze Medal';
+    case 'gold-medal':
+      return game.round === 'Gold Medal';
+  }
+}
+
+/**
+ * Selects matching tournament games for any combination of nations, stages, or the
+ * all-games preset, returning a deduplicated list ordered by official gameNumber.
+ */
+export function selectCalendarGames(
+  games: readonly TournamentGame[],
+  selection: CalendarSelection
+): TournamentGame[] {
+  const seen = new Set<string>();
+  const matched: TournamentGame[] = [];
+
+  if (selection.allGames) {
+    for (const game of games) {
+      if (!seen.has(game.id)) {
+        seen.add(game.id);
+        matched.push(game);
+      }
+    }
+    return matched.sort((a, b) => a.gameNumber - b.gameNumber);
+  }
+
+  const teamSet = new Set(
+    (selection.teamCodes ?? [])
+      .map((code) => code.trim().toUpperCase())
+      .filter((code) => code.length > 0)
+  );
+  const stageSet = new Set<CalendarStageId>(selection.stageIds ?? []);
+
+  if (teamSet.size === 0 && stageSet.size === 0) {
+    return [];
+  }
+
+  for (const game of games) {
+    if (seen.has(game.id)) continue;
+    const teamMatches =
+      (!game.away.isTbd && teamSet.has(game.away.code)) ||
+      (!game.home.isTbd && teamSet.has(game.home.code));
+    let stageMatches = false;
+    for (const stageId of stageSet) {
+      if (matchesCalendarStage(game, stageId)) {
+        stageMatches = true;
+        break;
+      }
+    }
+    if (teamMatches || stageMatches) {
+      seen.add(game.id);
+      matched.push(game);
+    }
+  }
+
+  return matched.sort((a, b) => a.gameNumber - b.gameNumber);
+}
 
 export function formatIcsUtcStamp(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -97,7 +219,7 @@ function buildVEventLines(
   const description = buildGameCalendarDescription(game);
   const uid = buildGameEventUid(game.gameNumber);
 
-  return [
+  const lines: string[] = [
     'BEGIN:VEVENT',
     `UID:${uid}`,
     `DTSTAMP:${formatIcsUtcStamp(dtStamp)}`,
@@ -108,13 +230,20 @@ function buildVEventLines(
     `DESCRIPTION:${escapeIcsText(description)}`,
     'STATUS:CONFIRMED',
     'TRANSP:OPAQUE',
-    'BEGIN:VALARM',
-    'ACTION:DISPLAY',
-    `DESCRIPTION:${escapeIcsText(`Puck drop in ${reminderMinutes} minutes: ${summary}`)}`,
-    `TRIGGER:-PT${reminderMinutes}M`,
-    'END:VALARM',
-    'END:VEVENT',
   ];
+
+  if (reminderMinutes > 0) {
+    lines.push(
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${escapeIcsText(`Puck drop in ${reminderMinutes} minutes: ${summary}`)}`,
+      `TRIGGER:-PT${reminderMinutes}M`,
+      'END:VALARM'
+    );
+  }
+
+  lines.push('END:VEVENT');
+  return lines;
 }
 
 export interface GenerateIcsOptions {
@@ -192,6 +321,35 @@ export function buildTeamIcsFilename(teamCode: string, count: number): string {
   return `wjc2027-${teamCode.toLowerCase()}-${count}-games.ics`;
 }
 
+export function buildCustomIcsFilename(
+  selection: CalendarSelection,
+  count: number
+): string {
+  const unit = count === 1 ? 'game' : 'games';
+  if (selection.allGames) {
+    return `wjc2027-all-${count}-${unit}.ics`;
+  }
+  const teams = Array.from(
+    new Set(
+      (selection.teamCodes ?? [])
+        .map((c) => c.trim().toLowerCase())
+        .filter((c) => c.length > 0)
+    )
+  ).sort();
+  const stages = Array.from(new Set(selection.stageIds ?? []));
+
+  if (teams.length === 1 && stages.length === 0) {
+    return buildTeamIcsFilename(teams[0], count);
+  }
+  if (teams.length === 0 && stages.length === 1) {
+    return `wjc2027-${stages[0]}-${count}-${unit}.ics`;
+  }
+  if (teams.length > 1 && teams.length <= 3 && stages.length === 0) {
+    return `wjc2027-${teams.join('-')}-${count}-${unit}.ics`;
+  }
+  return `wjc2027-custom-${count}-${unit}.ics`;
+}
+
 export function buildGoogleCalendarUrl(game: TournamentGame): string {
   const startDate = new Date(game.utcStart);
   const endDate = new Date(startDate.getTime() + game.durationMinutes * 60_000);
@@ -203,6 +361,29 @@ export function buildGoogleCalendarUrl(game: TournamentGame): string {
     location: buildGameCalendarLocation(game),
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+export function formatOutlookUtcStamp(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}T` +
+    `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}Z`
+  );
+}
+
+export function buildOutlookCalendarUrl(game: TournamentGame): string {
+  const startDate = new Date(game.utcStart);
+  const endDate = new Date(startDate.getTime() + game.durationMinutes * 60_000);
+  const params = new URLSearchParams({
+    path: '/calendar/action/compose',
+    rru: 'addevent',
+    subject: buildGameCalendarSummary(game),
+    startdt: formatOutlookUtcStamp(startDate),
+    enddt: formatOutlookUtcStamp(endDate),
+    location: buildGameCalendarLocation(game),
+    body: buildGameCalendarDescription(game),
+  });
+  return `https://outlook.live.com/calendar/0/deeplink/compose?${params.toString()}`;
 }
 
 export interface ParsedIcsEvent {

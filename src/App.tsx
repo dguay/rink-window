@@ -2,19 +2,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   AlertTriangle,
+  Bell,
   CalendarPlus,
   Check,
   CheckCircle2,
   ChevronDown,
   Copy,
   Globe,
+  HelpCircle,
   Moon,
   Printer,
+  SlidersHorizontal,
   Sun,
   X,
 } from 'lucide-react';
 import { GAMES, TOURNAMENT_META } from './data/schedule';
-import { buildTeamIcsFilename, downloadMultiGameIcs } from './lib/ics';
+import {
+  buildTeamIcsFilename,
+  DEFAULT_REMINDER_MINUTES,
+  downloadMultiGameIcs,
+  formatReminderCue,
+  isValidReminderMinutes,
+  REMINDER_OPTIONS,
+  type ReminderMinutes,
+} from './lib/ics';
 import {
   copyTextToClipboard,
   formatGameSnippet,
@@ -42,6 +53,8 @@ import { RinkTimeline, type SnapGhostState } from './components/RinkTimeline';
 import { GameCard } from './components/GameCard';
 import { PrintScheduleSheet } from './components/PrintScheduleSheet';
 import { SubscribeFeeds } from './components/SubscribeFeeds';
+import { CalendarBuilderModal } from './components/CalendarBuilderModal';
+import { CalendarImportHelpPanel } from './components/CalendarImportHelp';
 
 type ThemeMode = 'dark' | 'light';
 type ToastTone = 'success' | 'warning';
@@ -67,6 +80,7 @@ const FULL_DAY_MINUTES = 1440;
 const DEFAULT_WINDOW_MINUTES = 240;
 const TZ_STORAGE_KEY = 'rink-window-tz';
 const CLOCK_STORAGE_KEY = 'rink-window-clock';
+const REMINDER_STORAGE_KEY = 'rink-window-reminder';
 const TOAST_DWELL_MS = 4500;
 
 const NATION_GROUPS = (['Group A', 'Group B'] as const).map((groupLabel) => {
@@ -108,6 +122,20 @@ function getStoredClockFormat(): ClockFormat | null {
     return saved === '12h' || saved === '24h' ? saved : null;
   } catch {
     return null;
+  }
+}
+
+function getStoredReminderMinutes(): ReminderMinutes {
+  if (typeof window === 'undefined') return DEFAULT_REMINDER_MINUTES;
+  try {
+    const saved = window.localStorage.getItem(REMINDER_STORAGE_KEY);
+    if (saved === null) return DEFAULT_REMINDER_MINUTES;
+    const parsed = Number(saved);
+    return Number.isInteger(parsed) && isValidReminderMinutes(parsed)
+      ? parsed
+      : DEFAULT_REMINDER_MINUTES;
+  } catch {
+    return DEFAULT_REMINDER_MINUTES;
   }
 }
 
@@ -231,6 +259,12 @@ export function App() {
     () => initialParams.clock ?? storedClockFormat ?? '12h'
   );
   const [selectedNation, setSelectedNation] = useState<string>(initialParams.team);
+  const [reminderMinutes, setReminderMinutes] = useState<ReminderMinutes>(() =>
+    getStoredReminderMinutes()
+  );
+  const [builderOpen, setBuilderOpen] = useState<boolean>(false);
+  const [importHelpOpen, setImportHelpOpen] = useState<boolean>(false);
+  const importHelpBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const { days } = useMemo(
     () => buildLocalTournamentDays(timeZone, clockFormat),
@@ -904,6 +938,7 @@ export function App() {
       if (e.defaultPrevented) return;
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (e.key !== 'z') return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -1143,14 +1178,27 @@ export function App() {
     window.print();
   };
 
+  const handleReminderChange = useCallback((nextMinutes: ReminderMinutes) => {
+    setReminderMinutes(nextMinutes);
+    try {
+      window.localStorage.setItem(REMINDER_STORAGE_KEY, String(nextMinutes));
+    } catch {
+      // Ignore private browsing restrictions
+    }
+  }, []);
+
   const handleDownloadAllIcs = () => {
     if (matchingGames.length === 0) return;
     downloadMultiGameIcs(
       matchingGames.map((gv) => gv.game),
-      activeDay.dateKey
+      activeDay.dateKey,
+      undefined,
+      { reminderMinutes }
     );
+    const reminderNote =
+      reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes}m reminder`;
     showToast(
-      `Calendar file ready for ${matchingGames.length} games, open it to add all reminders.`
+      `Calendar file ready for ${matchingGames.length} games (${reminderNote}). Open it to add to your calendar.`
     );
   };
 
@@ -1159,10 +1207,13 @@ export function App() {
     downloadMultiGameIcs(
       nationTournamentGames,
       selectedNation.toLowerCase(),
-      buildTeamIcsFilename(selectedNation, nationTournamentGames.length)
+      buildTeamIcsFilename(selectedNation, nationTournamentGames.length),
+      { reminderMinutes }
     );
+    const reminderNote =
+      reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes}m reminder`;
     showToast(
-      `Calendar file ready for all ${nationTournamentGames.length} ${selectedNationName} games, open it to add all reminders.`
+      `Calendar file ready for all ${nationTournamentGames.length} ${selectedNationName} games (${reminderNote}). Open it to add to your calendar.`
     );
   };
 
@@ -1412,12 +1463,66 @@ export function App() {
                 <span className="results-meta tabular">
                   {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
                 </span>
-                {!activeDay.isRestDay && matchingGames.length > 0 && (
-                  <span className="results-reminder-note">15m reminder included</span>
-                )}
+                <span className="results-reminder-note" data-testid="reminder-cue">
+                  {formatReminderCue(reminderMinutes)}
+                </span>
               </div>
 
               <div className="results-actions">
+                <label className="reminder-picker">
+                  <Bell size={13} className="reminder-picker-icon" aria-hidden="true" />
+                  <span className="reminder-picker-label">Reminder</span>
+                  <select
+                    className="reminder-select tabular"
+                    data-testid="reminder-select"
+                    aria-label="Calendar reminder lead time"
+                    value={String(reminderMinutes)}
+                    onChange={(e) => {
+                      const parsed = Number(e.target.value);
+                      if (isValidReminderMinutes(parsed)) {
+                        handleReminderChange(parsed);
+                      }
+                    }}
+                  >
+                    {REMINDER_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={String(opt.value)}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={13}
+                    className="reminder-picker-chevron"
+                    aria-hidden="true"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  className="ghost-action-btn calendar-builder-btn"
+                  data-testid="open-calendar-builder-btn"
+                  onClick={() => {
+                    setImportHelpOpen(false);
+                    setBuilderOpen(true);
+                  }}
+                >
+                  <SlidersHorizontal size={14} aria-hidden="true" />
+                  <span>Custom calendar</span>
+                </button>
+
+                <button
+                  ref={importHelpBtnRef}
+                  type="button"
+                  className="ghost-action-btn import-help-btn"
+                  data-testid="import-help-btn"
+                  aria-expanded={importHelpOpen}
+                  aria-controls={importHelpOpen ? 'calendar-import-help' : undefined}
+                  onClick={() => setImportHelpOpen((prev) => !prev)}
+                >
+                  <HelpCircle size={14} aria-hidden="true" />
+                  <span>Import help</span>
+                </button>
+
                 {!activeDay.isRestDay && orderedMatchingGames.length > 0 && (
                   <button
                     type="button"
@@ -1494,6 +1599,15 @@ export function App() {
               </div>
             </div>
 
+            <AnimatePresence>
+              {importHelpOpen && (
+                <CalendarImportHelpPanel
+                  onClose={() => setImportHelpOpen(false)}
+                  restoreFocusTo={importHelpBtnRef.current}
+                />
+              )}
+            </AnimatePresence>
+
             {fallbackSnippet && (
               <div
                 className="snippet-fallback-panel"
@@ -1568,6 +1682,7 @@ export function App() {
                       index={idx}
                       visitorTimeZone={timeZone}
                       clockFormat={clockFormat}
+                      reminderMinutes={reminderMinutes}
                       isHighlighted={
                         Boolean(selectedNation) &&
                         (gv.game.away.code === selectedNation ||
@@ -1671,6 +1786,19 @@ export function App() {
           selectedNation={selectedNation}
           selectedNationName={selectedNationName}
         />
+
+        <AnimatePresence>
+          {builderOpen && (
+            <CalendarBuilderModal
+              nationGroups={NATION_GROUPS}
+              initialNation={selectedNation}
+              reminderMinutes={reminderMinutes}
+              onChangeReminder={handleReminderChange}
+              onClose={() => setBuilderOpen(false)}
+              onCalendarConfirmed={showToast}
+            />
+          )}
+        </AnimatePresence>
 
         <div className="toast-portal">
           <AnimatePresence>
