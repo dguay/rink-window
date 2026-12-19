@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { TeamSlot } from '../data/schedule';
 
 interface NationEmblemProps {
@@ -25,11 +26,12 @@ const TBD_CODE_LABELS: Record<string, string> = {
 };
 
 export function NationEmblem({ team }: NationEmblemProps) {
+  const clipId = useId();
   if (team.isTbd) {
     const displayCode = TBD_CODE_LABELS[team.code] ?? team.code;
     const isWideCode = displayCode.length > 3;
     return (
-      <span className="nation-emblem" aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
+      <span className="nation-emblem" aria-hidden="true">
         <svg width="26" height="18" viewBox="0 0 26 18" fill="none">
           <rect x="0.75" y="0.75" width="24.5" height="16.5" rx="3.5" fill="var(--surface-control)" stroke="var(--border-strong)" strokeWidth="1.5" />
           <text
@@ -54,14 +56,14 @@ export function NationEmblem({ team }: NationEmblemProps) {
   }
 
   return (
-    <span className="nation-emblem" aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
+    <span className="nation-emblem" aria-hidden="true">
       <svg width="26" height="18" viewBox="0 0 26 18" fill="none">
         <defs>
-          <clipPath id={`clip-${team.code}`}>
+          <clipPath id={clipId}>
             <rect width="26" height="18" rx="3.5" />
           </clipPath>
         </defs>
-        <g clipPath={`url(#clip-${team.code})`}>
+        <g clipPath={`url(#${clipId})`}>
           {p.style === 'v3' && (
             <>
               <rect x="0" y="0" width="7" height="18" fill={p.a} />

@@ -999,4 +999,36 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
 
     await ctx.close();
   });
+
+  test('polish regressions: uniform topbar control height, active off-day tab frame, and full-width mobile rest share action', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-28&team=SWE&theme=light');
+
+    const topbarHeights = await page.evaluate(() =>
+      ['.tz-picker', '.clock-btn', '.nation-picker', '.theme-btn'].map((selector) =>
+        Math.round(document.querySelector(selector)!.getBoundingClientRect().height)
+      )
+    );
+    expect(new Set(topbarHeights).size).toBe(1);
+
+    const activeOffdayBorder = await page.evaluate(() => {
+      const chip = document.querySelector('[data-day-key="2026-12-28"]')!;
+      const cs = window.getComputedStyle(chip);
+      return { width: cs.borderTopWidth, color: cs.borderTopColor };
+    });
+    expect(activeOffdayBorder.width).toBe('2px');
+    expect(activeOffdayBorder.color).toBe('rgb(13, 23, 38)');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?tz=America/Edmonton&day=2027-01-01&theme=light');
+
+    const restShareSpan = await page.evaluate(() => {
+      const btn = document.querySelector('[data-testid="share-view-btn"]')!.getBoundingClientRect();
+      const row = document.querySelector('.rink-quick-actions')!.getBoundingClientRect();
+      return Math.abs(row.width - btn.width);
+    });
+    expect(restShareSpan).toBeLessThanOrEqual(2);
+  });
 });

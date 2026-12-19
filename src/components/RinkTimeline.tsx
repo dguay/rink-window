@@ -760,9 +760,7 @@ export function RinkTimeline({
                   onPointerUp={finishPointerInteraction}
                   onPointerCancel={cancelPointerInteraction}
                   onKeyDown={handleSledKeyDown}
-                >
-                  <div className="window-sled-specular" aria-hidden="true" />
-                </motion.div>
+                />
 
                 {/* Sibling external resize handles at z-index 9 so they ALWAYS hit-test above pucks */}
                 {!isFullDay && (
