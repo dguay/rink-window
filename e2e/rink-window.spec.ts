@@ -1403,9 +1403,15 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await context.close();
   });
 
-  test('service worker precaches shell (excluding .ics feeds) and supports offline reload, timezone switch, and client-side .ics export', async ({
+  test('service worker precaches clean-URL shell (excluding /index.html and .ics feeds) and supports first offline reload even when /index.html 308-redirects to /', async ({
     browser,
+    request,
   }) => {
+    // Reproduce Vercel cleanUrls: true behavior: /index.html redirects 308 -> /
+    const cleanUrlRes = await request.get('/index.html', { maxRedirects: 0 });
+    expect(cleanUrlRes.status()).toBe(308);
+    expect(cleanUrlRes.headers()['location']).toBe('/');
+
     const context = await browser.newContext({
       viewport: { width: 1280, height: 860 },
       acceptDownloads: true,
@@ -1433,21 +1439,27 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
       return Boolean(reg.active);
     });
 
-    // Confirm shell cache holds precached assets and excludes static .ics feeds
-    const cachedPaths = await page.evaluate(async () => {
+    // Confirm shell cache holds non-redirected '/' shell and excludes /index.html and static .ics feeds
+    const cacheInfo = await page.evaluate(async () => {
       const names = await caches.keys();
       const shellName = names.find((n) => n.startsWith('rink-window-shell-'));
-      if (!shellName) return [] as string[];
+      if (!shellName) return { paths: [] as string[], shellRedirected: null as boolean | null };
       const cache = await caches.open(shellName);
       const keys = await cache.keys();
-      return keys.map((req) => new URL(req.url).pathname);
+      const shellResp = await cache.match('/');
+      return {
+        paths: keys.map((req) => new URL(req.url).pathname),
+        shellRedirected: shellResp ? shellResp.redirected : null,
+      };
     });
-    expect(cachedPaths).toContain('/index.html');
-    expect(cachedPaths).toContain('/manifest.webmanifest');
-    expect(cachedPaths.some((p) => p.startsWith('/fonts/'))).toBe(true);
-    expect(cachedPaths.some((p) => p.startsWith('/feeds/') || p.endsWith('.ics'))).toBe(false);
+    expect(cacheInfo.paths).toContain('/');
+    expect(cacheInfo.paths).not.toContain('/index.html');
+    expect(cacheInfo.shellRedirected).toBe(false);
+    expect(cacheInfo.paths).toContain('/manifest.webmanifest');
+    expect(cacheInfo.paths.some((p) => p.startsWith('/fonts/'))).toBe(true);
+    expect(cacheInfo.paths.some((p) => p.startsWith('/feeds/') || p.endsWith('.ics'))).toBe(false);
 
-    // Go offline and reload cleanly
+    // First offline reload immediately after initial load (no second online navigation)
     await context.setOffline(true);
     await page.reload({ waitUntil: 'domcontentloaded' });
 

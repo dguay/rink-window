@@ -222,9 +222,12 @@ describe('static subscribable .ics feeds and PWA publishing', () => {
       'deadbeef01'
     );
     expect(sw).toContain('rink-window-shell-deadbeef01');
+    expect(sw).toContain('"/"');
+    expect(sw).not.toContain('"/index.html"');
     expect(sw).not.toContain('"/feeds/all.ics"');
     expect(sw).not.toContain('"/feeds/can.ics"');
     expect(sw).not.toContain('"/sw.js"');
+    expect(sw).toContain('toNonRedirectedResponse');
     expect(sw).toContain("isFeedRequest(url.pathname)");
     expect(sw).toContain("cache: 'no-cache'");
   });
