@@ -700,6 +700,20 @@ export function App() {
     setSnapFeedback(null);
   };
 
+  const handleDragCancel = useCallback(() => {
+    const origin = dragOriginRef.current;
+    dragOriginRef.current = null;
+    if (isDraggingRef.current && origin) {
+      isDraggingRef.current = false;
+      setActiveDayKey(origin.dayKey);
+      setWindowStartMin(origin.startMin);
+      setWindowDurationMin(origin.durationMin);
+      setSnapFeedback(null);
+      return;
+    }
+    isDraggingRef.current = false;
+  }, []);
+
   const handleDragCommit = (
     finalStart: number,
     finalDuration: number,
@@ -1240,6 +1254,7 @@ export function App() {
               showEmptyRecoveryCard={!activeDay.isRestDay && matchingGames.length === 0}
               onDragChange={handleDragChange}
               onDragCommit={handleDragCommit}
+              onDragCancel={handleDragCancel}
               onSelectDuration={handleSelectDuration}
               onSelectPuck={handleSelectPuck}
               onJumpNextPuck={handleJumpNextPuck}
