@@ -41,6 +41,7 @@ import { DayStrip } from './components/DayStrip';
 import { RinkTimeline, type SnapGhostState } from './components/RinkTimeline';
 import { GameCard } from './components/GameCard';
 import { PrintScheduleSheet } from './components/PrintScheduleSheet';
+import { SubscribeFeeds } from './components/SubscribeFeeds';
 
 type ThemeMode = 'dark' | 'light';
 type ToastTone = 'success' | 'warning';
@@ -1631,6 +1632,12 @@ export function App() {
             </div>
           </section>
           </div>
+
+          <SubscribeFeeds
+            selectedNation={selectedNation}
+            nationGroups={NATION_GROUPS}
+            onNotify={showToast}
+          />
         </main>
 
         <footer className="site-footer">

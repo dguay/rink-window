@@ -1267,4 +1267,232 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
       expect(metrics.overflowX).toBeLessThanOrEqual(1);
     }
   });
+
+  test('built static .ics feeds serve directly with text/calendar headers, valid RFC 5545 events, and 404 for unknown feeds', async ({
+    request,
+  }) => {
+    const nationCodes = ['can', 'cze', 'fin', 'ger', 'lat', 'nor', 'sui', 'svk', 'swe', 'usa'];
+
+    const allRes = await request.get('/feeds/all.ics');
+    expect(allRes.status()).toBe(200);
+    expect(allRes.headers()['content-type']).toContain('text/calendar; charset=utf-8');
+    expect(allRes.headers()['cache-control'] ?? '').not.toContain('immutable');
+    const allEvents = parseIcsEvents(await allRes.text());
+    expect(allEvents).toHaveLength(29);
+    expect(new Set(allEvents.map((e) => e.uid)).size).toBe(29);
+
+    for (const code of nationCodes) {
+      const res = await request.get(`/feeds/${code}.ics`);
+      expect(res.status()).toBe(200);
+      expect(res.headers()['content-type']).toContain('text/calendar; charset=utf-8');
+      expect(res.headers()['cache-control'] ?? '').not.toContain('immutable');
+      const events = parseIcsEvents(await res.text());
+      expect(events).toHaveLength(4);
+      expect(events.every((e) => e.uid.endsWith('@rink-window.app'))).toBe(true);
+    }
+
+    const missingFeedRes = await request.get('/feeds/does-not-exist.ics');
+    expect(missingFeedRes.status()).toBe(404);
+    expect(await missingFeedRes.text()).not.toContain('<!doctype html>');
+
+    const swRes = await request.get('/sw.js');
+    expect(swRes.status()).toBe(200);
+    expect(swRes.headers()['cache-control'] ?? '').toContain('no-cache');
+    const swText = await swRes.text();
+    expect(swText).not.toContain('"/feeds/all.ics"');
+    expect(swText).toContain("cache: 'no-cache'");
+  });
+
+  test('web app manifest metadata, PNG icons, and Subscribe UI controls work across desktop and mobile without em dashes or overflow', async ({
+    browser,
+    request,
+  }) => {
+    const manifestRes = await request.get('/manifest.webmanifest');
+    expect(manifestRes.status()).toBe(200);
+    expect(manifestRes.headers()['content-type']).toContain('application/manifest+json');
+    const manifest = (await manifestRes.json()) as {
+      name: string;
+      short_name: string;
+      start_url: string;
+      display: string;
+      icons: { src: string; sizes: string; type: string; purpose?: string }[];
+    };
+    expect(manifest.name).toBe('2027 World Juniors Schedule');
+    expect(manifest.short_name).toBe('WJC 2027');
+    expect(manifest.start_url).toBe('/');
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.icons.some((i) => i.sizes === '192x192')).toBe(true);
+    expect(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'any')).toBe(true);
+    expect(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable')).toBe(true);
+
+    for (const icon of manifest.icons) {
+      const iconRes = await request.get(icon.src);
+      expect(iconRes.status()).toBe(200);
+      expect(iconRes.headers()['content-type']).toContain('image/png');
+    }
+
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 860 },
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
+    const page = await context.newPage();
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+      'href',
+      '/manifest.webmanifest'
+    );
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
+      'href',
+      '/icons/apple-touch-icon.png'
+    );
+
+    const subscribe = page.getByTestId('subscribe-section');
+    await expect(subscribe).toBeVisible();
+    await expect(page.getByTestId('feed-https-input')).toHaveValue(
+      'https://rink-window.vercel.app/feeds/all.ics'
+    );
+    await expect(page.getByTestId('feed-webcal-link')).toHaveAttribute(
+      'href',
+      'webcal://rink-window.vercel.app/feeds/all.ics'
+    );
+    await expect(page.getByTestId('feed-game-count')).toHaveText('29 games');
+
+    // Switch scope directly in Subscribe card to Canada
+    await page.getByTestId('feed-scope-select').selectOption('can');
+    await expect(page.getByTestId('feed-https-input')).toHaveValue(
+      'https://rink-window.vercel.app/feeds/can.ics'
+    );
+    await expect(page.getByTestId('feed-webcal-link')).toHaveAttribute(
+      'href',
+      'webcal://rink-window.vercel.app/feeds/can.ics'
+    );
+    await expect(page.getByTestId('feed-game-count')).toHaveText('4 games');
+
+    // Topbar team highlight syncs the Subscribe card scope
+    await page.getByTestId('nation-select').selectOption('SWE');
+    await expect(page.getByTestId('feed-scope-select')).toHaveValue('swe');
+    await expect(page.getByTestId('feed-https-input')).toHaveValue(
+      'https://rink-window.vercel.app/feeds/swe.ics'
+    );
+
+    // One-tap HTTPS URL copy updates clipboard, button state, and toast feedback
+    await page.getByTestId('feed-copy-btn').click();
+    await expect(page.getByTestId('feed-copy-btn')).toContainText('URL copied');
+    await expect(page.getByTestId('calendar-toast')).toContainText('Feed URL copied for Sweden');
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toBe('https://rink-window.vercel.app/feeds/swe.ics');
+
+    // Spoiler-free client notes and zero forbidden punctuation
+    const subscribeText = await subscribe.innerText();
+    expect(subscribeText).toMatch(/Apple Calendar/i);
+    expect(subscribeText).toMatch(/Google Calendar/i);
+    expect(subscribeText).toMatch(/Outlook/i);
+    expect(subscribeText).not.toContain('—');
+    expect(subscribeText).not.toContain('·');
+
+    // Mobile 390px dark mode has zero horizontal overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=dark');
+    await expect(page.getByTestId('subscribe-section')).toBeVisible();
+    const mobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(mobileOverflow).toBeLessThanOrEqual(1);
+
+    await context.close();
+  });
+
+  test('service worker precaches clean-URL shell (excluding /index.html and .ics feeds) and supports first offline reload even when /index.html 308-redirects to /', async ({
+    browser,
+    request,
+  }) => {
+    // Reproduce Vercel cleanUrls: true behavior: /index.html redirects 308 -> /
+    const cleanUrlRes = await request.get('/index.html', { maxRedirects: 0 });
+    expect(cleanUrlRes.status()).toBe(308);
+    expect(cleanUrlRes.headers()['location']).toBe('/');
+
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 860 },
+      acceptDownloads: true,
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+    page.on('pageerror', (err) => errors.push(String(err)));
+
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    // Wait for service worker registration, activation, and page control
+    await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        await new Promise<void>((resolve) => {
+          navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), {
+            once: true,
+          });
+          setTimeout(resolve, 4000);
+        });
+      }
+      return Boolean(reg.active);
+    });
+
+    // Confirm shell cache holds non-redirected '/' shell and excludes /index.html and static .ics feeds
+    const cacheInfo = await page.evaluate(async () => {
+      const names = await caches.keys();
+      const shellName = names.find((n) => n.startsWith('rink-window-shell-'));
+      if (!shellName) return { paths: [] as string[], shellRedirected: null as boolean | null };
+      const cache = await caches.open(shellName);
+      const keys = await cache.keys();
+      const shellResp = await cache.match('/');
+      return {
+        paths: keys.map((req) => new URL(req.url).pathname),
+        shellRedirected: shellResp ? shellResp.redirected : null,
+      };
+    });
+    expect(cacheInfo.paths).toContain('/');
+    expect(cacheInfo.paths).not.toContain('/index.html');
+    expect(cacheInfo.shellRedirected).toBe(false);
+    expect(cacheInfo.paths).toContain('/manifest.webmanifest');
+    expect(cacheInfo.paths.some((p) => p.startsWith('/fonts/'))).toBe(true);
+    expect(cacheInfo.paths.some((p) => p.startsWith('/feeds/') || p.endsWith('.ics'))).toBe(false);
+
+    // First offline reload immediately after initial load (no second online navigation)
+    await context.setOffline(true);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
+    await expect(page.getByTestId('results-heading')).toHaveText('1 game fits your window');
+    await expect(page.getByTestId('game-card-g01')).toBeVisible();
+    await expect(page.getByTestId('subscribe-section')).toBeVisible();
+
+    // Timezone switching works offline
+    await page.getByTestId('timezone-select').selectOption('Europe/Stockholm');
+    await expect(page.getByTestId('timezone-select')).toHaveValue('Europe/Stockholm');
+    await expect(page.getByTestId('game-card-g01')).toContainText('CET');
+
+    // Client-side .ics download works offline
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByTestId('ics-btn-g01').click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('wjc2027-g01-cze-vs-nor.ics');
+    const icsText = await readFile((await download.path())!, 'utf8');
+    const parsed = parseIcsEvent(icsText);
+    expect(parsed.dtStart).toBe('20261226T180000Z');
+    expect(parsed.dtEnd).toBe('20261226T203000Z');
+
+    // Back online: static feed request succeeds network-first
+    await context.setOffline(false);
+    const feedText = await page.evaluate(async () => {
+      const res = await fetch('/feeds/all.ics');
+      return { status: res.status, text: await res.text() };
+    });
+    expect(feedText.status).toBe(200);
+    expect(parseIcsEvents(feedText.text)).toHaveLength(29);
+    expect(errors).toEqual([]);
+
+    await context.close();
+  });
 });
