@@ -1,4 +1,8 @@
 import { GAMES, type TournamentGame } from '../data/schedule';
+import {
+  getAbbreviationFromLongName,
+  getTimeZoneCountrySearchText,
+} from '../data/timezoneMetadata';
 
 export interface LocalGameView {
   game: TournamentGame;
@@ -69,11 +73,9 @@ const GMT_OFFSET_FALLBACK_ABBR: Record<string, string> = {
   'America/Halifax': 'AST',
   'America/Toronto': 'EST',
   'America/New_York': 'EST',
-  'America/Winnipeg': 'CST',
   'America/Chicago': 'CST',
   'America/Edmonton': 'MDT',
   'America/Denver': 'MST',
-  'America/Vancouver': 'PST',
   'America/Los_Angeles': 'PST',
   'Europe/London': 'GMT',
   'Europe/Stockholm': 'CET',
@@ -92,6 +94,7 @@ const GMT_OFFSET_FALLBACK_ABBR: Record<string, string> = {
   'Europe/Rome': 'CET',
   'Europe/Helsinki': 'EET',
   'Europe/Riga': 'EET',
+  'Europe/Athens': 'EET',
   'Asia/Kolkata': 'IST',
   'Asia/Calcutta': 'IST',
   'Asia/Kathmandu': 'NPT',
@@ -114,6 +117,11 @@ export function getTimeZoneAbbreviation(date: Date, timeZone: string): string {
     const shortName = parts.find((p) => p.type === 'timeZoneName')?.value;
     if (shortName && !shortName.startsWith('GMT')) {
       return shortName;
+    }
+    const longName = getTimeZoneLongName(date, timeZone);
+    const fromLongName = getAbbreviationFromLongName(longName);
+    if (fromLongName) {
+      return fromLongName;
     }
     if (GMT_OFFSET_FALLBACK_ABBR[timeZone]) {
       return GMT_OFFSET_FALLBACK_ABBR[timeZone];
@@ -649,8 +657,8 @@ export interface CuratedTimeZone {
 
 export const CURATED_TIMEZONES: readonly CuratedTimeZone[] = [
   { id: 'America/Edmonton', label: 'Edmonton / Host Arenas', group: 'North America' },
-  { id: 'America/Vancouver', label: 'Vancouver / Los Angeles', group: 'North America' },
-  { id: 'America/Winnipeg', label: 'Winnipeg / Chicago', group: 'North America' },
+  { id: 'America/Vancouver', label: 'Vancouver / British Columbia', group: 'North America' },
+  { id: 'America/Winnipeg', label: 'Winnipeg / Manitoba', group: 'North America' },
   { id: 'America/Toronto', label: 'Toronto / New York', group: 'North America' },
   { id: 'America/Halifax', label: 'Halifax / Atlantic', group: 'North America' },
   { id: 'Europe/London', label: 'London', group: 'Europe' },
@@ -744,42 +752,41 @@ export const FALLBACK_IANA_TIMEZONES: readonly string[] = [
 ];
 
 const TIMEZONE_SEARCH_ALIASES: Record<string, string> = {
-  'America/Edmonton': 'Canada Alberta Calgary Red Deer Host Arenas Mountain',
-  'America/Vancouver': 'Canada British Columbia BC Los Angeles Seattle USA Pacific',
-  'America/Winnipeg': 'Canada Manitoba Chicago USA Central',
-  'America/Toronto': 'Canada Ontario Quebec Montreal Ottawa New York USA Eastern',
-  'America/Halifax': 'Canada Nova Scotia New Brunswick Maritimes Atlantic',
-  'America/St_Johns': 'Newfoundland Labrador Canada St. Johns St Johns NST',
-  'America/New_York': 'USA United States Eastern EST',
-  'America/Chicago': 'USA United States Central CST',
-  'America/Denver': 'USA United States Mountain MST',
-  'America/Los_Angeles': 'USA United States California Pacific PST',
-  'Europe/London': 'UK United Kingdom Britain England GMT',
-  'Europe/Stockholm': 'Sweden CET Central Europe',
-  'Europe/Prague': 'Czechia Czech Republic Berlin Germany Zurich Switzerland CET',
-  'Europe/Helsinki': 'Finland Riga Latvia EET',
-  'Europe/Berlin': 'Germany CET',
-  'Europe/Zurich': 'Switzerland CET',
-  'Europe/Bratislava': 'Slovakia CET',
-  'Europe/Oslo': 'Norway CET',
-  'Europe/Riga': 'Latvia EET',
-  'Europe/Paris': 'France CET',
-  'Asia/Kolkata': 'India Mumbai Delhi Bengaluru Calcutta IST',
-  'Asia/Calcutta': 'India Kolkata Mumbai Delhi Bengaluru IST',
-  'Asia/Kathmandu': 'Nepal Katmandu NPT',
-  'Asia/Katmandu': 'Nepal Kathmandu NPT',
-  'Asia/Rangoon': 'Myanmar Yangon Burma',
-  'Asia/Yangon': 'Myanmar Rangon Burma',
-  'Asia/Saigon': 'Vietnam Ho Chi Minh City',
-  'Europe/Kiev': 'Ukraine Kyiv EET',
-  'Europe/Kyiv': 'Ukraine Kiev EET',
-  'Asia/Tokyo': 'Japan JST',
-  'Asia/Seoul': 'Korea South Korea KST',
-  'Australia/Sydney': 'Australia AEDT',
-  'Australia/Adelaide': 'Australia ACDT',
-  'Australia/Darwin': 'Australia ACST',
-  'Pacific/Auckland': 'New Zealand NZDT',
-  'Pacific/Chatham': 'New Zealand Chatham Islands',
+  'America/Edmonton': 'Alberta Calgary Red Deer Host Arenas Mountain',
+  'America/Vancouver': 'British Columbia BC',
+  'America/Winnipeg': 'Manitoba',
+  'America/Toronto': 'Ontario Quebec Montreal Ottawa Eastern',
+  'America/Halifax': 'Nova Scotia New Brunswick Maritimes Atlantic',
+  'America/St_Johns': 'Newfoundland Labrador St. Johns St Johns NST',
+  'America/New_York': 'Boston Miami Philadelphia Washington DC Atlanta Detroit Eastern EST',
+  'America/Chicago': 'Dallas Houston Austin Minneapolis St Louis Nashville New Orleans Central CST',
+  'America/Denver': 'Salt Lake City Colorado Boulder Albuquerque Mountain MST',
+  'America/Phoenix': 'Arizona Tucson Mountain MST',
+  'America/Los_Angeles':
+    'Seattle San Francisco San Diego Portland Las Vegas California Washington Oregon Pacific PST',
+  'America/Anchorage': 'Alaska AKST',
+  'Pacific/Honolulu': 'Hawaii HST',
+  'Europe/London': 'GMT',
+  'Europe/Stockholm': 'CET Central Europe',
+  'Europe/Prague': 'CET',
+  'Europe/Helsinki': 'EET',
+  'Asia/Kolkata': 'Mumbai Delhi Bengaluru Calcutta IST',
+  'Asia/Calcutta': 'Kolkata Mumbai Delhi Bengaluru IST',
+  'Asia/Kathmandu': 'Katmandu NPT',
+  'Asia/Katmandu': 'Kathmandu NPT',
+  'Asia/Rangoon': 'Yangon',
+  'Asia/Yangon': 'Rangoon',
+  'Asia/Saigon': 'Ho Chi Minh City',
+  'Europe/Kiev': 'Kyiv EET',
+  'Europe/Kyiv': 'Kiev EET',
+  'America/Godthab': 'Nuuk',
+  'America/Coral_Harbour': 'Atikokan',
+  'Atlantic/Faeroe': 'Faroe',
+  'Pacific/Enderbury': 'Kanton',
+  'Pacific/Ponape': 'Pohnpei',
+  'Pacific/Truk': 'Chuuk',
+  'Africa/Asmera': 'Asmara',
+  'Pacific/Chatham': 'Chatham Islands',
   UTC: 'Coordinated Universal Time GMT Zulu',
 };
 
@@ -936,6 +943,7 @@ export function createTimeZoneOption(
     ])
   );
 
+  const countrySearchText = getTimeZoneCountrySearchText(id);
   const aliases = TIMEZONE_SEARCH_ALIASES[id] ?? '';
   const searchText = normalizeSearchText(
     [
@@ -943,6 +951,7 @@ export function createTimeZoneOption(
       label,
       city,
       region,
+      countrySearchText,
       abbr,
       longName,
       offsetLabel,

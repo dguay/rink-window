@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAMES } from '../data/schedule';
+import { getTimeZoneCountryCode } from '../data/timezoneMetadata';
 import {
   buildTimeZoneCatalog,
   CURATED_TIMEZONES,
@@ -105,6 +106,93 @@ describe('Full IANA timezone catalog and search', () => {
 
     // Nonsense query returns empty list
     expect(searchTimeZones(catalog, 'zzzz-not-a-timezone')).toEqual([]);
+  });
+
+  it('supports country and abbreviation search across the full supported IANA catalog including legacy IDs', () => {
+    const catalog = buildTimeZoneCatalog();
+
+    // Every non-UTC browser-supported IANA timezone has a mapped country code
+    const unmapped = catalog.filter(
+      (opt) => opt.id !== 'UTC' && getTimeZoneCountryCode(opt.id) === null
+    );
+    expect(unmapped).toEqual([]);
+
+    // Countries outside the curated presets resolve cleanly
+    expect(searchTimeZones(catalog, 'Austria').map((o) => o.id)).toContain('Europe/Vienna');
+    expect(searchTimeZones(catalog, 'Italy').map((o) => o.id)).toContain('Europe/Rome');
+    expect(searchTimeZones(catalog, 'Spain').map((o) => o.id)).toContain('Europe/Madrid');
+    expect(searchTimeZones(catalog, 'Poland').map((o) => o.id)).toContain('Europe/Warsaw');
+    expect(searchTimeZones(catalog, 'Denmark').map((o) => o.id)).toContain('Europe/Copenhagen');
+    expect(searchTimeZones(catalog, 'Greece').map((o) => o.id)).toContain('Europe/Athens');
+    expect(searchTimeZones(catalog, 'Brazil').map((o) => o.id)).toContain('America/Sao_Paulo');
+    expect(searchTimeZones(catalog, 'South Africa').map((o) => o.id)).toContain(
+      'Africa/Johannesburg'
+    );
+    expect(
+      searchTimeZones(catalog, 'Ukraine').some(
+        (o) => o.id === 'Europe/Kiev' || o.id === 'Europe/Kyiv'
+      )
+    ).toBe(true);
+    expect(
+      searchTimeZones(catalog, 'Vietnam').some(
+        (o) => o.id === 'Asia/Saigon' || o.id === 'Asia/Ho_Chi_Minh'
+      )
+    ).toBe(true);
+
+    // Abbreviations cover non-curated zones across continents
+    const eetIds = searchTimeZones(catalog, 'EET').map((o) => o.id);
+    expect(eetIds).toContain('Europe/Athens');
+    expect(eetIds).toContain('Europe/Helsinki');
+    expect(eetIds).toContain('Africa/Cairo');
+
+    const cetIds = searchTimeZones(catalog, 'CET').map((o) => o.id);
+    expect(cetIds).toContain('Europe/Vienna');
+    expect(cetIds).toContain('Europe/Rome');
+    expect(cetIds).toContain('Europe/Madrid');
+
+    expect(searchTimeZones(catalog, 'WET').map((o) => o.id)).toContain('Europe/Lisbon');
+    expect(searchTimeZones(catalog, 'BRT').map((o) => o.id)).toContain('America/Sao_Paulo');
+    expect(searchTimeZones(catalog, 'PHT').map((o) => o.id)).toContain('Asia/Manila');
+    expect(searchTimeZones(catalog, 'SAST').map((o) => o.id)).toContain('Africa/Johannesburg');
+  });
+
+  it('routes US city and country searches to accurate US timezones instead of permanent-DST Canadian zones', () => {
+    const catalog = buildTimeZoneCatalog();
+
+    // Seattle and Los Angeles must resolve to America/Los_Angeles (PST, UTC-08:00), never Vancouver (PDT, UTC-07:00)
+    const seattle = searchTimeZones(catalog, 'Seattle');
+    expect(seattle[0]?.id).toBe('America/Los_Angeles');
+    expect(seattle[0]?.offsetMinutes).toBe(-480);
+    expect(seattle.map((o) => o.id)).not.toContain('America/Vancouver');
+
+    const losAngeles = searchTimeZones(catalog, 'Los Angeles');
+    expect(losAngeles[0]?.id).toBe('America/Los_Angeles');
+    expect(losAngeles[0]?.offsetMinutes).toBe(-480);
+
+    // Chicago must resolve to America/Chicago (CST, UTC-06:00), never Winnipeg (CDT, UTC-05:00)
+    const chicago = searchTimeZones(catalog, 'Chicago');
+    expect(chicago[0]?.id).toBe('America/Chicago');
+    expect(chicago[0]?.offsetMinutes).toBe(-360);
+    expect(chicago.map((o) => o.id)).not.toContain('America/Winnipeg');
+
+    // New York resolves to America/New_York
+    expect(searchTimeZones(catalog, 'New York')[0]?.id).toBe('America/New_York');
+
+    // USA search returns US timezones and excludes Canadian permanent-DST zones
+    const usaIds = searchTimeZones(catalog, 'USA').map((o) => o.id);
+    expect(usaIds).toContain('America/Los_Angeles');
+    expect(usaIds).toContain('America/Chicago');
+    expect(usaIds).toContain('America/New_York');
+    expect(usaIds).not.toContain('America/Vancouver');
+    expect(usaIds).not.toContain('America/Winnipeg');
+    expect(usaIds).not.toContain('America/Edmonton');
+    expect(usaIds).not.toContain('America/Toronto');
+
+    // Curated labels for Vancouver and Winnipeg do not conflate US cities with different winter offsets
+    const vancouver = CURATED_TIMEZONES.find((tz) => tz.id === 'America/Vancouver');
+    const winnipeg = CURATED_TIMEZONES.find((tz) => tz.id === 'America/Winnipeg');
+    expect(vancouver?.label).not.toContain('Los Angeles');
+    expect(winnipeg?.label).not.toContain('Chicago');
   });
 });
 

@@ -1828,7 +1828,19 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await combobox.click();
     await combobox.fill('+5:45');
     await expect(listbox.locator('[role="option"]').first()).toContainText('UTC+05:45');
-    await page.keyboard.press('Escape');
+
+    // Search by country name across full catalog (Austria -> Europe/Vienna) and abbreviation (EET -> Europe/Athens)
+    await combobox.fill('Austria');
+    await expect(listbox.locator('[data-tz-id="Europe/Vienna"]')).toBeVisible();
+    await combobox.fill('EET');
+    await expect(listbox.locator('[data-tz-id="Europe/Athens"]')).toBeVisible();
+
+    // Search US city (Seattle) selects America/Los_Angeles (PST, 10:00 AM), not Vancouver (PDT, 11:00 AM)
+    await combobox.fill('Seattle');
+    await page.keyboard.press('Enter');
+    await expect(combobox).toHaveAttribute('data-value', 'America/Los_Angeles');
+    await expect(page.getByTestId('game-card-g01')).toContainText('10:00 AM');
+    await expect(page.getByTestId('game-card-g01')).toContainText('PST');
 
     // Switching to a European zone auto-defaults to 24h clock when clock wasn't manually set
     await combobox.click();
