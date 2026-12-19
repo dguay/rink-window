@@ -1096,9 +1096,9 @@ export function App() {
               </svg>
             </div>
             <div>
-              <h1 className="brand-title">Rink Window</h1>
+              <h1 className="brand-title">2027 World Juniors</h1>
               <p className="brand-subtitle">
-                2027 World Juniors, Edmonton and Red Deer
+                Edmonton and Red Deer, Dec 26 to Jan 5
               </p>
             </div>
           </div>

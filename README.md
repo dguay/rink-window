@@ -1,4 +1,4 @@
-# Rink Window
+# 2027 World Juniors
 
 Static web app for the **2027 IIHF World Junior Championship** (December 26, 2026 to January 5, 2027 in Edmonton and Red Deer, Alberta).
 

@@ -9,7 +9,7 @@ const VIEWPORTS = [
 
 const THEMES = ['dark', 'light'] as const;
 
-test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
+test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', () => {
   for (const vp of VIEWPORTS) {
     for (const theme of THEMES) {
       test(`Case 1 Opening Night (${vp.name}, ${theme}) reveals only games that fit, snaps empty window, and exports valid .ics`, async ({
@@ -24,7 +24,7 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.goto(`/?tz=America/Edmonton&day=2026-12-26&theme=${theme}`);
 
-        await expect(page.getByRole('heading', { name: 'Rink Window' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         // Default 4h window (11:15 AM to 3:15 PM) fits ONLY G01 (12:00 PM to 2:30 PM), NOT G02 (2:30 PM to 5:00 PM)
         await expect(page.getByTestId('results-heading')).toHaveText('1 game fits your window');

@@ -548,7 +548,7 @@ export function RinkTimeline({
                 data-testid="rink-help-btn"
                 aria-expanded={helpOpen}
                 aria-controls={helpOpen ? 'rink-help-popover' : undefined}
-                aria-label="How Rink Window works"
+                aria-label="How the schedule works"
                 onClick={() => setHelpOpen((prev) => !prev)}
               >
                 <HelpCircle size={14} aria-hidden="true" />
@@ -606,7 +606,7 @@ export function RinkTimeline({
         >
           <div className="help-popover-header">
             <span id="rink-help-title" className="help-popover-title">
-              Rink Window guide
+              Schedule guide
             </span>
             <button
               ref={helpCloseRef}
