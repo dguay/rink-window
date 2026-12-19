@@ -11,6 +11,7 @@ import {
   type LocalTournamentDay,
   type SnapDirection,
 } from '../lib/time';
+import { TimelineNowMarker } from './TimelineNowMarker';
 
 export interface SnapGhostState {
   id: number;
@@ -22,6 +23,7 @@ interface RinkTimelineProps {
   activeDay: LocalTournamentDay;
   windowStartMin: number;
   windowDurationMin: number;
+  timeZone: string;
   tzAbbr: string;
   clockFormat?: ClockFormat;
   snapMessage: string | null;
@@ -93,6 +95,7 @@ export function RinkTimeline({
   activeDay,
   windowStartMin,
   windowDurationMin,
+  timeZone,
   tzAbbr,
   clockFormat = '12h',
   snapMessage,
@@ -846,6 +849,13 @@ export function RinkTimeline({
                 />
               );
             })}
+
+            {/* Current local-time vertical marker when viewing today during the tournament */}
+            <TimelineNowMarker
+              timeZone={timeZone}
+              activeDayKey={activeDay.dateKey}
+              clockFormat={clockFormat}
+            />
 
             {/* Puck-drop markers on the ice (tap selects puck; drag slides window) */}
             {activeDay.games.map((gv, index) => {

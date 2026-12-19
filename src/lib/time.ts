@@ -1,4 +1,8 @@
 import { GAMES, type TournamentGame } from '../data/schedule';
+import {
+  getAbbreviationFromLongName,
+  getTimeZoneCountrySearchText,
+} from '../data/timezoneMetadata';
 
 export interface LocalGameView {
   game: TournamentGame;
@@ -65,16 +69,43 @@ export function isValidTimeZone(tz: string): boolean {
 }
 
 const GMT_OFFSET_FALLBACK_ABBR: Record<string, string> = {
+  'America/St_Johns': 'NST',
+  'America/Halifax': 'AST',
+  'America/Toronto': 'EST',
+  'America/New_York': 'EST',
+  'America/Chicago': 'CST',
+  'America/Edmonton': 'MDT',
+  'America/Denver': 'MST',
+  'America/Los_Angeles': 'PST',
+  'Europe/London': 'GMT',
   'Europe/Stockholm': 'CET',
   'Europe/Prague': 'CET',
   'Europe/Zurich': 'CET',
   'Europe/Berlin': 'CET',
+  'Europe/Paris': 'CET',
   'Europe/Oslo': 'CET',
   'Europe/Bratislava': 'CET',
+  'Europe/Vienna': 'CET',
+  'Europe/Warsaw': 'CET',
+  'Europe/Amsterdam': 'CET',
+  'Europe/Brussels': 'CET',
+  'Europe/Copenhagen': 'CET',
+  'Europe/Madrid': 'CET',
+  'Europe/Rome': 'CET',
   'Europe/Helsinki': 'EET',
   'Europe/Riga': 'EET',
+  'Europe/Athens': 'EET',
+  'Asia/Kolkata': 'IST',
+  'Asia/Calcutta': 'IST',
+  'Asia/Kathmandu': 'NPT',
+  'Asia/Katmandu': 'NPT',
   'Asia/Tokyo': 'JST',
+  'Asia/Seoul': 'KST',
+  'Asia/Singapore': 'SGT',
+  'Australia/Adelaide': 'ACDT',
+  'Australia/Darwin': 'ACST',
   'Australia/Sydney': 'AEDT',
+  'Pacific/Auckland': 'NZDT',
 };
 
 export function getTimeZoneAbbreviation(date: Date, timeZone: string): string {
@@ -86,6 +117,11 @@ export function getTimeZoneAbbreviation(date: Date, timeZone: string): string {
     const shortName = parts.find((p) => p.type === 'timeZoneName')?.value;
     if (shortName && !shortName.startsWith('GMT')) {
       return shortName;
+    }
+    const longName = getTimeZoneLongName(date, timeZone);
+    const fromLongName = getAbbreviationFromLongName(longName);
+    if (fromLongName) {
+      return fromLongName;
     }
     if (GMT_OFFSET_FALLBACK_ABBR[timeZone]) {
       return GMT_OFFSET_FALLBACK_ABBR[timeZone];
@@ -621,8 +657,8 @@ export interface CuratedTimeZone {
 
 export const CURATED_TIMEZONES: readonly CuratedTimeZone[] = [
   { id: 'America/Edmonton', label: 'Edmonton / Host Arenas', group: 'North America' },
-  { id: 'America/Vancouver', label: 'Vancouver / Los Angeles', group: 'North America' },
-  { id: 'America/Winnipeg', label: 'Winnipeg / Chicago', group: 'North America' },
+  { id: 'America/Vancouver', label: 'Vancouver / British Columbia', group: 'North America' },
+  { id: 'America/Winnipeg', label: 'Winnipeg / Manitoba', group: 'North America' },
   { id: 'America/Toronto', label: 'Toronto / New York', group: 'North America' },
   { id: 'America/Halifax', label: 'Halifax / Atlantic', group: 'North America' },
   { id: 'Europe/London', label: 'London', group: 'Europe' },
@@ -641,3 +677,518 @@ export const TIMEZONE_GROUPS: readonly {
   label: group,
   options: CURATED_TIMEZONES.filter((tz) => tz.group === group),
 }));
+
+const TOURNAMENT_REFERENCE_DATE = new Date(GAMES[0].utcStart);
+
+export const FALLBACK_IANA_TIMEZONES: readonly string[] = [
+  ...CURATED_TIMEZONES.map((tz) => tz.id),
+  'America/St_Johns',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Anchorage',
+  'America/Phoenix',
+  'America/Regina',
+  'America/Montreal',
+  'America/Mexico_City',
+  'America/Bogota',
+  'America/Caracas',
+  'America/Santiago',
+  'America/Sao_Paulo',
+  'America/Argentina/Buenos_Aires',
+  'Atlantic/Reykjavik',
+  'Atlantic/Azores',
+  'Europe/Dublin',
+  'Europe/Lisbon',
+  'Europe/Paris',
+  'Europe/Berlin',
+  'Europe/Zurich',
+  'Europe/Vienna',
+  'Europe/Bratislava',
+  'Europe/Warsaw',
+  'Europe/Oslo',
+  'Europe/Copenhagen',
+  'Europe/Amsterdam',
+  'Europe/Brussels',
+  'Europe/Madrid',
+  'Europe/Rome',
+  'Europe/Riga',
+  'Europe/Tallinn',
+  'Europe/Vilnius',
+  'Europe/Athens',
+  'Europe/Bucharest',
+  'Europe/Istanbul',
+  'Africa/Casablanca',
+  'Africa/Lagos',
+  'Africa/Cairo',
+  'Africa/Johannesburg',
+  'Africa/Nairobi',
+  'Asia/Dubai',
+  'Asia/Tehran',
+  'Asia/Kabul',
+  'Asia/Karachi',
+  'Asia/Kolkata',
+  'Asia/Kathmandu',
+  'Asia/Dhaka',
+  'Asia/Yangon',
+  'Asia/Bangkok',
+  'Asia/Singapore',
+  'Asia/Hong_Kong',
+  'Asia/Shanghai',
+  'Asia/Taipei',
+  'Asia/Seoul',
+  'Australia/Perth',
+  'Australia/Eucla',
+  'Australia/Darwin',
+  'Australia/Adelaide',
+  'Australia/Brisbane',
+  'Australia/Melbourne',
+  'Pacific/Honolulu',
+  'Pacific/Marquesas',
+  'Pacific/Auckland',
+  'Pacific/Chatham',
+  'Pacific/Fiji',
+];
+
+const TIMEZONE_SEARCH_ALIASES: Record<string, string> = {
+  'America/Edmonton': 'Alberta Calgary Red Deer Host Arenas Mountain',
+  'America/Vancouver': 'British Columbia BC',
+  'America/Winnipeg': 'Manitoba',
+  'America/Toronto': 'Ontario Quebec Montreal Ottawa Eastern',
+  'America/Halifax': 'Nova Scotia New Brunswick Maritimes Atlantic',
+  'America/St_Johns': 'Newfoundland Labrador St. Johns St Johns NST',
+  'America/New_York': 'Boston Miami Philadelphia Washington DC Atlanta Detroit Eastern EST',
+  'America/Chicago': 'Dallas Houston Austin Minneapolis St Louis Nashville New Orleans Central CST',
+  'America/Denver': 'Salt Lake City Colorado Boulder Albuquerque Mountain MST',
+  'America/Phoenix': 'Arizona Tucson Mountain MST',
+  'America/Los_Angeles':
+    'Seattle San Francisco San Diego Portland Las Vegas California Washington Oregon Pacific PST',
+  'America/Anchorage': 'Alaska AKST',
+  'Pacific/Honolulu': 'Hawaii HST',
+  'Europe/London': 'GMT',
+  'Europe/Stockholm': 'CET Central Europe',
+  'Europe/Prague': 'CET',
+  'Europe/Helsinki': 'EET',
+  'Asia/Kolkata': 'Mumbai Delhi Bengaluru Calcutta IST',
+  'Asia/Calcutta': 'Kolkata Mumbai Delhi Bengaluru IST',
+  'Asia/Kathmandu': 'Katmandu NPT',
+  'Asia/Katmandu': 'Kathmandu NPT',
+  'Asia/Rangoon': 'Yangon',
+  'Asia/Yangon': 'Rangoon',
+  'Asia/Saigon': 'Ho Chi Minh City',
+  'Europe/Kiev': 'Kyiv EET',
+  'Europe/Kyiv': 'Kiev EET',
+  'America/Godthab': 'Nuuk',
+  'America/Coral_Harbour': 'Atikokan',
+  'Atlantic/Faeroe': 'Faroe',
+  'Pacific/Enderbury': 'Kanton',
+  'Pacific/Ponape': 'Pohnpei',
+  'Pacific/Truk': 'Chuuk',
+  'Africa/Asmera': 'Asmara',
+  'Pacific/Chatham': 'Chatham Islands',
+  UTC: 'Coordinated Universal Time GMT Zulu',
+};
+
+export function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’.]/g, '')
+    .replace(/[_/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function getSupportedTimeZones(
+  supportedValuesFn?: (key: string) => string[]
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  const addIfValid = (tz: string) => {
+    if (!tz || seen.has(tz)) return;
+    if (isValidTimeZone(tz)) {
+      seen.add(tz);
+      result.push(tz);
+    }
+  };
+
+  let rawSupported: string[] | null = null;
+  try {
+    const fn =
+      supportedValuesFn ??
+      (typeof Intl !== 'undefined' &&
+      typeof (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf ===
+        'function'
+        ? (key: string) =>
+            (Intl as { supportedValuesOf: (key: string) => string[] }).supportedValuesOf(key)
+        : null);
+    if (fn) {
+      const values = fn('timeZone');
+      if (Array.isArray(values) && values.length > 0) {
+        rawSupported = values;
+      }
+    }
+  } catch {
+    rawSupported = null;
+  }
+
+  for (const curated of CURATED_TIMEZONES) {
+    addIfValid(curated.id);
+  }
+  addIfValid('UTC');
+
+  const sourceList = rawSupported ?? FALLBACK_IANA_TIMEZONES;
+  for (const tz of sourceList) {
+    addIfValid(tz);
+  }
+
+  return result;
+}
+
+export function getTimeZoneOffsetMinutes(date: Date, timeZone: string): number {
+  const parts = getDatePartsInTz(date, timeZone);
+  const [y, m, d] = parts.dateKey.split('-').map(Number);
+  const localAsUtcMs = Date.UTC(y, m - 1, d, parts.hour, parts.minute, date.getUTCSeconds());
+  const refUtcMs = Date.UTC(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate(),
+    date.getUTCHours(),
+    date.getUTCMinutes(),
+    date.getUTCSeconds()
+  );
+  return Math.round((localAsUtcMs - refUtcMs) / 60_000);
+}
+
+export function formatUtcOffset(offsetMinutes: number): string {
+  const sign = offsetMinutes < 0 ? '-' : '+';
+  const abs = Math.abs(offsetMinutes);
+  const hours = Math.floor(abs / 60);
+  const minutes = abs % 60;
+  return `UTC${sign}${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+export function formatCompactUtcOffset(offsetMinutes: number): string {
+  if (offsetMinutes === 0) return 'UTC+0';
+  const sign = offsetMinutes < 0 ? '-' : '+';
+  const abs = Math.abs(offsetMinutes);
+  const hours = Math.floor(abs / 60);
+  const minutes = abs % 60;
+  return minutes === 0
+    ? `UTC${sign}${hours}`
+    : `UTC${sign}${hours}:${String(minutes).padStart(2, '0')}`;
+}
+
+function getTimeZoneLongName(date: Date, timeZone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      timeZoneName: 'long',
+    }).formatToParts(date);
+    return parts.find((p) => p.type === 'timeZoneName')?.value ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export interface TimeZoneOption {
+  id: string;
+  label: string;
+  city: string;
+  region: string;
+  abbr: string;
+  longName: string;
+  offsetMinutes: number;
+  offsetLabel: string;
+  compactOffsetLabel: string;
+  group: TimeZoneGroup | 'All';
+  isCurated: boolean;
+  searchText: string;
+  offsetTokens: readonly string[];
+}
+
+export function createTimeZoneOption(
+  id: string,
+  referenceDate: Date = TOURNAMENT_REFERENCE_DATE
+): TimeZoneOption {
+  const curated = CURATED_TIMEZONES.find((c) => c.id === id);
+  const segments = id.split('/');
+  const region = segments.length > 1 ? segments[0].replace(/_/g, ' ') : 'Global';
+  const city =
+    segments.length > 1
+      ? segments.slice(1).join(' / ').replace(/_/g, ' ')
+      : id;
+  const label = curated ? curated.label : city;
+  const abbr = getTimeZoneAbbreviation(referenceDate, id);
+  const longName = getTimeZoneLongName(referenceDate, id);
+  const offsetMinutes = getTimeZoneOffsetMinutes(referenceDate, id);
+  const offsetLabel = formatUtcOffset(offsetMinutes);
+  const compactOffsetLabel = formatCompactUtcOffset(offsetMinutes);
+
+  const bareOffset = offsetLabel.slice(3); // e.g. -03:30
+  const bareCompactOffset = compactOffsetLabel.slice(3); // e.g. -3:30
+  const gmtOffset = `GMT${bareOffset}`;
+  const gmtCompactOffset = `GMT${bareCompactOffset}`;
+  const offsetTokens = Array.from(
+    new Set([
+      offsetLabel.toLowerCase(),
+      compactOffsetLabel.toLowerCase(),
+      bareOffset.toLowerCase(),
+      bareCompactOffset.toLowerCase(),
+      gmtOffset.toLowerCase(),
+      gmtCompactOffset.toLowerCase(),
+    ])
+  );
+
+  const countrySearchText = getTimeZoneCountrySearchText(id);
+  const aliases = TIMEZONE_SEARCH_ALIASES[id] ?? '';
+  const searchText = normalizeSearchText(
+    [
+      id,
+      label,
+      city,
+      region,
+      countrySearchText,
+      abbr,
+      longName,
+      offsetLabel,
+      compactOffsetLabel,
+      bareOffset,
+      bareCompactOffset,
+      gmtOffset,
+      gmtCompactOffset,
+      aliases,
+    ].join(' ')
+  );
+
+  return {
+    id,
+    label,
+    city,
+    region,
+    abbr,
+    longName,
+    offsetMinutes,
+    offsetLabel,
+    compactOffsetLabel,
+    group: curated ? curated.group : 'All',
+    isCurated: Boolean(curated),
+    searchText,
+    offsetTokens,
+  };
+}
+
+export function buildTimeZoneCatalog(
+  referenceDate: Date = TOURNAMENT_REFERENCE_DATE,
+  supportedValuesFn?: (key: string) => string[]
+): TimeZoneOption[] {
+  const ids = getSupportedTimeZones(supportedValuesFn);
+  const curatedOrder = new Map(CURATED_TIMEZONES.map((c, idx) => [c.id, idx]));
+  const curatedOptions: TimeZoneOption[] = [];
+  const nonCuratedOptions: TimeZoneOption[] = [];
+
+  for (const id of ids) {
+    const option = createTimeZoneOption(id, referenceDate);
+    if (option.isCurated) {
+      curatedOptions.push(option);
+    } else {
+      nonCuratedOptions.push(option);
+    }
+  }
+
+  curatedOptions.sort(
+    (a, b) => (curatedOrder.get(a.id) ?? 999) - (curatedOrder.get(b.id) ?? 999)
+  );
+  nonCuratedOptions.sort((a, b) => a.id.localeCompare(b.id));
+
+  return [...curatedOptions, ...nonCuratedOptions];
+}
+
+let cachedTimeZoneCatalog: TimeZoneOption[] | null = null;
+
+export function getTimeZoneCatalog(): readonly TimeZoneOption[] {
+  if (!cachedTimeZoneCatalog) {
+    cachedTimeZoneCatalog = buildTimeZoneCatalog();
+  }
+  return cachedTimeZoneCatalog;
+}
+
+export function searchTimeZones(
+  options: readonly TimeZoneOption[],
+  query: string
+): TimeZoneOption[] {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return [...options];
+  }
+
+  const normalizedQuery = normalizeSearchText(trimmed);
+  const rawLower = trimmed.toLowerCase();
+  const tokens = normalizedQuery.split(' ').filter(Boolean);
+  if (tokens.length === 0) {
+    return [...options];
+  }
+
+  const scored: { option: TimeZoneOption; score: number }[] = [];
+
+  for (const option of options) {
+    const matchesAllTokens = tokens.every(
+      (token) =>
+        option.searchText.includes(token) ||
+        option.offsetTokens.some((ot) => ot.includes(token))
+    );
+    if (!matchesAllTokens) continue;
+
+    let score = 0;
+    const normId = normalizeSearchText(option.id);
+    const normCity = normalizeSearchText(option.city);
+    const normLabel = normalizeSearchText(option.label);
+    const normAbbr = normalizeSearchText(option.abbr);
+
+    if (
+      option.id.toLowerCase() === rawLower ||
+      normId === normalizedQuery ||
+      normCity === normalizedQuery
+    ) {
+      score += 120;
+    } else if (
+      normAbbr === normalizedQuery ||
+      option.offsetTokens.includes(rawLower) ||
+      option.offsetTokens.includes(normalizedQuery)
+    ) {
+      score += 105;
+    } else if (normCity.startsWith(normalizedQuery) || normLabel.startsWith(normalizedQuery)) {
+      score += 85;
+    } else if (normId.startsWith(normalizedQuery) || normAbbr.startsWith(normalizedQuery)) {
+      score += 70;
+    } else if (
+      option.offsetTokens.some((ot) => ot.startsWith(rawLower) || ot.startsWith(normalizedQuery))
+    ) {
+      score += 60;
+    } else {
+      score += 30;
+    }
+
+    if (option.isCurated) {
+      score += 15;
+    }
+
+    scored.push({ option, score });
+  }
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (a.option.isCurated !== b.option.isCurated) {
+      return a.option.isCurated ? -1 : 1;
+    }
+    return a.option.city.localeCompare(b.option.city);
+  });
+
+  return scored.map((entry) => entry.option);
+}
+
+export interface NextPuckCountdownInfo {
+  phase: 'pre-tournament' | 'during-tournament';
+  nextGame: TournamentGame;
+  nextGameStartMs: number;
+  remainingMs: number;
+  formattedCountdown: string;
+  labelPrefix: string;
+  matchupLabel: string;
+}
+
+export function formatCountdownDuration(remainingMs: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+  const days = Math.floor(totalSeconds / 86_400);
+  const hours = Math.floor((totalSeconds % 86_400) / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  const seconds = totalSeconds % 60;
+
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+
+  if (days > 0) {
+    return `${days}d ${hours}h ${pad2(minutes)}m ${pad2(seconds)}s`;
+  }
+  if (hours > 0) {
+    return `${hours}h ${pad2(minutes)}m ${pad2(seconds)}s`;
+  }
+  if (minutes > 0) {
+    return `${minutes}m ${pad2(seconds)}s`;
+  }
+  return `${seconds}s`;
+}
+
+export function getNextPuckCountdown(
+  nowMs: number,
+  games: readonly TournamentGame[] = GAMES
+): NextPuckCountdownInfo | null {
+  if (games.length === 0) return null;
+
+  const nextGame = games.find((g) => Date.parse(g.utcStart) > nowMs);
+  if (!nextGame) {
+    return null;
+  }
+
+  const firstGameStartMs = Date.parse(games[0].utcStart);
+  const nextGameStartMs = Date.parse(nextGame.utcStart);
+  const remainingMs = Math.max(0, nextGameStartMs - nowMs);
+  const phase = nowMs < firstGameStartMs ? 'pre-tournament' : 'during-tournament';
+  const labelPrefix =
+    phase === 'pre-tournament' ? 'Opening puck drop in' : 'Next puck drop in';
+  const matchupLabel =
+    nextGame.away.isTbd && nextGame.home.isTbd
+      ? nextGame.stageLabel
+      : `${nextGame.away.code} vs ${nextGame.home.code}`;
+
+  return {
+    phase,
+    nextGame,
+    nextGameStartMs,
+    remainingMs,
+    formattedCountdown: formatCountdownDuration(remainingMs),
+    labelPrefix,
+    matchupLabel,
+  };
+}
+
+export interface TimelineNowInfo {
+  dateKey: string;
+  minutesFromMidnight: number;
+  percentOfDay: number;
+  timeLabel: string;
+  tzAbbr: string;
+}
+
+export function getTimelineNowMarker(
+  nowMs: number,
+  timeZone: string,
+  activeDayKey: string,
+  clockFormat: ClockFormat = '12h',
+  games: readonly TournamentGame[] = GAMES
+): TimelineNowInfo | null {
+  if (games.length === 0) return null;
+
+  const lastGame = games[games.length - 1];
+  const tournamentEndMs =
+    Date.parse(lastGame.utcStart) + lastGame.durationMinutes * 60_000;
+  if (nowMs > tournamentEndMs) {
+    return null;
+  }
+
+  const nowDate = new Date(nowMs);
+  const parts = getDatePartsInTz(nowDate, timeZone);
+  if (parts.dateKey !== activeDayKey) {
+    return null;
+  }
+
+  return {
+    dateKey: parts.dateKey,
+    minutesFromMidnight: parts.minutesFromMidnight,
+    percentOfDay: (parts.minutesFromMidnight / 1440) * 100,
+    timeLabel: formatTimeInTz(nowDate, timeZone, clockFormat),
+    tzAbbr: getTimeZoneAbbreviation(nowDate, timeZone),
+  };
+}

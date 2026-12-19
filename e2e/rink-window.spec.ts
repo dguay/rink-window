@@ -361,10 +361,13 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
 
-    await page.getByTestId('timezone-select').selectOption('Europe/Stockholm');
+    const combobox = page.getByTestId('timezone-combobox');
+    await combobox.click();
+    await combobox.fill('Stockholm');
+    await page.keyboard.press('Enter');
     await page.locator('[data-day-key="2026-12-28"]').click();
 
-    await expect(page.getByTestId('timezone-select')).toHaveValue('Europe/Stockholm');
+    await expect(combobox).toHaveAttribute('data-value', 'Europe/Stockholm');
     await expect(page.locator('[data-day-key="2026-12-28"]')).toHaveAttribute(
       'aria-selected',
       'true'
@@ -372,7 +375,10 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     await page.reload();
 
-    await expect(page.getByTestId('timezone-select')).toHaveValue('Europe/Stockholm');
+    await expect(page.getByTestId('timezone-combobox')).toHaveAttribute(
+      'data-value',
+      'Europe/Stockholm'
+    );
     await expect(page.locator('[data-day-key="2026-12-28"]')).toHaveAttribute(
       'aria-selected',
       'true'
@@ -1470,8 +1476,11 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByTestId('subscribe-section')).toBeVisible();
 
     // Timezone switching works offline
-    await page.getByTestId('timezone-select').selectOption('Europe/Stockholm');
-    await expect(page.getByTestId('timezone-select')).toHaveValue('Europe/Stockholm');
+    const combobox = page.getByTestId('timezone-combobox');
+    await combobox.click();
+    await combobox.fill('Stockholm');
+    await page.keyboard.press('Enter');
+    await expect(combobox).toHaveAttribute('data-value', 'Europe/Stockholm');
     await expect(page.getByTestId('game-card-g01')).toContainText('CET');
 
     // Client-side .ics download works offline
@@ -1755,5 +1764,207 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('calendar-builder-modal')).toHaveCount(0);
     await expect(openBuilderBtn).toBeFocused();
+  });
+
+  test('searchable IANA timezone combobox supports presets, half-hour zones, WCAG AA keyboard flow, and mobile touch', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    const combobox = page.getByTestId('timezone-combobox');
+    await expect(combobox).toHaveAttribute('role', 'combobox');
+    await expect(combobox).toHaveAttribute('aria-expanded', 'false');
+    await expect(combobox).not.toHaveAttribute('aria-controls');
+
+    // Open with empty query: curated presets pinned at top
+    await combobox.click();
+    await expect(combobox).toHaveAttribute('aria-expanded', 'true');
+    const listbox = page.getByTestId('timezone-listbox');
+    await expect(listbox).toBeVisible();
+    await expect(listbox).toHaveAttribute('role', 'listbox');
+    const listboxId = await listbox.getAttribute('id');
+    expect(listboxId).toBeTruthy();
+    await expect(combobox).toHaveAttribute('aria-controls', listboxId!);
+
+    const firstGroupHeading = listbox.locator('.tz-group-heading').first();
+    await expect(firstGroupHeading).toHaveText('North America');
+    await expect(listbox.locator('[data-tz-id="America/Edmonton"]')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+
+    // Zero em dashes or middle dots inside open timezone popover
+    const popoverText = await page.getByTestId('timezone-popover').innerText();
+    expect(popoverText).not.toContain('—');
+    expect(popoverText).not.toContain('·');
+
+    // Keyboard ArrowDown / ArrowUp updates aria-activedescendant, Escape closes cleanly
+    const initialActive = await combobox.getAttribute('aria-activedescendant');
+    await page.keyboard.press('ArrowDown');
+    const nextActive = await combobox.getAttribute('aria-activedescendant');
+    expect(nextActive).toBeTruthy();
+    expect(nextActive).not.toBe(initialActive);
+    await page.keyboard.press('ArrowUp');
+    await expect(combobox).toHaveAttribute('aria-activedescendant', initialActive!);
+
+    await page.keyboard.press('Escape');
+    await expect(combobox).toHaveAttribute('aria-expanded', 'false');
+    await expect(combobox).not.toHaveAttribute('aria-controls');
+    await expect(combobox).toBeFocused();
+
+    // Search half-hour Newfoundland zone by UTC offset (-3:30) and select via Enter
+    await combobox.click();
+    await combobox.fill('-3:30');
+    const stJohnsOption = listbox.locator('[data-tz-id="America/St_Johns"]');
+    await expect(stJohnsOption).toBeVisible();
+    await page.keyboard.press('Enter');
+
+    await expect(combobox).toHaveAttribute('aria-expanded', 'false');
+    await expect(combobox).toHaveAttribute('data-value', 'America/St_Johns');
+    await expect(page).toHaveURL(/tz=America%2FSt_Johns/);
+    // Game 1 (18:00Z) in America/St_Johns (UTC-3:30) is 2:30 PM NST
+    await expect(page.getByTestId('game-card-g01')).toContainText('2:30 PM');
+    await expect(page.getByTestId('game-card-g01')).toContainText('NST');
+
+    // Search 45-minute zone (+5:45) and verify Nepal appears
+    await combobox.click();
+    await combobox.fill('+5:45');
+    await expect(listbox.locator('[role="option"]').first()).toContainText('UTC+05:45');
+
+    // Search by country name across full catalog (Austria -> Europe/Vienna) and abbreviation (EET -> Europe/Athens)
+    await combobox.fill('Austria');
+    await expect(listbox.locator('[data-tz-id="Europe/Vienna"]')).toBeVisible();
+    await combobox.fill('EET');
+    await expect(listbox.locator('[data-tz-id="Europe/Athens"]')).toBeVisible();
+
+    // Search US city (Seattle) selects America/Los_Angeles (PST, 10:00 AM), not Vancouver (PDT, 11:00 AM)
+    await combobox.fill('Seattle');
+    await page.keyboard.press('Enter');
+    await expect(combobox).toHaveAttribute('data-value', 'America/Los_Angeles');
+    await expect(page.getByTestId('game-card-g01')).toContainText('10:00 AM');
+    await expect(page.getByTestId('game-card-g01')).toContainText('PST');
+
+    // Switching to a European zone auto-defaults to 24h clock when clock wasn't manually set
+    await combobox.click();
+    await combobox.fill('Europe/Stockholm');
+    await page.keyboard.press('Enter');
+    await expect(combobox).toHaveAttribute('data-value', 'Europe/Stockholm');
+    await expect(page.getByTestId('clock-toggle-btn')).toHaveText('24h');
+
+    // Mobile 390px viewport opens cleanly with zero horizontal overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await combobox.click();
+    await expect(listbox).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+    await listbox.locator('[data-tz-id="America/Edmonton"]').click();
+    await expect(combobox).toHaveAttribute('data-value', 'America/Edmonton');
+  });
+
+  test('clock-mocked pre-tournament countdown ticks live and hides timeline now marker', async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date('2026-12-23T12:00:00Z') });
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    const countdown = page.getByTestId('live-countdown');
+    await expect(countdown).toBeVisible();
+    await expect(countdown).toHaveAttribute('data-phase', 'pre-tournament');
+    await expect(countdown).toContainText('Opening puck drop in');
+    await expect(page.getByTestId('live-countdown-timer')).toHaveText('3d 6h 00m 00s');
+    await expect(page.getByTestId('live-countdown-matchup')).toHaveText('CZE vs NOR');
+    await expect(page.getByTestId('timeline-now-marker')).toHaveCount(0);
+
+    await page.clock.runFor(5000);
+    await expect(page.getByTestId('live-countdown-timer')).toHaveText('3d 5h 59m 55s');
+
+    const text = await countdown.innerText();
+    expect(text).not.toContain('—');
+    expect(text).not.toContain('·');
+  });
+
+  test('clock-mocked mid-tournament countdown and timeline now marker position accurately across timezones and respect reduced motion', async ({
+    page,
+  }) => {
+    // Dec 26 19:15:00Z = 1:15 PM MDT in Edmonton (795m), 3:45 PM NST in St. John's (945m)
+    await page.clock.install({ time: new Date('2026-12-26T19:15:00Z') });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=dark');
+
+    const countdown = page.getByTestId('live-countdown');
+    await expect(countdown).toBeVisible();
+    await expect(countdown).toHaveAttribute('data-phase', 'during-tournament');
+    await expect(countdown).toContainText('Next puck drop in');
+    await expect(page.getByTestId('live-countdown-timer')).toHaveText('1h 15m 00s');
+    await expect(page.getByTestId('live-countdown-matchup')).toHaveText('SWE vs FIN');
+
+    const nowMarker = page.getByTestId('timeline-now-marker');
+    await expect(nowMarker).toBeVisible();
+    await expect(nowMarker).toHaveAttribute('data-minutes', '795');
+    await expect(nowMarker).toHaveAttribute('data-time-label', '1:15 PM');
+
+    // Verify exact pixel alignment on the 24-hour track and reduced-motion compliance
+    const markerMetrics = await page.evaluate(() => {
+      const track = document.querySelector('.rink-track')!.getBoundingClientRect();
+      const marker = document.querySelector('[data-testid="timeline-now-marker"]')!.getBoundingClientRect();
+      const nowDotAnim = window.getComputedStyle(document.querySelector('.rink-now-dot')!).animationName;
+      const countdownDotAnim = window.getComputedStyle(
+        document.querySelector('.live-countdown-dot')!
+      ).animationName;
+      const markerCenterX = marker.left + marker.width / 2;
+      const expectedCenterX = track.left + (795 / 1440) * track.width;
+      return {
+        deltaPx: Math.abs(markerCenterX - expectedCenterX),
+        nowDotAnim,
+        countdownDotAnim,
+      };
+    });
+    expect(markerMetrics.deltaPx).toBeLessThanOrEqual(2);
+    expect(markerMetrics.nowDotAnim).toBe('none');
+    expect(markerMetrics.countdownDotAnim).toBe('none');
+
+    // Advance clock 1 minute -> countdown and now marker both update
+    await page.clock.runFor(60_000);
+    await expect(page.getByTestId('live-countdown-timer')).toHaveText('1h 14m 00s');
+    await expect(nowMarker).toHaveAttribute('data-minutes', '796');
+    await expect(nowMarker).toHaveAttribute('data-time-label', '1:16 PM');
+
+    // Viewing another date hides the now marker; clicking countdown View jumps back to G02
+    await page.locator('[data-day-key="2026-12-27"]').click();
+    await expect(nowMarker).toHaveCount(0);
+
+    await page.getByTestId('live-countdown-jump-btn').click();
+    await expect(page.locator('[data-day-key="2026-12-26"]')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(page.getByTestId('game-card-g02')).toBeVisible();
+    await expect(nowMarker).toBeVisible();
+
+    // Switching to half-hour Newfoundland zone shifts now marker to 3:46 PM NST (946m)
+    const combobox = page.getByTestId('timezone-combobox');
+    await combobox.click();
+    await combobox.fill('America/St_Johns');
+    await page.keyboard.press('Enter');
+    await expect(nowMarker).toHaveAttribute('data-minutes', '946');
+    await expect(nowMarker).toHaveAttribute('data-time-label', '3:46 PM');
+  });
+
+  test('clock-mocked post-tournament state hides both countdown and timeline now marker gracefully', async ({
+    page,
+  }) => {
+    // 5 minutes after Gold Medal Game ends (2027-01-06T04:00:00Z), still Jan 5 local date in Edmonton
+    await page.clock.install({ time: new Date('2027-01-06T04:05:00Z') });
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2027-01-05&theme=light');
+
+    await expect(page.getByTestId('game-card-g28')).toBeVisible();
+    await expect(page.getByTestId('live-countdown')).toHaveCount(0);
+    await expect(page.getByTestId('timeline-now-marker')).toHaveCount(0);
   });
 });

@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   ChevronDown,
   Copy,
-  Globe,
   HelpCircle,
   Moon,
   Printer,
@@ -16,7 +15,7 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { GAMES, TOURNAMENT_META } from './data/schedule';
+import { GAMES, TOURNAMENT_META, type TournamentGame } from './data/schedule';
 import {
   buildTeamIcsFilename,
   DEFAULT_REMINDER_MINUTES,
@@ -35,7 +34,6 @@ import {
 import {
   buildLocalTournamentDays,
   centerWindowOnGame,
-  CURATED_TIMEZONES,
   detectVisitorTimeZone,
   formatFriendlyTimeZone,
   getGamesInWindow,
@@ -43,7 +41,6 @@ import {
   isDefault24hTimeZone,
   isValidTimeZone,
   resolveMagneticSnap,
-  TIMEZONE_GROUPS,
   type ClockFormat,
   type LocalGameView,
   type SnapDirection,
@@ -55,6 +52,8 @@ import { PrintScheduleSheet } from './components/PrintScheduleSheet';
 import { SubscribeFeeds } from './components/SubscribeFeeds';
 import { CalendarBuilderModal } from './components/CalendarBuilderModal';
 import { CalendarImportHelpPanel } from './components/CalendarImportHelp';
+import { TimeZoneCombobox } from './components/TimeZoneCombobox';
+import { NextPuckCountdown } from './components/NextPuckCountdown';
 
 type ThemeMode = 'dark' | 'light';
 type ToastTone = 'success' | 'warning';
@@ -515,27 +514,6 @@ export function App() {
     }
     return windowStartMin >= finalGame.localMinutesFromMidnight;
   }, [days, activeDay.dateKey, windowDurationMin, matchingGames, windowStartMin]);
-
-  const detectedTimezoneOptions = useMemo(() => {
-    const curatedIds = new Set(CURATED_TIMEZONES.map((item) => item.id));
-    const extras: { id: string; label: string }[] = [];
-    if (!curatedIds.has(timeZone)) {
-      extras.push({
-        id: timeZone,
-        label:
-          timeZone === detectedTz
-            ? `Local (${formatFriendlyTimeZone(timeZone)})`
-            : formatFriendlyTimeZone(timeZone),
-      });
-    }
-    if (detectedTz !== timeZone && !curatedIds.has(detectedTz)) {
-      extras.push({
-        id: detectedTz,
-        label: `Local (${formatFriendlyTimeZone(detectedTz)})`,
-      });
-    }
-    return extras;
-  }, [detectedTz, timeZone]);
 
   const dismissToast = useCallback(() => {
     if (toastTimerRef.current !== null) {
@@ -1055,6 +1033,38 @@ export function App() {
     });
   };
 
+  const handleJumpToCountdownGame = (targetGame: TournamentGame) => {
+    for (const day of days) {
+      const match = day.games.find((gv) => gv.game.id === targetGame.id);
+      if (!match) continue;
+      isDraggingRef.current = false;
+      dragOriginRef.current = null;
+      setSnapUndoState({
+        dayKey: activeDay.dateKey,
+        startMin: windowStartMin,
+        durationMin: windowDurationMin,
+      });
+      const isFullDay = windowDurationMin >= FULL_DAY_MINUTES;
+      const targetDuration = isFullDay ? FULL_DAY_MINUTES : windowDurationMin;
+      setActiveDayKey(day.dateKey);
+      setWindowDurationMin(targetDuration);
+      setWindowStartMin(
+        isFullDay
+          ? 0
+          : centerWindowOnGame(
+              match.localMinutesFromMidnight,
+              targetDuration,
+              match.game.durationMinutes
+            )
+      );
+      setSnapFeedback({
+        message: `Jumped to ${day.shortLabel} at ${match.localTimeLabel} (${match.game.away.code} vs ${match.game.home.code})`,
+        kind: 'info',
+      });
+      return;
+    }
+  };
+
   const buildShareViewUrl = useCallback((): URL => {
     const url = new URL(window.location.href);
     url.searchParams.set('tz', timeZone);
@@ -1288,36 +1298,11 @@ export function App() {
           </div>
 
           <div className="topbar-controls">
-            <label className="tz-picker">
-              <Globe size={15} className="tz-globe" aria-hidden="true" />
-              <select
-                className="tz-select"
-                data-testid="timezone-select"
-                aria-label="Local timezone"
-                value={timeZone}
-                onChange={(e) => handleTimeZoneChange(e.target.value)}
-              >
-                {detectedTimezoneOptions.length > 0 && (
-                  <optgroup label="Detected">
-                    {detectedTimezoneOptions.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {TIMEZONE_GROUPS.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.options.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-              <ChevronDown size={14} className="tz-chevron" aria-hidden="true" />
-            </label>
+            <TimeZoneCombobox
+              value={timeZone}
+              detectedTimeZone={detectedTz}
+              onChange={handleTimeZoneChange}
+            />
 
             <button
               type="button"
@@ -1405,6 +1390,12 @@ export function App() {
         </header>
 
         <main className="app-main">
+          <NextPuckCountdown
+            timeZone={timeZone}
+            clockFormat={clockFormat}
+            onJumpToGame={handleJumpToCountdownGame}
+          />
+
           <DayStrip
             days={days}
             activeDayKey={activeDay.dateKey}
@@ -1423,6 +1414,7 @@ export function App() {
               activeDay={activeDay}
               windowStartMin={windowStartMin}
               windowDurationMin={windowDurationMin}
+              timeZone={timeZone}
               tzAbbr={tzAbbr}
               clockFormat={clockFormat}
               snapMessage={snapFeedback?.message ?? null}

@@ -142,6 +142,11 @@
   --medal-border: #b45309;
   --accent-ok: #046c4e;
   --accent-ok-ink: #ffffff;
+  --now-marker-line: #046c4e;
+  --now-marker-bg: #046c4e;
+  --now-marker-ink: #ffffff;
+  --now-marker-soft: rgba(4, 108, 78, 0.12);
+  --now-marker-ring: rgba(4, 108, 78, 0.34);
 
   --shadow-floating: 0 2px 0 rgba(13, 23, 38, 0.08);
   --shadow-toast: 0 12px 28px -8px rgba(13, 23, 38, 0.25);
@@ -217,6 +222,11 @@
   --medal-border: #fbbf24;
   --accent-ok: #34d399;
   --accent-ok-ink: #052e16;
+  --now-marker-line: #34d399;
+  --now-marker-bg: #34d399;
+  --now-marker-ink: #052e16;
+  --now-marker-soft: rgba(52, 211, 153, 0.14);
+  --now-marker-ring: rgba(52, 211, 153, 0.36);
 
   --shadow-floating: 0 2px 0 rgba(0, 0, 0, 0.36);
   --shadow-toast: 0 14px 32px -8px rgba(0, 0, 0, 0.72);
