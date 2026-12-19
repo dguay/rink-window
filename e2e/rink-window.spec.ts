@@ -496,6 +496,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+    await page.evaluate(() => document.fonts.ready);
 
     const results = page.locator('.results-section');
     const before = await results.boundingBox();
@@ -1494,5 +1495,265 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(errors).toEqual([]);
 
     await context.close();
+  });
+
+  test('configurable reminder lead time persists across reloads and updates VALARM across single, batch, team, and custom .ics downloads', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&duration=1440&team=SWE&theme=light');
+
+    const reminderSelect = page.getByTestId('reminder-select');
+    const reminderCue = page.getByTestId('reminder-cue');
+
+    await expect(reminderSelect).toHaveValue('15');
+    await expect(reminderCue).toHaveText('15m reminder included');
+
+    // Switch to 30m, reload, and verify persistence + VALARM in single, batch, and team exports
+    await reminderSelect.selectOption('30');
+    await expect(reminderCue).toHaveText('30m reminder included');
+
+    await page.reload();
+    await expect(reminderSelect).toHaveValue('30');
+    await expect(reminderCue).toHaveText('30m reminder included');
+
+    const single30Promise = page.waitForEvent('download');
+    await page.getByTestId('ics-btn-g01').click();
+    const single30Ics = await readFile((await (await single30Promise).path())!, 'utf8');
+    expect(parseIcsEvent(single30Ics).alarmTrigger).toBe('-PT30M');
+
+    const batch30Promise = page.waitForEvent('download');
+    await page.getByTestId('batch-ics-btn').click();
+    const batch30Ics = await readFile((await (await batch30Promise).path())!, 'utf8');
+    const batch30Events = parseIcsEvents(batch30Ics);
+    expect(batch30Events).toHaveLength(4);
+    expect(batch30Events.every((ev) => ev.alarmTrigger === '-PT30M')).toBe(true);
+
+    const team30Promise = page.waitForEvent('download');
+    await page.getByTestId('nation-ics-btn').click();
+    const team30Ics = await readFile((await (await team30Promise).path())!, 'utf8');
+    const team30Events = parseIcsEvents(team30Ics);
+    expect(team30Events).toHaveLength(4);
+    expect(team30Events.every((ev) => ev.alarmTrigger === '-PT30M')).toBe(true);
+
+    // Switch to None (0), reload, and verify VALARM is cleanly omitted in every download
+    await reminderSelect.selectOption('0');
+    await expect(reminderCue).toHaveText('No reminder');
+
+    await page.reload();
+    await expect(reminderSelect).toHaveValue('0');
+    await expect(reminderCue).toHaveText('No reminder');
+
+    const singleNonePromise = page.waitForEvent('download');
+    await page.getByTestId('ics-btn-g01').click();
+    const singleNoneIcs = await readFile((await (await singleNonePromise).path())!, 'utf8');
+    expect(singleNoneIcs).not.toContain('BEGIN:VALARM');
+    expect(parseIcsEvent(singleNoneIcs).alarmTrigger).toBeNull();
+
+    const batchNonePromise = page.waitForEvent('download');
+    await page.getByTestId('batch-ics-btn').click();
+    const batchNoneIcs = await readFile((await (await batchNonePromise).path())!, 'utf8');
+    expect(batchNoneIcs).not.toContain('BEGIN:VALARM');
+    expect(parseIcsEvents(batchNoneIcs).every((ev) => ev.alarmTrigger === null)).toBe(true);
+
+    const teamNonePromise = page.waitForEvent('download');
+    await page.getByTestId('nation-ics-btn').click();
+    const teamNoneIcs = await readFile((await (await teamNonePromise).path())!, 'utf8');
+    expect(teamNoneIcs).not.toContain('BEGIN:VALARM');
+    expect(parseIcsEvents(teamNoneIcs).every((ev) => ev.alarmTrigger === null)).toBe(true);
+
+    // Change to 60m inside custom builder -> syncs back to page cue and writes -PT60M
+    await page.getByTestId('open-calendar-builder-btn').click();
+    await page.getByTestId('builder-reminder-60').click();
+    await expect(reminderSelect).toHaveValue('60');
+    await expect(reminderCue).toHaveText('60m reminder included');
+
+    const custom60Promise = page.waitForEvent('download');
+    await page.getByTestId('builder-download-btn').click();
+    const custom60Ics = await readFile((await (await custom60Promise).path())!, 'utf8');
+    const custom60Events = parseIcsEvents(custom60Ics);
+    expect(custom60Events).toHaveLength(4);
+    expect(custom60Events.every((ev) => ev.alarmTrigger === '-PT60M')).toBe(true);
+  });
+
+  test('custom calendar builder deduplicates nations and stages, supports All 29 preset, traps keyboard focus, and restores focus on Escape', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=dark');
+
+    const openBtn = page.getByTestId('open-calendar-builder-btn');
+    await openBtn.click();
+
+    const modal = page.getByTestId('calendar-builder-modal');
+    await expect(modal).toBeVisible();
+    await expect(modal).toHaveAttribute('role', 'dialog');
+    await expect(modal).toHaveAttribute('aria-modal', 'true');
+
+    // Focus must move inside the modal and stay trapped on Shift+Tab / Tab
+    const closeBtn = page.getByTestId('calendar-builder-close');
+    await expect(closeBtn).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    const focusStillInsideAfterShiftTab = await page.evaluate(() => {
+      const dialog = document.querySelector('[data-testid="calendar-builder-modal"]');
+      return Boolean(dialog && document.activeElement && dialog.contains(document.activeElement));
+    });
+    expect(focusStillInsideAfterShiftTab).toBe(true);
+
+    // Empty initial state disables download
+    await expect(page.getByTestId('builder-match-count')).toHaveText('0 games selected');
+    await expect(page.getByTestId('builder-download-btn')).toBeDisabled();
+
+    // Combine CAN + CZE (share g19 in Group B -> 7 deduplicated games) + Gold Medal (1) = 8 games
+    await page.getByTestId('builder-team-CAN').click();
+    await expect(page.getByTestId('builder-match-count')).toHaveText('4 games selected');
+
+    await page.getByTestId('builder-team-CZE').click();
+    await expect(page.getByTestId('builder-match-count')).toHaveText('7 games selected');
+
+    await page.getByTestId('builder-stage-gold-medal').click();
+    await expect(page.getByTestId('builder-match-count')).toHaveText('8 games selected');
+
+    const customDlPromise = page.waitForEvent('download');
+    await page.getByTestId('builder-download-btn').click();
+    const customDl = await customDlPromise;
+    expect(customDl.suggestedFilename()).toBe('wjc2027-custom-8-games.ics');
+
+    const customIcs = await readFile((await customDl.path())!, 'utf8');
+    const customEvents = parseIcsEvents(customIcs);
+    expect(customEvents).toHaveLength(8);
+    expect(new Set(customEvents.map((e) => e.uid)).size).toBe(8);
+    const encoder = new TextEncoder();
+    for (const line of customIcs.split('\r\n')) {
+      expect(encoder.encode(line).length).toBeLessThanOrEqual(75);
+    }
+
+    // All 29 games preset
+    await page.getByTestId('builder-preset-all').click();
+    await expect(page.getByTestId('builder-match-count')).toHaveText('29 games selected');
+
+    const allDlPromise = page.waitForEvent('download');
+    await page.getByTestId('builder-download-btn').click();
+    const allDl = await allDlPromise;
+    expect(allDl.suggestedFilename()).toBe('wjc2027-all-29-games.ics');
+    const allIcs = await readFile((await allDl.path())!, 'utf8');
+    expect(parseIcsEvents(allIcs)).toHaveLength(29);
+
+    // Copy hygiene inside builder (including import help toggle)
+    await page.getByTestId('builder-import-help-toggle').click();
+    await expect(page.getByTestId('builder-import-help-list')).toBeVisible();
+    const modalText = await modal.innerText();
+    expect(modalText).not.toContain('—');
+    expect(modalText).not.toContain('·');
+
+    // Escape closes modal and restores focus to trigger
+    await page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+    await expect(openBtn).toBeFocused();
+  });
+
+  test('game cards expose Outlook Web links and calendar import help opens cleanly on demand across desktop and mobile', async ({
+    page,
+  }) => {
+    for (const vp of VIEWPORTS) {
+      for (const theme of THEMES) {
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.goto(`/?tz=America/Edmonton&day=2026-12-26&theme=${theme}`);
+
+        // Outlook Web compose link sits alongside .ics and Google Calendar
+        const outlookLink = page.getByTestId('outlook-btn-g01');
+        await expect(outlookLink).toBeVisible();
+        const href = await outlookLink.getAttribute('href');
+        expect(href).not.toBeNull();
+        const parsedUrl = new URL(href!);
+        expect(parsedUrl.hostname).toBe('outlook.live.com');
+        expect(parsedUrl.pathname).toBe('/calendar/0/deeplink/compose');
+        expect(parsedUrl.searchParams.get('startdt')).toBe('2026-12-26T18:00:00Z');
+        expect(parsedUrl.searchParams.get('enddt')).toBe('2026-12-26T20:30:00Z');
+        expect(parsedUrl.searchParams.get('subject')).toContain('Czechia vs Norway');
+        expect(parsedUrl.searchParams.get('location')).toContain('Rogers Place');
+        expect(parsedUrl.searchParams.get('body')).toContain(
+          'https://www.iihf.com/en/events/2027/wm20'
+        );
+
+        // Import help is hidden by default to keep default view uncluttered
+        const helpBtn = page.getByTestId('import-help-btn');
+        await expect(page.getByTestId('calendar-import-help')).toHaveCount(0);
+        await expect(helpBtn).toHaveAttribute('aria-expanded', 'false');
+        await expect(helpBtn).not.toHaveAttribute('aria-controls');
+
+        await helpBtn.click();
+        const helpPanel = page.getByTestId('calendar-import-help');
+        await expect(helpPanel).toBeVisible();
+        await expect(helpBtn).toHaveAttribute('aria-controls', 'calendar-import-help');
+        await expect(helpPanel).toContainText('Apple Calendar');
+        await expect(helpPanel).toContainText('Google Calendar');
+        await expect(helpPanel).toContainText('Outlook');
+
+        const bodyText = await page.locator('body').innerText();
+        expect(bodyText).not.toContain('—');
+        expect(bodyText).not.toContain('·');
+
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        );
+        expect(overflow).toBeLessThanOrEqual(1);
+
+        await page.keyboard.press('Escape');
+        await expect(helpPanel).toHaveCount(0);
+        await expect(helpBtn).toBeFocused();
+      }
+    }
+  });
+
+  test('calendar panels keep focus stable across App re-renders and builder download confirmation reverts cleanly', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    // 1. Import help panel must NOT steal focus when App re-renders (e.g. changing reminder)
+    const helpBtn = page.getByTestId('import-help-btn');
+    await helpBtn.click();
+    await expect(page.getByTestId('import-help-close')).toBeFocused();
+
+    const reminderSelect = page.getByTestId('reminder-select');
+    await reminderSelect.focus();
+    await reminderSelect.selectOption('30');
+    await expect(reminderSelect).toBeFocused();
+
+    // Closing import help via Escape still restores focus to the trigger
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('calendar-import-help')).toHaveCount(0);
+    await expect(helpBtn).toBeFocused();
+
+    // 2. Builder modal must NOT steal focus on reminder change or download toast, and download button must revert from "File ready"
+    const openBuilderBtn = page.getByTestId('open-calendar-builder-btn');
+    await openBuilderBtn.click();
+    await expect(page.getByTestId('calendar-builder-close')).toBeFocused();
+
+    await page.getByTestId('builder-team-CAN').click();
+    const reminder60Btn = page.getByTestId('builder-reminder-60');
+    await reminder60Btn.focus();
+    await reminder60Btn.click();
+    await expect(reminder60Btn).toBeFocused();
+
+    const downloadBtn = page.getByTestId('builder-download-btn');
+    const dlPromise = page.waitForEvent('download');
+    await downloadBtn.click();
+    await dlPromise;
+
+    await expect(downloadBtn).toHaveAttribute('data-confirmed', 'true');
+    await expect(downloadBtn).toContainText('File ready');
+    await expect(downloadBtn).toBeFocused();
+
+    // Download button must revert back from "File ready" after ~2.4s even though App re-rendered for the toast
+    await expect(downloadBtn).toHaveAttribute('data-confirmed', 'false', { timeout: 5000 });
+    await expect(downloadBtn).toContainText('Download 4 games (.ics)');
+
+    // Pressing Escape after multiple App re-renders must still restore focus to the builder trigger
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('calendar-builder-modal')).toHaveCount(0);
+    await expect(openBuilderBtn).toBeFocused();
   });
 });

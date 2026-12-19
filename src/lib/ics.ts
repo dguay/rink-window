@@ -4,9 +4,11 @@ import {
   buildMultiGameIcsFilename,
   generateIcsContent,
   generateMultiGameIcsContent,
+  type ReminderMinutes,
 } from './ics-core';
 
 export {
+  buildCustomIcsFilename,
   buildGameCalendarDescription,
   buildGameCalendarLocation,
   buildGameCalendarSummary,
@@ -14,17 +16,29 @@ export {
   buildGoogleCalendarUrl,
   buildIcsFilename,
   buildMultiGameIcsFilename,
+  buildOutlookCalendarUrl,
   buildTeamIcsFilename,
+  CALENDAR_STAGES,
   DEFAULT_REMINDER_MINUTES,
   DEFAULT_STATIC_DTSTAMP_ISO,
   foldIcsLine,
   formatIcsUtcStamp,
+  formatOutlookUtcStamp,
+  formatReminderCue,
   generateIcsContent,
   generateMultiGameIcsContent,
+  isValidReminderMinutes,
+  matchesCalendarStage,
   parseIcsEvent,
   parseIcsEvents,
+  REMINDER_OPTIONS,
+  selectCalendarGames,
+  type CalendarSelection,
+  type CalendarStageDefinition,
+  type CalendarStageId,
   type GenerateIcsOptions,
   type ParsedIcsEvent,
+  type ReminderMinutes,
 } from './ics-core';
 
 function triggerIcsDownload(filename: string, content: string): void {
@@ -40,11 +54,17 @@ function triggerIcsDownload(filename: string, content: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function downloadGameIcs(game: TournamentGame): {
+export function downloadGameIcs(
+  game: TournamentGame,
+  options?: { reminderMinutes?: ReminderMinutes }
+): {
   filename: string;
   content: string;
 } {
-  const content = generateIcsContent(game, { dtStamp: new Date() });
+  const content = generateIcsContent(game, {
+    dtStamp: new Date(),
+    reminderMinutes: options?.reminderMinutes,
+  });
   const filename = buildIcsFilename(game);
   triggerIcsDownload(filename, content);
   return { filename, content };
@@ -53,9 +73,13 @@ export function downloadGameIcs(game: TournamentGame): {
 export function downloadMultiGameIcs(
   games: readonly TournamentGame[],
   dateKey: string,
-  customFilename?: string
+  customFilename?: string,
+  options?: { reminderMinutes?: ReminderMinutes }
 ): string {
-  const content = generateMultiGameIcsContent(games, { dtStamp: new Date() });
+  const content = generateMultiGameIcsContent(games, {
+    dtStamp: new Date(),
+    reminderMinutes: options?.reminderMinutes,
+  });
   const filename =
     customFilename ?? buildMultiGameIcsFilename(dateKey, games.length);
   triggerIcsDownload(filename, content);
