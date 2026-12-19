@@ -298,7 +298,7 @@ export function App() {
     document.documentElement.setAttribute('data-theme', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', theme === 'light' ? '#f4f7fb' : '#0b111b');
+      meta.setAttribute('content', theme === 'light' ? '#f4f7fb' : '#0c0c0d');
     }
     try {
       window.localStorage.setItem('rink-window-theme', theme);
