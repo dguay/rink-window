@@ -37,6 +37,7 @@ interface RinkTimelineProps {
   showEmptyRecoveryCard?: boolean;
   onDragChange: (nextStartMin: number, nextDurationMin: number) => void;
   onDragCommit: (finalStartMin: number, finalDurationMin: number, direction?: SnapDirection) => void;
+  onDragCancel?: () => void;
   onSelectDuration: (durationMin: number) => void;
   onSelectPuck: (game: LocalGameView) => void;
   onJumpNextPuck: () => void;
@@ -107,6 +108,7 @@ export function RinkTimeline({
   showEmptyRecoveryCard = false,
   onDragChange,
   onDragCommit,
+  onDragCancel,
   onSelectDuration,
   onSelectPuck,
   onJumpNextPuck,
@@ -118,6 +120,9 @@ export function RinkTimeline({
   const helpCloseRef = useRef<HTMLButtonElement | null>(null);
   const shareResetTimerRef = useRef<number | null>(null);
   const [liveDrag, setLiveDrag] = useState<{ start: number; duration: number } | null>(null);
+  const [activeDragMode, setActiveDragMode] = useState<
+    'move' | 'resize-left' | 'resize-right' | 'scrub' | 'puck-or-move' | null
+  >(null);
   const [isSnapBloom, setIsSnapBloom] = useState(false);
   const [shareState, setShareState] = useState<'idle' | 'copied' | 'fallback'>('idle');
   const [helpOpen, setHelpOpen] = useState(false);
@@ -127,12 +132,16 @@ export function RinkTimeline({
   const dragStateRef = useRef<{
     mode: 'move' | 'resize-left' | 'resize-right' | 'scrub' | 'puck-or-move';
     pointerId: number;
+    pointerType: string;
     originClientX: number;
+    originClientY: number;
     initialStart: number;
     initialDuration: number;
     latestRawStart: number;
     latestRawDuration: number;
     movedPx: number;
+    axisLocked: 'none' | 'horizontal' | 'vertical';
+    hasActivatedDrag: boolean;
     puckGame?: LocalGameView;
   } | null>(null);
 
@@ -244,8 +253,16 @@ export function RinkTimeline({
     if (isFullDay && (mode === 'move' || mode === 'scrub')) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.stopPropagation();
+
+    const isTouch = e.pointerType === 'touch';
     const target = e.currentTarget as HTMLElement;
-    target.setPointerCapture(e.pointerId);
+    if (!isTouch) {
+      try {
+        target.setPointerCapture(e.pointerId);
+      } catch {
+        // Synthetic or detached pointers may reject capture
+      }
+    }
 
     let initialStart = windowStartMin;
     const initialDuration = windowDurationMin;
@@ -253,21 +270,32 @@ export function RinkTimeline({
     if (mode === 'scrub') {
       const clickMin = clientXToMinutes(e.clientX);
       initialStart = Math.max(0, Math.min(1440 - initialDuration, clickMin - initialDuration / 2));
-      // On bare ice tap/scrub, update state with spring transition until the user actually drags
-      onDragChange(quantize5(initialStart, initialDuration), initialDuration);
+      // For mouse/pen, update immediately; for touch, wait until tap-up or horizontal intent
+      // so vertical page scrolls over the rink never hijack or shift the window.
+      if (!isTouch) {
+        onDragChange(quantize5(initialStart, initialDuration), initialDuration);
+      }
     }
 
     dragStateRef.current = {
       mode,
       pointerId: e.pointerId,
+      pointerType: e.pointerType,
       originClientX: e.clientX,
+      originClientY: e.clientY,
       initialStart,
       initialDuration,
       latestRawStart: initialStart,
       latestRawDuration: initialDuration,
       movedPx: 0,
+      axisLocked: isTouch ? 'none' : 'horizontal',
+      hasActivatedDrag: !isTouch && mode === 'scrub',
       puckGame,
     };
+
+    if (!isTouch && (mode === 'move' || mode === 'resize-left' || mode === 'resize-right')) {
+      setActiveDragMode(mode);
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
@@ -275,11 +303,39 @@ export function RinkTimeline({
     if (!drag || drag.pointerId !== e.pointerId) return;
 
     const deltaPx = e.clientX - drag.originClientX;
-    drag.movedPx = Math.max(drag.movedPx, Math.abs(deltaPx));
+    const deltaPy = e.clientY - drag.originClientY;
+    const absX = Math.abs(deltaPx);
+    const absY = Math.abs(deltaPy);
+
+    if (drag.pointerType === 'touch' && drag.axisLocked === 'none') {
+      if (absY >= 8 && absY > absX) {
+        // Yield immediately to vertical page scrolling
+        drag.axisLocked = 'vertical';
+        dragStateRef.current = null;
+        setLiveDrag(null);
+        setActiveDragMode(null);
+        return;
+      }
+      if (absX < 6) {
+        return;
+      }
+      drag.axisLocked = 'horizontal';
+      const target = e.currentTarget as HTMLElement;
+      try {
+        target.setPointerCapture(e.pointerId);
+      } catch {
+        // Synthetic or cancelled pointers may reject capture
+      }
+    }
+
+    drag.movedPx = Math.max(drag.movedPx, absX);
 
     if ((drag.mode === 'puck-or-move' || drag.mode === 'scrub') && drag.movedPx < 6) {
       return;
     }
+
+    drag.hasActivatedDrag = true;
+    setActiveDragMode(drag.mode);
 
     const deltaMin = pxToMinutes(deltaPx);
     let rawStart = drag.initialStart;
@@ -316,9 +372,22 @@ export function RinkTimeline({
     if (!drag || drag.pointerId !== e.pointerId) return;
     dragStateRef.current = null;
     setLiveDrag(null);
+    setActiveDragMode(null);
+
+    if (drag.axisLocked === 'vertical') {
+      return;
+    }
 
     if (drag.mode === 'puck-or-move' && drag.movedPx < 6 && drag.puckGame) {
       onSelectPuck(drag.puckGame);
+      return;
+    }
+
+    if (
+      drag.pointerType === 'touch' &&
+      !drag.hasActivatedDrag &&
+      (drag.mode === 'move' || drag.mode === 'resize-left' || drag.mode === 'resize-right')
+    ) {
       return;
     }
 
@@ -328,6 +397,18 @@ export function RinkTimeline({
         : drag.initialDuration;
     const finalStart = quantize5(drag.latestRawStart, finalDuration);
     onDragCommit(finalStart, finalDuration);
+  };
+
+  const cancelPointerInteraction = (e: React.PointerEvent) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const hadActivatedDrag = drag.hasActivatedDrag;
+    dragStateRef.current = null;
+    setLiveDrag(null);
+    setActiveDragMode(null);
+    if (hadActivatedDrag) {
+      onDragCancel?.();
+    }
   };
 
   const handleSledKeyDown = (e: React.KeyboardEvent) => {
@@ -398,7 +479,6 @@ export function RinkTimeline({
   const leftPct = (visualStartMin / 1440) * 100;
   const widthPct = (visualDurationMin / 1440) * 100;
   const rightEdgePct = leftPct + widthPct;
-  const rightMaskPct = Math.max(0, 100 - rightEdgePct);
 
   const matchingGames = getGamesInWindow(
     activeDay.games,
@@ -575,7 +655,7 @@ export function RinkTimeline({
           }}
           onPointerMove={handlePointerMove}
           onPointerUp={finishPointerInteraction}
-          onPointerCancel={finishPointerInteraction}
+          onPointerCancel={cancelPointerInteraction}
         >
           <div className="rink-floodlight-beams" aria-hidden="true" />
           <div className="rink-ice-texture" aria-hidden="true" />
@@ -619,14 +699,14 @@ export function RinkTimeline({
                 <motion.div
                   className="frost-mask frost-mask-left"
                   initial={false}
-                  animate={{ width: `calc(${leftPct}% + 28px)` }}
+                  animate={{ right: `${100 - leftPct}%` }}
                   transition={sledTransition}
                   aria-hidden="true"
                 />
                 <motion.div
                   className="frost-mask frost-mask-right"
                   initial={false}
-                  animate={{ width: `calc(${rightMaskPct}% + 28px)` }}
+                  animate={{ left: `${rightEdgePct}%` }}
                   transition={sledTransition}
                   aria-hidden="true"
                 />
@@ -655,6 +735,7 @@ export function RinkTimeline({
                   className="window-sled"
                   data-testid="window-sled"
                   data-snapped={isSnapBloom}
+                  data-dragging={activeDragMode !== null ? 'true' : undefined}
                   data-full-day={isFullDay ? 'true' : 'false'}
                   role="slider"
                   tabIndex={0}
@@ -677,7 +758,7 @@ export function RinkTimeline({
                   onPointerDown={(e) => startPointerInteraction(e, 'move')}
                   onPointerMove={handlePointerMove}
                   onPointerUp={finishPointerInteraction}
-                  onPointerCancel={finishPointerInteraction}
+                  onPointerCancel={cancelPointerInteraction}
                   onKeyDown={handleSledKeyDown}
                 >
                   <div className="window-sled-specular" aria-hidden="true" />
@@ -689,6 +770,7 @@ export function RinkTimeline({
                     <motion.div
                       className="resize-handle resize-handle-left"
                       data-testid="resize-left"
+                      data-dragging={activeDragMode === 'resize-left' ? 'true' : undefined}
                       aria-hidden="true"
                       initial={false}
                       animate={{ left: `${leftPct}%` }}
@@ -696,13 +778,14 @@ export function RinkTimeline({
                       onPointerDown={(e) => startPointerInteraction(e, 'resize-left')}
                       onPointerMove={handlePointerMove}
                       onPointerUp={finishPointerInteraction}
-                      onPointerCancel={finishPointerInteraction}
+                      onPointerCancel={cancelPointerInteraction}
                     >
                       <span className="resize-handle-grip" />
                     </motion.div>
                     <motion.div
                       className="resize-handle resize-handle-right"
                       data-testid="resize-right"
+                      data-dragging={activeDragMode === 'resize-right' ? 'true' : undefined}
                       aria-hidden="true"
                       initial={false}
                       animate={{ left: `${rightEdgePct}%` }}
@@ -710,7 +793,7 @@ export function RinkTimeline({
                       onPointerDown={(e) => startPointerInteraction(e, 'resize-right')}
                       onPointerMove={handlePointerMove}
                       onPointerUp={finishPointerInteraction}
-                      onPointerCancel={finishPointerInteraction}
+                      onPointerCancel={cancelPointerInteraction}
                     >
                       <span className="resize-handle-grip" />
                     </motion.div>
@@ -795,7 +878,7 @@ export function RinkTimeline({
                   onPointerDown={(e) => startPointerInteraction(e, 'puck-or-move', gv)}
                   onPointerMove={handlePointerMove}
                   onPointerUp={finishPointerInteraction}
-                  onPointerCancel={finishPointerInteraction}
+                  onPointerCancel={cancelPointerInteraction}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();

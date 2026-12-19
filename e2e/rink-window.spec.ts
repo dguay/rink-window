@@ -845,4 +845,158 @@ test.describe('Rink Window public launch full 3x2x2 Playwright matrix', () => {
     expect(geometry.undoVsNextPuck).toBe(0);
     expect(geometry.svkSweBottomMargin).toBeGreaterThanOrEqual(4);
   });
+
+  test('320px narrow phone, 844x390 phone landscape, and 768px tablet portrait adapt cleanly with zero overlap or overflow', async ({
+    browser,
+  }) => {
+    // 1. 320x568 small phone: zero horizontal overflow, readable timezone width, zero puck matchup overlap
+    const phoneCtx = await browser.newContext({
+      viewport: { width: 320, height: 568 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const phonePage = await phoneCtx.newPage();
+    await phonePage.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+    await phonePage.evaluate(() => document.fonts.ready);
+
+    const phoneMetrics = await phonePage.evaluate(() => {
+      const overflowX = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      const tzWidth = document.querySelector('.tz-picker')?.getBoundingClientRect().width ?? 0;
+      const matchups = Array.from(document.querySelectorAll('.puck-matchup-mini')).map((el) =>
+        el.getBoundingClientRect()
+      );
+      let maxOverlap = 0;
+      for (let i = 0; i < matchups.length; i += 1) {
+        for (let j = i + 1; j < matchups.length; j += 1) {
+          const x = Math.min(matchups[i].right, matchups[j].right) - Math.max(matchups[i].left, matchups[j].left);
+          const y = Math.min(matchups[i].bottom, matchups[j].bottom) - Math.max(matchups[i].top, matchups[j].top);
+          if (x > 0 && y > 0) maxOverlap = Math.max(maxOverlap, Math.min(x, y));
+        }
+      }
+      return { overflowX, tzWidth, maxOverlap };
+    });
+    expect(phoneMetrics.overflowX).toBeLessThanOrEqual(1);
+    expect(phoneMetrics.tzWidth).toBeGreaterThanOrEqual(190);
+    expect(phoneMetrics.maxOverlap).toBe(0);
+    await phoneCtx.close();
+
+    // 2. 844x390 phone landscape: entire ice rink sits above the fold
+    const landscapeCtx = await browser.newContext({
+      viewport: { width: 844, height: 390 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const landscapePage = await landscapeCtx.newPage();
+    await landscapePage.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+
+    const rinkBox = await landscapePage.getByTestId('rink-surface').boundingBox();
+    expect(rinkBox).not.toBeNull();
+    expect(rinkBox!.y).toBeGreaterThan(0);
+    expect(rinkBox!.y + rinkBox!.height).toBeLessThanOrEqual(340);
+    const landscapeOverflow = await landscapePage.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(landscapeOverflow).toBeLessThanOrEqual(1);
+    await landscapeCtx.close();
+
+    // 3. 768x1024 tablet portrait (coarse pointer): day strip shows fade mask, touch targets >= 44px
+    const tabletCtx = await browser.newContext({
+      viewport: { width: 768, height: 1024 },
+      hasTouch: true,
+      isMobile: false,
+    });
+    const tabletPage = await tabletCtx.newPage();
+    await tabletPage.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+    await expect(tabletPage.locator('.day-strip-scroll')).toHaveAttribute(
+      'data-fade-right',
+      'true'
+    );
+
+    const tabletMetrics = await tabletPage.evaluate(() => {
+      const overflowX = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      const strip = document.querySelector('.day-strip-scroll');
+      const mask = strip ? window.getComputedStyle(strip).maskImage : 'none';
+      const durBtnH = document.querySelector('.duration-btn')?.getBoundingClientRect().height ?? 0;
+      const calBtnH = document.querySelector('.cal-btn-primary')?.getBoundingClientRect().height ?? 0;
+      return { overflowX, mask, durBtnH, calBtnH };
+    });
+    expect(tabletMetrics.overflowX).toBeLessThanOrEqual(1);
+    expect(tabletMetrics.mask).not.toBe('none');
+    expect(tabletMetrics.durBtnH).toBeGreaterThanOrEqual(44);
+    expect(tabletMetrics.calBtnH).toBeGreaterThanOrEqual(44);
+    await tabletCtx.close();
+  });
+
+  test('scroll-safe touch on rink lets vertical swipe scroll page while puck tap and horizontal drag still operate window', async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({
+      viewport: { width: 390, height: 700 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await ctx.newPage();
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&start=675&duration=360&theme=light');
+    await page.waitForTimeout(200);
+
+    const cdp = await ctx.newCDPSession(page);
+    const readoutBefore = await page.getByTestId('window-readout').innerText();
+    const rinkBox = await page.getByTestId('rink-surface').boundingBox();
+    expect(rinkBox).not.toBeNull();
+
+    // Vertical touch swipe across bare ice scrolls page without shifting window
+    const sx = Math.round(rinkBox!.x + rinkBox!.width * 0.2);
+    const sy = Math.round(rinkBox!.y + rinkBox!.height * 0.5);
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: sx, y: sy, id: 1 }],
+    });
+    for (let step = 1; step <= 8; step += 1) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: sx, y: sy - step * 18, id: 1 }],
+      });
+      await page.waitForTimeout(16);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(200);
+
+    const scrollYAfterSwipe = await page.evaluate(() => window.scrollY);
+    expect(scrollYAfterSwipe).toBeGreaterThan(50);
+    await expect(page.getByTestId('window-readout')).toHaveText(readoutBefore);
+
+    // Scroll back to top and tap puck G03 -> centers window on G03
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(150);
+
+    const g03Box = await page.locator('[data-game-id="g03"] .puck-disc').boundingBox();
+    expect(g03Box).not.toBeNull();
+    await page.touchscreen.tap(g03Box!.x + g03Box!.width / 2, g03Box!.y + g03Box!.height / 2);
+    await expect(page.getByTestId('game-card-g03')).toBeVisible();
+    const readoutAfterTap = await page.getByTestId('window-readout').innerText();
+
+    // Horizontal touch drag on window sled moves window across the ice
+    const sledBox = await page.getByTestId('window-sled').boundingBox();
+    expect(sledBox).not.toBeNull();
+    const hx = Math.round(sledBox!.x + sledBox!.width * 0.5);
+    const hy = Math.round(sledBox!.y + sledBox!.height * 0.5);
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: hx, y: hy, id: 2 }],
+    });
+    for (let step = 1; step <= 10; step += 1) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: hx - step * 10, y: hy, id: 2 }],
+      });
+      await page.waitForTimeout(16);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(250);
+
+    const readoutAfterDrag = await page.getByTestId('window-readout').innerText();
+    expect(readoutAfterDrag).not.toBe(readoutAfterTap);
+
+    await ctx.close();
+  });
 });
