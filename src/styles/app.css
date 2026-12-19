@@ -1591,23 +1591,17 @@ a {
 }
 
 .results-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 4px 16px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.results-heading-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
 .results-title {
+  grid-column: 1;
+  grid-row: 1;
   margin: 0;
   font-family: var(--font-display);
   font-size: clamp(1.4rem, 2.5vw, 1.85rem);
@@ -1619,6 +1613,8 @@ a {
 }
 
 .results-cues {
+  grid-column: 1;
+  grid-row: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1640,10 +1636,85 @@ a {
 }
 
 .results-actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: end;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+}
+
+.action-label-full {
+  display: inline;
+}
+
+.action-label-compact {
+  display: none;
+}
+
+.copy-window-btn[data-copy-state="copied"] {
+  border-color: var(--accent-ok);
+  color: var(--accent-ok);
+}
+
+/* Accessible Manual-Copy Fallback Panel */
+.snippet-fallback-panel {
+  background: var(--surface-card);
+  border: 1.5px solid var(--accent-gold);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.snippet-fallback-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.snippet-fallback-title {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--ink-primary);
+}
+
+.snippet-fallback-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.snippet-fallback-select-btn {
+  padding: 4px 9px;
+  font-size: 0.78rem;
+}
+
+.snippet-fallback-textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 10px 12px;
+  background: var(--surface-control);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.snippet-fallback-textarea:focus-visible {
+  outline: 2px solid var(--accent-cobalt);
+  outline-offset: 1px;
+  border-color: var(--border-ink);
 }
 
 .nation-picker {
@@ -2775,23 +2846,20 @@ a {
   }
 
   .results-section {
-    margin-top: 10px;
+    margin-top: 4px;
     gap: 4px;
   }
 
   .results-header {
-    align-items: flex-start;
-    gap: 2px 8px;
-    padding-bottom: 3px;
-  }
-
-  .results-heading-group {
-    flex: 1 1 200px;
-    min-width: 0;
-    gap: 1px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1px 8px;
+    padding-bottom: 2px;
   }
 
   .results-title {
+    grid-column: 1;
+    grid-row: 1;
     font-size: 1.16rem;
   }
 
@@ -2800,24 +2868,64 @@ a {
   }
 
   .results-cues {
-    gap: 3px 8px;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    gap: 1px 8px;
   }
 
   .results-reminder-note {
-    font-size: 0.76rem;
+    font-size: 0.74rem;
   }
 
   .results-actions {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-content: flex-start;
     width: 100%;
     max-width: 100%;
     flex-wrap: wrap;
     gap: 6px;
   }
 
+  .results-header[data-has-batch="false"] .results-actions {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    justify-content: flex-end;
+    width: auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .results-header[data-has-batch="false"] .action-label-full {
+    display: none;
+  }
+
+  .results-header[data-has-batch="false"] .action-label-compact {
+    display: inline;
+  }
+
+  .results-header[data-has-batch="false"] .copy-window-btn,
+  .results-header[data-has-batch="false"] .print-schedule-btn {
+    flex: 0 0 auto;
+    min-height: 24px;
+    padding: 1px 7px;
+    font-size: 0.74rem;
+  }
+
+  .results-header[data-has-batch="false"] .copy-window-btn::before,
+  .results-header[data-has-batch="false"] .print-schedule-btn::before {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+
   .batch-ics-btn,
-  .nation-ics-btn {
+  .nation-ics-btn,
+  .copy-window-btn,
+  .print-schedule-btn {
     flex: 1 1 auto;
-    min-height: 44px;
+    min-height: 36px;
   }
 
   .nation-jump-btn {
@@ -2878,6 +2986,10 @@ a {
     gap: 8px;
     min-width: 0;
     width: 100%;
+  }
+
+  .cal-btn-copy {
+    grid-column: 1 / -1;
   }
 
   .cal-btn {
@@ -2959,6 +3071,17 @@ a {
 }
 
 @media (max-width: 359px) {
+  .results-header[data-has-batch="false"] .results-title {
+    grid-column: 1 / -1;
+  }
+
+  .results-header[data-has-batch="false"] .results-actions {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-content: flex-start;
+    width: 100%;
+  }
+
   .rink-stage-outer {
     --rink-track-inset: 18px;
   }
@@ -3262,6 +3385,15 @@ a {
   }
 }
 
+/* Dedicated Full-Tournament / Nation Printable Sheet (visible only in print media) */
+.print-schedule-sheet {
+  display: none;
+}
+
+@page {
+  margin: 12mm 14mm;
+}
+
 @media print {
   :root,
   :root[data-theme="light"],
@@ -3274,7 +3406,7 @@ a {
     --surface-control: #f8fafc;
     --surface-control-hover: #f1f5f9;
     --border-ink: #000000;
-    --border-subtle: #94a3b8;
+    --border-subtle: #64748b;
     --border-strong: #000000;
     --ink-primary: #000000;
     --ink-secondary: #1e293b;
@@ -3291,44 +3423,247 @@ a {
     background: #ffffff !important;
     color: #000000 !important;
     min-height: auto;
+    font-size: 11px;
+    line-height: 1.35;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .app-shell {
     max-width: none;
     padding: 0;
-    gap: 12px;
+    gap: 0;
+    background: #ffffff !important;
+    color: #000000 !important;
   }
 
   .skip-link,
-  .topbar-controls,
-  .day-strip-section,
-  .duration-bar,
-  .rink-quick-actions,
-  .help-btn,
-  .help-drawer,
-  .game-actions-col,
+  .topbar,
+  .app-main,
+  .site-footer,
   .toast-portal,
-  .nation-offday-cue,
-  .rink-keyboard-hint,
-  .results-actions,
-  .undo-snap-btn {
+  .snippet-fallback-panel {
     display: none !important;
   }
 
-  .rink-deck,
-  .game-card,
-  .empty-window-card {
-    box-shadow: none;
+  .print-schedule-sheet {
+    display: block !important;
+    width: 100%;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .print-sheet-header {
+    border-bottom: 2px solid #000000;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+
+  .print-sheet-title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 4px;
+  }
+
+  .print-sheet-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    color: #000000;
+  }
+
+  .print-sheet-scope {
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #000000;
+    border: 1.5px solid #000000;
+    padding: 2px 7px;
+  }
+
+  .print-sheet-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 16px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #1e293b;
+  }
+
+  .print-sheet-note {
+    margin: 5px 0 0;
+    font-size: 10px;
+    color: #334155;
+  }
+
+  .print-days-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .print-day-group {
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
-  .game-card {
-    grid-template-columns: 168px minmax(0, 1fr);
-    border-color: #334155;
+  .print-day-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    background: #f1f5f9;
+    border-top: 1.5px solid #000000;
+    border-bottom: 1px solid #000000;
+    padding: 4px 8px;
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
-  .site-footer {
-    border-top-color: #000000;
+  .print-day-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: #000000;
+  }
+
+  .print-day-count {
+    font-size: 10px;
+    font-weight: 700;
+    color: #1e293b;
+  }
+
+  .print-day-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  .print-day-table thead {
+    display: table-header-group;
+  }
+
+  .print-day-table th {
+    text-align: left;
+    font-size: 9px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #334155;
+    padding: 4px 8px;
+    border-bottom: 1px solid #94a3b8;
+  }
+
+  .print-day-table td {
+    padding: 5px 8px;
+    border-bottom: 1px solid #cbd5e1;
+    vertical-align: top;
+    color: #000000;
+    font-size: 10.5px;
+  }
+
+  .print-game-row {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-game-row[data-medal="true"] {
+    background: #f8fafc;
+  }
+
+  .print-col-time {
+    width: 26%;
+  }
+
+  .print-col-matchup {
+    width: 31%;
+  }
+
+  .print-col-stage {
+    width: 20%;
+  }
+
+  .print-col-venue {
+    width: 23%;
+  }
+
+  .print-time-main {
+    font-weight: 800;
+    color: #000000;
+  }
+
+  .print-time-sub {
+    font-size: 9.5px;
+    color: #334155;
+  }
+
+  .print-midnight-cue {
+    display: inline-block;
+    margin-top: 2px;
+    padding: 1px 4px;
+    border: 1px solid #000000;
+    font-size: 8.5px;
+    font-weight: 800;
+    color: #000000;
+  }
+
+  .print-arena-ref {
+    margin-top: 2px;
+    font-size: 9px;
+    color: #334155;
+  }
+
+  .print-matchup-main {
+    font-weight: 700;
+    color: #000000;
+  }
+
+  .print-matchup-note {
+    margin-top: 1px;
+    font-size: 9px;
+    color: #334155;
+  }
+
+  .print-stage-main {
+    font-weight: 700;
+    color: #000000;
+  }
+
+  .print-game-num,
+  .print-venue-city {
+    font-size: 9.5px;
+    color: #334155;
+  }
+
+  .print-sheet-footer {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1.5px solid #000000;
+    font-size: 9.5px;
+    color: #1e293b;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-sheet-attribution {
+    margin: 0 0 4px;
+    font-weight: 600;
+    color: #000000;
+  }
+
+  .print-sheet-sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    color: #334155;
   }
 }

@@ -1031,4 +1031,166 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     });
     expect(restShareSpan).toBeLessThanOrEqual(2);
   });
+
+  test('copies formatted plain-text snippets for individual games and active windows with accessible toast and fallback', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const copied: string[] = [];
+      (window as unknown as { __copiedTexts: string[]; __failClipboard: boolean }).__copiedTexts =
+        copied;
+      (window as unknown as { __failClipboard: boolean }).__failClipboard = false;
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            if ((window as unknown as { __failClipboard: boolean }).__failClipboard) {
+              throw new Error('Clipboard permission denied');
+            }
+            copied.push(text);
+          },
+        },
+      });
+    });
+
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto(
+      '/?tz=Europe/Stockholm&day=2026-12-27&duration=1440&clock=24&team=SWE&theme=dark'
+    );
+
+    // 1. Copy individual game snippet (G03: CAN vs SUI at 00:00 CET, Next day for you, 24h arena ref)
+    await page.getByTestId('copy-game-btn-g03').click();
+    await expect(page.getByTestId('copy-game-btn-g03')).toContainText('Snippet copied');
+    const toast = page.getByTestId('calendar-toast');
+    await expect(toast).toBeVisible();
+    await expect(toast).toHaveAttribute('role', 'status');
+    await expect(toast).toContainText('Schedule snippet copied for Canada vs Switzerland');
+
+    // 2. Copy active multi-game window snippet (4 games, Sweden pinned first)
+    await page.getByTestId('copy-window-btn').click();
+    await expect(page.getByTestId('copy-window-btn')).toContainText('Plan copied');
+    await expect(toast).toContainText('Watch plan copied for 4 games');
+
+    const copiedTexts = await page.evaluate(
+      () => (window as unknown as { __copiedTexts: string[] }).__copiedTexts
+    );
+    expect(copiedTexts).toHaveLength(2);
+
+    const [singleGameText, windowText] = copiedTexts;
+    expect(singleGameText).toContain('2027 World Juniors: Canada vs Switzerland');
+    expect(singleGameText).toContain('Puck drop: Sun, Dec 27 at 00:00 CET (ends ~02:30 CET)');
+    expect(singleGameText).toContain('Note: Next day for you: Sun, Dec 27');
+    expect(singleGameText).toContain('Arena time: Dec 26, 17:00 in Edmonton');
+    expect(singleGameText).toContain('Venue: Rogers Place, Edmonton');
+    expect(singleGameText).toContain('Schedule link: http');
+    expect(singleGameText).not.toContain('—');
+    expect(singleGameText).not.toContain('·');
+
+    expect(windowText).toContain('2027 World Juniors Watch Plan: Sun, Dec 27');
+    expect(windowText).toContain('Window: Full day (CET), Stockholm (4 games), highlighted: Sweden');
+    expect(windowText).toContain('1. 21:30 CET (ends ~00:00 CET): Slovakia vs Sweden');
+    expect(windowText).toContain('Note: Ends at midnight');
+    expect(windowText).toContain('Arena time: Dec 27, 14:30 in Red Deer');
+    expect(windowText).toContain('Schedule link: http');
+    expect(windowText).not.toContain('—');
+    expect(windowText).not.toContain('·');
+
+    // 3. Graceful fallback when clipboard access is unavailable
+    await page.evaluate(() => {
+      (window as unknown as { __failClipboard: boolean }).__failClipboard = true;
+    });
+    await page.getByTestId('copy-window-btn').click();
+
+    await expect(toast).toHaveAttribute('role', 'alert');
+    await expect(toast).toHaveAttribute('data-tone', 'warning');
+    await expect(toast).toContainText('Clipboard access unavailable');
+
+    const fallbackPanel = page.getByTestId('snippet-fallback-panel');
+    await expect(fallbackPanel).toBeVisible();
+    const fallbackValue = await page.getByTestId('snippet-fallback-textarea').inputValue();
+    expect(fallbackValue).toBe(windowText);
+
+    await page.keyboard.press('Escape');
+    await expect(fallbackPanel).toHaveCount(0);
+  });
+
+  test('Print schedule invokes window.print and renders compact high-contrast multi-day sheet for all 29 games or highlighted nation in dark mode', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { __printCalls: number }).__printCalls = 0;
+      window.print = () => {
+        (window as unknown as { __printCalls: number }).__printCalls += 1;
+      };
+    });
+
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&clock=24&theme=dark');
+
+    // Screen mode: print sheet is hidden, Print schedule button triggers window.print()
+    await expect(page.getByTestId('print-schedule-sheet')).toBeHidden();
+    const printBtn = page.getByTestId('print-schedule-btn');
+    await expect(printBtn).toContainText('Print schedule');
+    await printBtn.click();
+    expect(
+      await page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls)
+    ).toBe(1);
+
+    // Emulate print media from dark mode -> full 29-game sheet in black-on-white light ink
+    await page.emulateMedia({ media: 'print' });
+    const printSheet = page.getByTestId('print-schedule-sheet');
+    await expect(printSheet).toBeVisible();
+    await expect(page.locator('.topbar')).toBeHidden();
+    await expect(page.locator('.app-main')).toBeHidden();
+    await expect(page.locator('.site-footer')).toBeHidden();
+
+    await expect(page.getByTestId('print-sheet-scope')).toHaveText(
+      'Full Tournament Schedule (29 Games)'
+    );
+    await expect(printSheet.locator('[data-print-game-id]')).toHaveCount(29);
+    await expect(printSheet).toContainText('Local times: Stockholm (CET), 24h clock');
+    await expect(printSheet).toContainText('00:00 CET');
+    await expect(printSheet).toContainText('Next day for you: Sun, Dec 27');
+    await expect(printSheet).toContainText('Ends at midnight');
+    await expect(printSheet).toContainText('Arena: Dec 26, 17:00 in Edmonton');
+    await expect(printSheet).toContainText('Quarterfinal 1 (Teams TBD)');
+    await expect(printSheet).toContainText('IIHF 2027 World Junior Championship');
+    await expect(printSheet).toContainText('Hockey Canada Schedule');
+
+    const printStyles = await page.evaluate(() => {
+      const bodyCs = window.getComputedStyle(document.body);
+      const sheetCs = window.getComputedStyle(
+        document.querySelector('[data-testid="print-schedule-sheet"]')!
+      );
+      const rowCs = window.getComputedStyle(document.querySelector('.print-game-row')!);
+      const dayHeaderCs = window.getComputedStyle(document.querySelector('.print-day-header')!);
+      const text = (document.querySelector('[data-testid="print-schedule-sheet"]') as HTMLElement)
+        .innerText;
+      return {
+        bodyBg: bodyCs.backgroundColor,
+        sheetColor: sheetCs.color,
+        rowBreakInside: rowCs.breakInside,
+        dayHeaderBreakAfter: dayHeaderCs.breakAfter,
+        hasEmDash: text.includes('—'),
+        hasMiddleDot: text.includes('·'),
+      };
+    });
+    expect(printStyles.bodyBg).toBe('rgb(255, 255, 255)');
+    expect(printStyles.sheetColor).toBe('rgb(0, 0, 0)');
+    expect(printStyles.rowBreakInside).toBe('avoid');
+    expect(printStyles.dayHeaderBreakAfter).toBe('avoid');
+    expect(printStyles.hasEmDash).toBe(false);
+    expect(printStyles.hasMiddleDot).toBe(false);
+
+    // Switch back to screen, highlight Sweden, and verify nation-scoped print sheet (4 games)
+    await page.emulateMedia({ media: 'screen' });
+    await page.getByTestId('nation-select').selectOption('SWE');
+    await expect(printBtn).toContainText('Print Sweden schedule');
+
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.getByTestId('print-sheet-scope')).toHaveText('Sweden Schedule (4 Games)');
+    await expect(printSheet.locator('[data-print-game-id]')).toHaveCount(4);
+    await expect(printSheet).toContainText('Sweden vs Finland');
+    await expect(printSheet).toContainText('Slovakia vs Sweden');
+  });
 });

@@ -3,15 +3,24 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   AlertTriangle,
   CalendarPlus,
+  Check,
   CheckCircle2,
   ChevronDown,
+  Copy,
   Globe,
   Moon,
+  Printer,
   Sun,
   X,
 } from 'lucide-react';
 import { GAMES, TOURNAMENT_META } from './data/schedule';
 import { buildTeamIcsFilename, downloadMultiGameIcs } from './lib/ics';
+import {
+  copyTextToClipboard,
+  formatGameSnippet,
+  formatWindowSnippet,
+  getGameMatchupDisplay,
+} from './lib/share';
 import {
   buildLocalTournamentDays,
   centerWindowOnGame,
@@ -31,6 +40,7 @@ import {
 import { DayStrip } from './components/DayStrip';
 import { RinkTimeline, type SnapGhostState } from './components/RinkTimeline';
 import { GameCard } from './components/GameCard';
+import { PrintScheduleSheet } from './components/PrintScheduleSheet';
 
 type ThemeMode = 'dark' | 'light';
 type ToastTone = 'success' | 'warning';
@@ -293,6 +303,35 @@ export function App() {
   const toastHoveredRef = useRef<boolean>(false);
   const toastFocusedRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
+  const [windowCopyState, setWindowCopyState] = useState<'idle' | 'copied' | 'fallback'>('idle');
+  const windowCopyTimerRef = useRef<number | null>(null);
+  const [fallbackSnippet, setFallbackSnippet] = useState<{ title: string; text: string } | null>(null);
+  const fallbackTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (windowCopyTimerRef.current !== null) {
+        window.clearTimeout(windowCopyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!fallbackSnippet) return;
+    const textarea = fallbackTextareaRef.current;
+    if (textarea) {
+      textarea.focus();
+      textarea.select();
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setFallbackSnippet(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [fallbackSnippet]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -980,7 +1019,7 @@ export function App() {
     });
   };
 
-  const handleShareView = async (): Promise<'copied' | 'fallback'> => {
+  const buildShareViewUrl = useCallback((): URL => {
     const url = new URL(window.location.href);
     url.searchParams.set('tz', timeZone);
     url.searchParams.set('day', activeDay.dateKey);
@@ -999,23 +1038,108 @@ export function App() {
     } else {
       url.searchParams.delete('clock');
     }
+    return url;
+  }, [
+    timeZone,
+    activeDay.dateKey,
+    windowStartMin,
+    windowDurationMin,
+    theme,
+    selectedNation,
+    clockFormat,
+  ]);
+
+  const handleShareView = async (): Promise<'copied' | 'fallback'> => {
+    const url = buildShareViewUrl();
     const shareStr = url.toString();
     try {
       window.history.replaceState(null, '', url.pathname + url.search);
     } catch {
       // Ignore history API limitations
     }
-    try {
-      if (!navigator.clipboard?.writeText) {
-        throw new Error('unavailable');
-      }
-      await navigator.clipboard.writeText(shareStr);
+    const result = await copyTextToClipboard(shareStr);
+    if (result === 'copied') {
       showToast('Shareable window link copied.', 'success');
       return 'copied';
-    } catch {
-      showToast('Link updated in address bar to copy.', 'warning');
-      return 'fallback';
     }
+    showToast('Link updated in address bar to copy.', 'warning');
+    return 'fallback';
+  };
+
+  const handleCopyWindowSnippet = async () => {
+    if (activeDay.isRestDay || orderedMatchingGames.length === 0) return;
+    if (windowCopyTimerRef.current !== null) {
+      window.clearTimeout(windowCopyTimerRef.current);
+      windowCopyTimerRef.current = null;
+    }
+    const shareUrl = buildShareViewUrl().toString();
+    const snippet = formatWindowSnippet({
+      day: activeDay,
+      games: orderedMatchingGames,
+      windowStartMin,
+      windowDurationMin,
+      visitorTimeZone: timeZone,
+      friendlyTimeZoneName: friendlyTzName,
+      tzAbbr,
+      clockFormat,
+      shareUrl,
+      highlightedNationName: selectedNationName || undefined,
+    });
+    const result = await copyTextToClipboard(snippet);
+    setWindowCopyState(result);
+    windowCopyTimerRef.current = window.setTimeout(() => {
+      windowCopyTimerRef.current = null;
+      setWindowCopyState('idle');
+    }, 2400);
+
+    if (result === 'copied') {
+      setFallbackSnippet(null);
+      showToast(
+        `Watch plan copied for ${orderedMatchingGames.length} ${orderedMatchingGames.length === 1 ? 'game' : 'games'}.`,
+        'success'
+      );
+      return;
+    }
+
+    setFallbackSnippet({
+      title: `Watch plan snippet (${activeDay.shortLabel})`,
+      text: snippet,
+    });
+    showToast(
+      'Clipboard access unavailable. Copy the formatted schedule below.',
+      'warning'
+    );
+  };
+
+  const handleCopyGameSnippet = async (
+    view: LocalGameView
+  ): Promise<'copied' | 'fallback'> => {
+    const shareUrl = buildShareViewUrl().toString();
+    const snippet = formatGameSnippet(view, {
+      visitorTimeZone: timeZone,
+      clockFormat,
+      shareUrl,
+    });
+    const { headline } = getGameMatchupDisplay(view.game);
+    const result = await copyTextToClipboard(snippet);
+    if (result === 'copied') {
+      setFallbackSnippet(null);
+      showToast(`Schedule snippet copied for ${headline}.`, 'success');
+      return 'copied';
+    }
+    setFallbackSnippet({
+      title: `Game snippet (${headline})`,
+      text: snippet,
+    });
+    showToast(
+      'Clipboard access unavailable. Copy the formatted schedule below.',
+      'warning'
+    );
+    return 'fallback';
+  };
+
+  const handlePrintSchedule = () => {
+    window.print();
   };
 
   const handleDownloadAllIcs = () => {
@@ -1266,56 +1390,154 @@ export function App() {
             className="results-section"
             aria-label="Matching games"
           >
-            <div className="results-header">
-              <div className="results-heading-group">
-                <h2 className="results-title" data-testid="results-heading">
-                  {activeDay.isRestDay
-                    ? nextPlayDay
-                      ? `Next up: ${nextPlayDay.shortLabel}`
-                      : 'No scheduled games'
-                    : matchingGames.length > 0
-                      ? `${matchingGames.length} game${matchingGames.length === 1 ? '' : 's'} fit${matchingGames.length === 1 ? 's' : ''} your window`
-                      : 'No games fit this window'}
-                </h2>
-                <div className="results-cues">
-                  <span className="results-meta tabular">
-                    {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
-                  </span>
-                  {!activeDay.isRestDay && matchingGames.length > 0 && (
-                    <span className="results-reminder-note">15m reminder included</span>
-                  )}
-                </div>
+            <div
+              className="results-header"
+              data-has-batch={
+                matchingGames.length > 1 || nationTournamentGames.length > 0
+                  ? 'true'
+                  : 'false'
+              }
+            >
+              <h2 className="results-title" data-testid="results-heading">
+                {activeDay.isRestDay
+                  ? nextPlayDay
+                    ? `Next up: ${nextPlayDay.shortLabel}`
+                    : 'No scheduled games'
+                  : matchingGames.length > 0
+                    ? `${matchingGames.length} game${matchingGames.length === 1 ? '' : 's'} fit${matchingGames.length === 1 ? 's' : ''} your window`
+                    : 'No games fit this window'}
+              </h2>
+              <div className="results-cues">
+                <span className="results-meta tabular">
+                  {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
+                </span>
+                {!activeDay.isRestDay && matchingGames.length > 0 && (
+                  <span className="results-reminder-note">15m reminder included</span>
+                )}
               </div>
 
-              {(matchingGames.length > 1 || nationTournamentGames.length > 0) && (
-                <div className="results-actions">
-                  {nationTournamentGames.length > 0 && (
-                    <button
-                      type="button"
-                      className="ghost-action-btn nation-ics-btn"
-                      data-testid="nation-ics-btn"
-                      onClick={handleDownloadNationIcs}
-                    >
-                      <CalendarPlus size={14} aria-hidden="true" />
-                      <span>
-                        Add all {nationTournamentGames.length} {selectedNationName} games (.ics)
-                      </span>
-                    </button>
-                  )}
-                  {matchingGames.length > 1 && (
-                    <button
-                      type="button"
-                      className="ghost-action-btn batch-ics-btn"
-                      data-testid="batch-ics-btn"
-                      onClick={handleDownloadAllIcs}
-                    >
-                      <CalendarPlus size={14} aria-hidden="true" />
-                      <span>Add all {matchingGames.length} games (.ics)</span>
-                    </button>
-                  )}
-                </div>
-              )}
+              <div className="results-actions">
+                {!activeDay.isRestDay && orderedMatchingGames.length > 0 && (
+                  <button
+                    type="button"
+                    className="ghost-action-btn copy-window-btn"
+                    data-testid="copy-window-btn"
+                    data-copy-state={windowCopyState}
+                    aria-label="Copy formatted watch plan snippet for active window"
+                    onClick={handleCopyWindowSnippet}
+                  >
+                    {windowCopyState === 'copied' ? (
+                      <>
+                        <Check size={14} aria-hidden="true" />
+                        <span className="action-label-full">Plan copied</span>
+                        <span className="action-label-compact">Copied</span>
+                      </>
+                    ) : windowCopyState === 'fallback' ? (
+                      <>
+                        <Copy size={14} aria-hidden="true" />
+                        <span className="action-label-full">Copy below</span>
+                        <span className="action-label-compact">Below</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={14} aria-hidden="true" />
+                        <span className="action-label-full">Copy window</span>
+                        <span className="action-label-compact">Copy</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                {nationTournamentGames.length > 0 && (
+                  <button
+                    type="button"
+                    className="ghost-action-btn nation-ics-btn"
+                    data-testid="nation-ics-btn"
+                    onClick={handleDownloadNationIcs}
+                  >
+                    <CalendarPlus size={14} aria-hidden="true" />
+                    <span>
+                      Add all {nationTournamentGames.length} {selectedNationName} games (.ics)
+                    </span>
+                  </button>
+                )}
+                {matchingGames.length > 1 && (
+                  <button
+                    type="button"
+                    className="ghost-action-btn batch-ics-btn"
+                    data-testid="batch-ics-btn"
+                    onClick={handleDownloadAllIcs}
+                  >
+                    <CalendarPlus size={14} aria-hidden="true" />
+                    <span>Add all {matchingGames.length} games (.ics)</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ghost-action-btn print-schedule-btn"
+                  data-testid="print-schedule-btn"
+                  aria-label={
+                    selectedNation
+                      ? `Print ${selectedNationName} schedule (${nationTournamentGames.length} games)`
+                      : 'Print full 29-game tournament schedule'
+                  }
+                  onClick={handlePrintSchedule}
+                >
+                  <Printer size={14} aria-hidden="true" />
+                  <span className="action-label-full">
+                    {selectedNation
+                      ? `Print ${selectedNationName} schedule`
+                      : 'Print schedule'}
+                  </span>
+                  <span className="action-label-compact">Print</span>
+                </button>
+              </div>
             </div>
+
+            {fallbackSnippet && (
+              <div
+                className="snippet-fallback-panel"
+                data-testid="snippet-fallback-panel"
+                role="region"
+                aria-labelledby="snippet-fallback-title"
+              >
+                <div className="snippet-fallback-header">
+                  <span id="snippet-fallback-title" className="snippet-fallback-title">
+                    {fallbackSnippet.title}
+                  </span>
+                  <div className="snippet-fallback-controls">
+                    <button
+                      type="button"
+                      className="ghost-action-btn snippet-fallback-select-btn"
+                      data-testid="snippet-fallback-select-btn"
+                      onClick={() => {
+                        fallbackTextareaRef.current?.focus();
+                        fallbackTextareaRef.current?.select();
+                      }}
+                    >
+                      Select all
+                    </button>
+                    <button
+                      type="button"
+                      className="help-close-btn"
+                      data-testid="snippet-fallback-close-btn"
+                      aria-label="Close manual copy panel"
+                      onClick={() => setFallbackSnippet(null)}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  ref={fallbackTextareaRef}
+                  className="snippet-fallback-textarea"
+                  data-testid="snippet-fallback-textarea"
+                  aria-label="Formatted schedule snippet"
+                  readOnly
+                  rows={Math.min(14, Math.max(5, fallbackSnippet.text.split('\n').length))}
+                  value={fallbackSnippet.text}
+                />
+              </div>
+            )}
 
             {showNationOffdayCue && (
               <div className="nation-offday-cue" data-testid="nation-offday-cue">
@@ -1344,12 +1566,14 @@ export function App() {
                       view={gv}
                       index={idx}
                       visitorTimeZone={timeZone}
+                      clockFormat={clockFormat}
                       isHighlighted={
                         Boolean(selectedNation) &&
                         (gv.game.away.code === selectedNation ||
                           gv.game.home.code === selectedNation)
                       }
                       onCalendarConfirmed={showToast}
+                      onCopyGameSnippet={handleCopyGameSnippet}
                     />
                   ))
                 ) : (
@@ -1431,11 +1655,21 @@ export function App() {
           </div>
         </footer>
 
+        <PrintScheduleSheet
+          days={days}
+          timeZone={timeZone}
+          friendlyTzName={friendlyTzName}
+          tzAbbr={tzAbbr}
+          clockFormat={clockFormat}
+          selectedNation={selectedNation}
+          selectedNationName={selectedNationName}
+        />
+
         <div className="toast-portal">
           <AnimatePresence>
             {toast && (
               <motion.div
-                key={`${toast.tone}:${toast.message}`}
+                key="active-toast"
                 className="toast-banner"
                 data-testid="calendar-toast"
                 data-tone={toast.tone}

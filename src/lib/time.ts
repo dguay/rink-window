@@ -580,7 +580,26 @@ export function getIcePuckLabel(game: TournamentGame): string {
   return `${game.away.code} vs ${game.home.code}`;
 }
 
-export function formatArenaReference(game: TournamentGame): string {
+function formatArenaWallClock(arenaTimeLabel: string, clockFormat: ClockFormat): string {
+  const cleaned = arenaTimeLabel.replace(/\s*MDT$/i, '').trim();
+  if (clockFormat !== '24h') {
+    return cleaned;
+  }
+  const match = cleaned.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!match) {
+    return cleaned;
+  }
+  let hour = Number(match[1]) % 12;
+  if (match[3].toUpperCase() === 'PM') {
+    hour += 12;
+  }
+  return `${String(hour).padStart(2, '0')}:${match[2]}`;
+}
+
+export function formatArenaReference(
+  game: TournamentGame,
+  clockFormat: ClockFormat = '12h'
+): string {
   const [y, m, d] = game.arenaDate.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
   const datePart = new Intl.DateTimeFormat('en-US', {
@@ -588,7 +607,7 @@ export function formatArenaReference(game: TournamentGame): string {
     month: 'short',
     day: 'numeric',
   }).format(dt);
-  const timePart = game.arenaTimeLabel.replace(' MDT', '');
+  const timePart = formatArenaWallClock(game.arenaTimeLabel, clockFormat);
   return `${datePart}, ${timePart} in ${game.venue.city}`;
 }
 
