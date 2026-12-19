@@ -7,3 +7,5 @@ playwright-report/
 .taste-skill/
 .DS_Store
 *.tsbuildinfo
+
+.ideas/
