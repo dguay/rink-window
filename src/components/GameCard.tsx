@@ -1,8 +1,12 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { CalendarPlus, Check, Clock, ExternalLink, MapPin } from 'lucide-react';
+import { CalendarPlus, Check, Clock, Copy, ExternalLink, MapPin } from 'lucide-react';
 import { TOURNAMENT_META } from '../data/schedule';
-import { formatArenaReference, type LocalGameView } from '../lib/time';
+import {
+  formatArenaReference,
+  type ClockFormat,
+  type LocalGameView,
+} from '../lib/time';
 import { buildGoogleCalendarUrl, downloadGameIcs } from '../lib/ics';
 import { NationEmblem } from './NationEmblem';
 
@@ -10,19 +14,31 @@ interface GameCardProps {
   view: LocalGameView;
   index: number;
   visitorTimeZone: string;
+  clockFormat: ClockFormat;
   isHighlighted?: boolean;
   onCalendarConfirmed: (message: string) => void;
+  onCopyGameSnippet: (view: LocalGameView) => Promise<'copied' | 'fallback'>;
 }
 
 export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard(
-  { view, index, visitorTimeZone, isHighlighted, onCalendarConfirmed },
+  {
+    view,
+    index,
+    visitorTimeZone,
+    clockFormat,
+    isHighlighted,
+    onCalendarConfirmed,
+    onCopyGameSnippet,
+  },
   ref
 ) {
   const { game } = view;
   const [icsConfirmed, setIcsConfirmed] = useState(false);
   const [gcalConfirmed, setGcalConfirmed] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'fallback'>('idle');
   const icsTimerRef = useRef<number | null>(null);
   const gcalTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
@@ -31,6 +47,9 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
       }
       if (gcalTimerRef.current !== null) {
         window.clearTimeout(gcalTimerRef.current);
+      }
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
       }
     };
   }, []);
@@ -63,6 +82,19 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
     gcalTimerRef.current = window.setTimeout(() => {
       gcalTimerRef.current = null;
       setGcalConfirmed(false);
+    }, 2400);
+  };
+
+  const handleCopySnippet = async () => {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    const result = await onCopyGameSnippet(view);
+    setCopyState(result);
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = null;
+      setCopyState('idle');
     }, 2400);
   };
 
@@ -110,7 +142,7 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
         </span>
         {showArenaTimeRef && (
           <span className="game-arena-ref tabular">
-            {formatArenaReference(game)}
+            {formatArenaReference(game, clockFormat)}
           </span>
         )}
       </div>
@@ -243,6 +275,34 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
             </>
           )}
         </motion.a>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.96 }}
+          className="cal-btn cal-btn-secondary cal-btn-copy"
+          data-confirmed={copyState === 'copied'}
+          data-copy-state={copyState}
+          data-testid={`copy-game-btn-${game.id}`}
+          aria-label={`Copy schedule snippet for ${isTbdKnockout ? game.stageLabel : `${game.away.name} vs ${game.home.name}`}`}
+          onClick={handleCopySnippet}
+        >
+          {copyState === 'copied' ? (
+            <>
+              <Check size={14} aria-hidden="true" />
+              <span>Snippet copied</span>
+            </>
+          ) : copyState === 'fallback' ? (
+            <>
+              <Copy size={14} aria-hidden="true" />
+              <span>Copy below</span>
+            </>
+          ) : (
+            <>
+              <Copy size={14} aria-hidden="true" />
+              <span>Copy details</span>
+            </>
+          )}
+        </motion.button>
       </div>
     </motion.article>
   );
