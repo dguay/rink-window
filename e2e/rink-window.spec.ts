@@ -1506,6 +1506,81 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await context.close();
   });
 
+  test('cookie-free Vercel Web Analytics loads its script outside the SPA shell, stays out of service worker caches, and keeps offline reload clean', async ({
+    browser,
+    request,
+  }) => {
+    // /_vercel/* never falls through to the HTML shell
+    const scriptRes = await request.get('/_vercel/insights/script.js');
+    expect(scriptRes.status()).toBe(200);
+    expect(scriptRes.headers()['content-type']).toContain('javascript');
+    expect(await scriptRes.text()).not.toContain('<!doctype');
+    const beaconRes = await request.post('/_vercel/insights/view', { data: { o: '/' } });
+    expect(beaconRes.status()).toBe(204);
+
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+    page.on('pageerror', (err) => errors.push(String(err)));
+
+    const analyticsLoaded = page.waitForResponse(
+      (res) => new URL(res.url()).pathname === '/_vercel/insights/script.js'
+    );
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26');
+    const firstLoad = await analyticsLoaded;
+    expect(firstLoad.status()).toBe(200);
+    expect(firstLoad.headers()['content-type']).toContain('javascript');
+
+    // No analytics cookies are ever set
+    expect(await context.cookies()).toEqual([]);
+    expect(await page.evaluate(() => document.cookie)).toBe('');
+
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        await new Promise<void>((resolve) => {
+          navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), {
+            once: true,
+          });
+          setTimeout(resolve, 4000);
+        });
+      }
+    });
+
+    // Under service worker control, the analytics script and a beacon go to the network
+    await page.reload();
+    await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
+    await expect(page.locator('script[src="/_vercel/insights/script.js"]')).toHaveCount(1);
+    await page.evaluate(async () => {
+      await fetch('/_vercel/insights/script.js');
+      await fetch('/_vercel/insights/view', { method: 'POST', body: '{}' });
+    });
+
+    const cachedPaths = await page.evaluate(async () => {
+      const paths: string[] = [];
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const req of await cache.keys()) paths.push(new URL(req.url).pathname);
+      }
+      return paths;
+    });
+    expect(cachedPaths).toContain('/');
+    expect(cachedPaths.filter((p) => p.startsWith('/_vercel/'))).toEqual([]);
+
+    // Offline reload still renders the precached shell with no console or page errors
+    await context.setOffline(true);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
+    await expect(page.getByTestId('game-card-g01')).toBeVisible();
+    await page.waitForLoadState('load');
+    expect(errors).toEqual([]);
+
+    await context.close();
+  });
+
   test('configurable reminder lead time persists across reloads and updates VALARM across single, batch, team, and custom .ics downloads', async ({
     page,
   }) => {

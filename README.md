@@ -32,6 +32,11 @@ npm run check
 
 This repository ships with [`vercel.json`](./vercel.json) configured for static Vite deployment (`npm run build` -> `dist/`). Import the repository in Vercel with zero environment variables required.
 
+Privacy-friendly visitor telemetry uses cookie-free [Vercel Web Analytics](https://vercel.com/docs/analytics) (`@vercel/analytics/react`, mounted in `src/main.tsx` for production builds only). It reports unique visitors, page views, referrers, and countries without cookies or personal data. `vercel.json` keeps `/_vercel/*` out of the SPA rewrite, and the service worker sends `/_vercel/*` to the network only, never caching it (offline, it answers with an empty `204`). The local `vite preview` server answers `/_vercel/insights/*` with a no-op stub so offline and E2E checks stay clean.
+
+> [!IMPORTANT]
+> Production ingestion needs a one-time manual step: enable **Web Analytics** in the Vercel project dashboard (Project > Analytics > Enable), then redeploy.
+
 ## Schedule Attribution
 
 Official schedule data verified against the [IIHF 2027 World Junior Championship](https://www.iihf.com/en/events/2027/wm20) and [Hockey Canada Schedule](https://www.hockeycanada.ca/en-ca/team-canada/men/junior/2026-27/world-championship/stats/schedule).

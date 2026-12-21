@@ -4,6 +4,8 @@ import path from 'node:path';
 import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
 import { buildAllStaticFeeds } from '../src/lib/feeds';
 
+export const VERCEL_INSIGHTS_SCRIPT_PATH = '/_vercel/insights/script.js';
+
 const PUBLIC_PRECACHE_FILES = [
   '/favicon.svg',
   '/manifest.webmanifest',
@@ -31,6 +33,7 @@ export function buildServiceWorkerSource(
     .filter(
       (url) =>
         !url.startsWith('/feeds/') &&
+        !url.startsWith('/_vercel/') &&
         !url.endsWith('.ics') &&
         url !== '/sw.js' &&
         url !== '/index.html'
@@ -48,6 +51,11 @@ const PRECACHE_URLS = ${JSON.stringify(uniqueUrls, null, 2)};
 
 function isFeedRequest(pathname) {
   return pathname.startsWith('/feeds/') || pathname.endsWith('.ics');
+}
+
+// Vercel platform paths (Web Analytics script and beacons under /_vercel/insights/*).
+function isVercelPlatformRequest(pathname) {
+  return pathname.startsWith('/_vercel/');
 }
 
 async function toNonRedirectedResponse(response) {
@@ -102,6 +110,17 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname === '/sw.js') return;
+
+  // Analytics bypasses every cache: network-only, never stored. Offline, answer with an
+  // empty 204 so a missing analytics script never surfaces as a page load error.
+  if (isVercelPlatformRequest(url.pathname)) {
+    event.respondWith(
+      fetch(request).catch(
+        () => new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
+      )
+    );
+    return;
+  }
 
   // Never serve stale precached snapshots for static .ics calendar feeds.
   if (isFeedRequest(url.pathname)) {
@@ -212,6 +231,22 @@ function attachPreviewHeaderMiddleware(server: PreviewServer, outDir: string) {
     if (pathname === '/index.html') {
       res.statusCode = 308;
       res.setHeader('Location', `/${query}`);
+      res.end();
+      return;
+    }
+
+    // Mirror Vercel's edge for Web Analytics: /_vercel/* never falls through to the SPA shell.
+    // Production serves the real script and ingests beacons; local preview answers with a
+    // no-op script and empty beacon responses so offline and E2E checks stay clean.
+    if (pathname.startsWith('/_vercel/')) {
+      res.setHeader('Cache-Control', 'no-store');
+      if (pathname === VERCEL_INSIGHTS_SCRIPT_PATH) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.end('/* Local preview stub for Vercel Web Analytics. */\n');
+        return;
+      }
+      res.statusCode = pathname.startsWith('/_vercel/insights/') ? 204 : 404;
       res.end();
       return;
     }
