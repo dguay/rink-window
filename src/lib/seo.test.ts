@@ -188,9 +188,10 @@ describe('robots.txt and sitemap.xml generators', () => {
     expect(buildRobotsTxt()).not.toMatch(/Disallow/i);
   });
 
-  it('emits a well-formed sitemap.xml listing the canonical root URL', () => {
-    expect(SITEMAP_SITE_PATHS).toEqual(['/']);
-    const xml = buildSitemapXml();
+  it('emits a well-formed sitemap.xml listing the canonical root URL first', () => {
+    expect(SITEMAP_SITE_PATHS[0]).toBe('/');
+    expect(buildSitemapXml()).toContain('<loc>https://worldjuniors.vercel.app/</loc>');
+    const xml = buildSitemapXml(['/']);
     expect(xml).toBe(
       [
         '<?xml version="1.0" encoding="UTF-8"?>',

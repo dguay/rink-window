@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
 import { buildAllStaticFeeds } from '../src/lib/feeds';
-import { injectPrerenderedHtml } from '../src/lib/prerender';
+import { buildLandingHtmlFiles, buildLandingNavLinks } from '../src/lib/landing';
+import { LANDING_PAGE_PATHS, listLandingRoutes } from '../src/lib/landingRoutes';
+import { injectPrerenderedHtml, type PrerenderOptions } from '../src/lib/prerender';
 import {
   buildSeoStaticFiles,
   CRAWLER_FILE_PATHS,
@@ -32,9 +34,18 @@ function listPublicFonts(publicDir: string): string[] {
     .map((name) => `/fonts/${name}`);
 }
 
+/** Options for the root `index.html` injection: the schedule overview links to every landing page. */
+export function getRootPrerenderOptions(): PrerenderOptions {
+  return { pageLinks: buildLandingNavLinks() };
+}
+
+/** HTML served by Vercel for static pages (and mirrored by `vite preview`). */
+const LANDING_HTML_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
+
 export function buildServiceWorkerSource(
   precacheUrls: readonly string[],
-  versionHash: string
+  versionHash: string,
+  landingPagePaths: readonly string[] = LANDING_PAGE_PATHS
 ): string {
   const uniqueUrls = Array.from(new Set(precacheUrls))
     .filter(
@@ -42,6 +53,7 @@ export function buildServiceWorkerSource(
         !url.startsWith('/feeds/') &&
         !url.startsWith('/_vercel/') &&
         !url.endsWith('.ics') &&
+        !url.endsWith('.html') &&
         url !== '/sw.js' &&
         url !== '/index.html' &&
         !CRAWLER_FILE_PATHS.includes(url)
@@ -58,6 +70,9 @@ const FEED_CACHE = ${JSON.stringify(feedCache)};
 const PRECACHE_URLS = ${JSON.stringify(uniqueUrls, null, 2)};
 // Crawler files (robots.txt, sitemap.xml) always go straight to the network.
 const NETWORK_ONLY_PATHS = ${JSON.stringify([...CRAWLER_FILE_PATHS])};
+// Clean-URL landing pages (/canada, /calendar, ...) are their own static HTML documents, so each
+// is cached under its own path and never overwrites the '/' app shell.
+const LANDING_PAGE_PATHS = ${JSON.stringify([...landingPagePaths])};
 
 function isFeedRequest(pathname) {
   return pathname.startsWith('/feeds/') || pathname.endsWith('.ics');
@@ -66,6 +81,12 @@ function isFeedRequest(pathname) {
 // Vercel platform paths (Web Analytics script and beacons under /_vercel/insights/*).
 function isVercelPlatformRequest(pathname) {
   return pathname.startsWith('/_vercel/');
+}
+
+function navigationCacheKey(pathname) {
+  if (pathname === APP_SHELL_URL) return APP_SHELL_URL;
+  const normalized = pathname.toLowerCase().replace(/\\/+$/, '').replace(/\\.html$/, '');
+  return LANDING_PAGE_PATHS.includes(normalized) ? normalized : APP_SHELL_URL;
 }
 
 async function toNonRedirectedResponse(response) {
@@ -162,8 +183,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // SPA navigation: network-first when online, offline fallback to precached shell ('/').
+  // Navigation: network-first when online. Landing pages are cached under their own clean path,
+  // everything else under the '/' shell. Offline, a landing path falls back to its own cached
+  // page, then to the '/' shell (the app derives the nation or calendar view from the path).
   if (request.mode === 'navigate') {
+    const cacheKey = navigationCacheKey(url.pathname);
     event.respondWith(
       fetch(request)
         .then((response) => {
@@ -171,7 +195,7 @@ self.addEventListener('fetch', (event) => {
           if (response.ok && !response.redirected && contentType.includes('text/html')) {
             const copy = response.clone();
             event.waitUntil(
-              caches.open(SHELL_CACHE).then((cache) => cache.put(APP_SHELL_URL, copy))
+              caches.open(SHELL_CACHE).then((cache) => cache.put(cacheKey, copy))
             );
           }
           return response;
@@ -179,7 +203,11 @@ self.addEventListener('fetch', (event) => {
         .catch(() =>
           caches
             .open(SHELL_CACHE)
-            .then((cache) => cache.match(APP_SHELL_URL))
+            .then((cache) =>
+              cache
+                .match(cacheKey)
+                .then((cached) => cached || (cacheKey === APP_SHELL_URL ? undefined : cache.match(APP_SHELL_URL)))
+            )
             .then((cached) => (cached ? toNonRedirectedResponse(cached) : undefined))
         )
     );
@@ -253,6 +281,7 @@ function attachDevFeedMiddleware(server: ViteDevServer) {
 
 function attachPreviewHeaderMiddleware(server: PreviewServer, outDir: string) {
   const seoFilesByPath = new Map(buildSeoStaticFiles().map((f) => [f.path, f]));
+  const landingByPath = new Map(listLandingRoutes().map((route) => [route.path, route.fileName]));
   server.middlewares.use((req, res, next) => {
     const rawUrl = req.url ?? '';
     const queryIdx = rawUrl.indexOf('?');
@@ -281,6 +310,26 @@ function attachPreviewHeaderMiddleware(server: PreviewServer, outDir: string) {
       res.statusCode = pathname.startsWith('/_vercel/insights/') ? 204 : 404;
       res.end();
       return;
+    }
+
+    // Mirror Vercel cleanUrls for landing pages: /canada.html 308-redirects to /canada, and
+    // /canada serves dist/canada.html as-is (never the SPA fallback).
+    if (pathname.endsWith('.html') && landingByPath.has(pathname.slice(0, -'.html'.length))) {
+      res.statusCode = 308;
+      res.setHeader('Location', `${pathname.slice(0, -'.html'.length)}${query}`);
+      res.end();
+      return;
+    }
+    const landingFileName = landingByPath.get(pathname);
+    if (landingFileName) {
+      const builtFile = path.join(path.resolve(outDir), landingFileName);
+      if (fs.existsSync(builtFile) && fs.statSync(builtFile).isFile()) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', LANDING_HTML_CACHE_CONTROL);
+        res.end(fs.readFileSync(builtFile));
+        return;
+      }
     }
 
     // Mirror vercel.json: crawler files bypass the SPA fallback with text/XML content types.
@@ -332,6 +381,9 @@ function attachPreviewHeaderMiddleware(server: PreviewServer, outDir: string) {
 export function staticPublishPlugin(): Plugin {
   let publicDir = path.resolve('public');
   let outDir = path.resolve('dist');
+  // index.html after Vite injected the hashed JS/CSS but before the root overview/JSON-LD went in;
+  // the template every landing page is built from, so all pages load the same bundle.
+  let baseIndexHtml: string | null = null;
 
   return {
     name: 'rink-window-static-publish',
@@ -350,81 +402,109 @@ export function staticPublishPlugin(): Plugin {
       // index.html carries the crawlable schedule overview and JSON-LD on first byte.
       order: 'post',
       handler(html) {
-        return injectPrerenderedHtml(html);
+        baseIndexHtml = html;
+        return injectPrerenderedHtml(html, getRootPrerenderOptions());
       },
     },
-    generateBundle(_options, bundle) {
-      // 1. Emit all validated RFC 5545 static feeds
-      const feeds = buildAllStaticFeeds();
-      for (const feed of feeds) {
+    // 'post' so Vite's own HTML plugin has already emitted the final index.html into the bundle.
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        // 0. Emit clean-URL landing pages (dist/<slug>.html, served at /<slug> by cleanUrls)
+        const indexAsset = bundle['index.html'];
+        if (!indexAsset || indexAsset.type !== 'asset' || baseIndexHtml === null) {
+          throw new Error('Landing pages need the built index.html, but it was not found');
+        }
+        const finalIndexHtml =
+          typeof indexAsset.source === 'string'
+            ? indexAsset.source
+            : Buffer.from(indexAsset.source).toString('utf8');
+        if (injectPrerenderedHtml(baseIndexHtml, getRootPrerenderOptions()) !== finalIndexHtml) {
+          // Vite rewrote the HTML after our hook (e.g. asset URL placeholders); landing pages
+          // built from the captured template could then reference different files than '/'.
+          throw new Error('Built index.html differs from the landing page template');
+        }
+        for (const landing of buildLandingHtmlFiles(baseIndexHtml)) {
+          this.emitFile({
+            type: 'asset',
+            fileName: landing.fileName,
+            source: landing.html,
+          });
+        }
+
+        // 1. Emit all validated RFC 5545 static feeds
+        const feeds = buildAllStaticFeeds();
+        for (const feed of feeds) {
+          this.emitFile({
+            type: 'asset',
+            fileName: feed.fileName,
+            source: feed.content,
+          });
+        }
+
+        // 1b. Emit crawler files (robots.txt, sitemap.xml) from the canonical origin
+        for (const seoFile of buildSeoStaticFiles()) {
+          this.emitFile({
+            type: 'asset',
+            fileName: seoFile.fileName,
+            source: seoFile.content,
+          });
+        }
+
+        // 2. Collect app shell + emitted JS/CSS assets + self-hosted fonts + manifest/icons
+        //    Explicitly exclude static .ics feeds and crawler files from precache.
+        const bundleAssetUrls: string[] = [];
+        const hash = createHash('sha256');
+
+        for (const fileName of Object.keys(bundle).sort()) {
+          if (
+            fileName.startsWith('feeds/') ||
+            fileName.endsWith('.ics') ||
+            fileName === 'sw.js' ||
+            CRAWLER_FILE_PATHS.includes(`/${fileName}`)
+          ) {
+            continue;
+          }
+          // Precache '/' as the clean-URL app shell instead of '/index.html' (308 on Vercel cleanUrls),
+          // while still hashing index.html and the landing pages into the SW version. Landing pages
+          // are cached per clean path on navigation, never precached as '/<slug>.html' (308).
+          if (!fileName.endsWith('.html')) {
+            bundleAssetUrls.push(`/${fileName}`);
+          }
+          const entry = bundle[fileName];
+          if (entry.type === 'chunk') {
+            hash.update(fileName);
+            hash.update(entry.code);
+          } else if (entry.type === 'asset') {
+            hash.update(fileName);
+            hash.update(
+              typeof entry.source === 'string' ? entry.source : Buffer.from(entry.source)
+            );
+          }
+        }
+
+        const publicFontUrls = listPublicFonts(publicDir);
+        const precacheUrls = [
+          '/',
+          ...bundleAssetUrls,
+          ...publicFontUrls,
+          ...PUBLIC_PRECACHE_FILES.filter((url) =>
+            fs.existsSync(path.join(publicDir, url.replace(/^\/+/, '')))
+          ),
+        ];
+
+        for (const url of precacheUrls) {
+          hash.update(url);
+        }
+        const versionHash = hash.digest('hex').slice(0, 10);
+
+        // 3. Emit lightweight service worker
         this.emitFile({
           type: 'asset',
-          fileName: feed.fileName,
-          source: feed.content,
+          fileName: 'sw.js',
+          source: buildServiceWorkerSource(precacheUrls, versionHash, LANDING_PAGE_PATHS),
         });
-      }
-
-      // 1b. Emit crawler files (robots.txt, sitemap.xml) from the canonical origin
-      for (const seoFile of buildSeoStaticFiles()) {
-        this.emitFile({
-          type: 'asset',
-          fileName: seoFile.fileName,
-          source: seoFile.content,
-        });
-      }
-
-      // 2. Collect app shell + emitted JS/CSS assets + self-hosted fonts + manifest/icons
-      //    Explicitly exclude static .ics feeds and crawler files from precache.
-      const bundleAssetUrls: string[] = [];
-      const hash = createHash('sha256');
-
-      for (const fileName of Object.keys(bundle).sort()) {
-        if (
-          fileName.startsWith('feeds/') ||
-          fileName.endsWith('.ics') ||
-          fileName === 'sw.js' ||
-          CRAWLER_FILE_PATHS.includes(`/${fileName}`)
-        ) {
-          continue;
-        }
-        // Precache '/' as the clean-URL app shell instead of '/index.html' (308 on Vercel cleanUrls),
-        // while still hashing index.html into the SW version.
-        if (fileName !== 'index.html') {
-          bundleAssetUrls.push(`/${fileName}`);
-        }
-        const entry = bundle[fileName];
-        if (entry.type === 'chunk') {
-          hash.update(fileName);
-          hash.update(entry.code);
-        } else if (entry.type === 'asset') {
-          hash.update(fileName);
-          hash.update(
-            typeof entry.source === 'string' ? entry.source : Buffer.from(entry.source)
-          );
-        }
-      }
-
-      const publicFontUrls = listPublicFonts(publicDir);
-      const precacheUrls = [
-        '/',
-        ...bundleAssetUrls,
-        ...publicFontUrls,
-        ...PUBLIC_PRECACHE_FILES.filter((url) =>
-          fs.existsSync(path.join(publicDir, url.replace(/^\/+/, '')))
-        ),
-      ];
-
-      for (const url of precacheUrls) {
-        hash.update(url);
-      }
-      const versionHash = hash.digest('hex').slice(0, 10);
-
-      // 3. Emit lightweight service worker
-      this.emitFile({
-        type: 'asset',
-        fileName: 'sw.js',
-        source: buildServiceWorkerSource(precacheUrls, versionHash),
-      });
+      },
     },
   };
 }

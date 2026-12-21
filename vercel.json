@@ -6,7 +6,7 @@
   "cleanUrls": true,
   "rewrites": [
     {
-      "source": "/((?!_vercel/|feeds/|assets/|fonts/|icons/|sw\\.js$|robots\\.txt$|sitemap\\.xml$|manifest\\.webmanifest$|favicon\\.svg$|og-card\\.png$|.*\\.ics$).*)",
+      "source": "/((?!_vercel/|feeds/|assets/|fonts/|icons/|sw\\.js$|robots\\.txt$|sitemap\\.xml$|manifest\\.webmanifest$|favicon\\.svg$|og-card\\.png$|.*\\.ics$|(?:canada|czechia|finland|germany|latvia|norway|slovakia|sweden|switzerland|usa|calendar)$).*)",
       "destination": "/index.html"
     }
   ],

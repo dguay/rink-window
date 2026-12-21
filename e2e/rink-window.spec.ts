@@ -10,6 +10,8 @@ import {
 import { GAMES, TEAMS } from '../src/data/schedule';
 import { PRERENDER_JS_CLASS, PRERENDER_OVERVIEW_ID } from '../src/lib/prerender';
 import { SITE_DESCRIPTION, SITE_TITLE } from '../src/lib/site';
+import { LANDING_PAGE_PATHS } from '../src/lib/landingRoutes';
+import { getStaticFeedDefinitions } from '../src/lib/feeds';
 
 const VIEWPORTS = [
   { name: 'mobile-390', width: 390, height: 844 },
@@ -1341,7 +1343,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(sitemapText).toBe(buildSitemapXml());
     expect(sitemapText.toLowerCase()).not.toContain('<!doctype html>');
 
-    // Browser XML parser confirms the sitemap is well-formed and lists only the canonical root.
+    // Browser XML parser confirms the sitemap is well-formed and lists the canonical root plus
+    // every clean-URL landing page.
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
     const parsed = await page.evaluate((xml) => {
       const doc = new DOMParser().parseFromString(xml, 'application/xml');
@@ -1357,7 +1360,10 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
       parseErrors: 0,
       rootName: 'urlset',
       rootNs: 'http://www.sitemaps.org/schemas/sitemap/0.9',
-      locs: ['https://worldjuniors.vercel.app/'],
+      locs: [
+        'https://worldjuniors.vercel.app/',
+        ...LANDING_PAGE_PATHS.map((p) => `https://worldjuniors.vercel.app${p}`),
+      ],
     });
   });
 
@@ -2341,4 +2347,294 @@ test.describe('pre-rendered crawlable schedule and JSON-LD (#20)', () => {
       });
     }
   }
+});
+
+test.describe('clean-URL team and calendar landing pages (#21)', () => {
+  type LdNode = Record<string, unknown>;
+  const ORIGIN = 'https://worldjuniors.vercel.app';
+  const FEEDS = getStaticFeedDefinitions();
+
+  function canonicalHrefs(html: string): string[] {
+    return (html.match(/<link\b[^>]*>/gis) ?? [])
+      .filter((tag) => /\brel="canonical"/i.test(tag))
+      .map((tag) => tag.match(/\bhref="([^"]*)"/i)?.[1] ?? '');
+  }
+
+  function jsonLdGraph(html: string): LdNode[] {
+    const blocks = [
+      ...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g),
+    ].map((m) => m[1]);
+    expect(blocks).toHaveLength(1);
+    const parsed = JSON.parse(blocks[0]) as LdNode;
+    expect(parsed['@context']).toBe('https://schema.org');
+    return parsed['@graph'] as LdNode[];
+  }
+
+  function moduleScriptSrc(html: string): string | undefined {
+    return html.match(/<script type="module"[^>]*\bsrc="([^"]+)"/)?.[1];
+  }
+
+  async function waitForServiceWorkerControl(page: import('@playwright/test').Page) {
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        await new Promise<void>((resolve) => {
+          navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), {
+            once: true,
+          });
+          setTimeout(resolve, 4000);
+        });
+      }
+    });
+  }
+
+  test('raw /canada, /usa and /calendar HTML carry their canonical, scoped JSON-LD and feed links; .html redirects and unknown paths fall back', async ({
+    request,
+  }) => {
+    const rootHtml = await (await request.get('/')).text();
+    const bundleSrc = moduleScriptSrc(rootHtml);
+    expect(bundleSrc).toMatch(/^\/assets\/index-[\w-]+\.js$/);
+
+    const cases = [
+      { path: '/canada', code: 'CAN', name: 'Canada' },
+      { path: '/usa', code: 'USA', name: 'United States' },
+      { path: '/calendar', code: null, name: 'Calendar' },
+    ] as const;
+    const titles = new Set<string>();
+
+    for (const { path, code, name } of cases) {
+      const res = await request.get(path, { maxRedirects: 0 });
+      expect(res.status(), path).toBe(200);
+      expect(res.headers()['content-type']).toContain('text/html');
+      const html = await res.text();
+      const head = html.slice(0, html.indexOf('</head>'));
+      const body = html.slice(html.indexOf('<body>'));
+
+      expect(canonicalHrefs(html)).toEqual([`${ORIGIN}${path}`]);
+      expect(head).toContain(`<meta property="og:url" content="${ORIGIN}${path}" />`);
+      const title = head.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+      expect(title).toContain(name);
+      expect(title).toContain('2027 World Juniors');
+      expect(titles.has(title)).toBe(false);
+      titles.add(title);
+      expect(moduleScriptSrc(html)).toBe(bundleSrc);
+      expect(body).toContain(`<div id="root"><section id="${PRERENDER_OVERVIEW_ID}"`);
+
+      const graph = jsonLdGraph(head);
+      const tournament = graph.find((n) => n['@id'] === `${ORIGIN}/#tournament`);
+      expect(tournament?.['@type']).toBe('SportsEvent');
+      const games = graph.filter(
+        (n) => n['@type'] === 'SportsEvent' && String(n['@id']).startsWith(`${ORIGIN}/#game-`)
+      );
+      const links = [...body.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((m) => m[1]);
+
+      if (code) {
+        const feed = FEEDS.find((f) => f.nationCode === code)!;
+        expect(games).toHaveLength(feed.games.length);
+        for (const game of feed.games) {
+          const event = games.find((e) => e['@id'] === `${ORIGIN}/#game-${game.id}`);
+          expect(event?.startDate).toBe(game.utcStart);
+        }
+        expect(graph.find((n) => n['@type'] === 'SportsTeam')?.name).toBe(name);
+        const rows = body.match(/<tr id="game-g\d{2}">[\s\S]*?<\/tr>/g) ?? [];
+        expect(rows).toHaveLength(feed.games.length);
+        for (const row of rows) expect(row).toMatch(/<time datetime="\d{4}-\d{2}-\d{2}T[\d:]+Z">/);
+        expect(links).toContain(`${ORIGIN}${feed.path}`);
+        expect(links).toContain(`webcal://worldjuniors.vercel.app${feed.path}`);
+      } else {
+        expect(games).toHaveLength(29);
+        for (const feed of FEEDS) {
+          expect(links).toContain(`${ORIGIN}${feed.path}`);
+          expect(links).toContain(`webcal://worldjuniors.vercel.app${feed.path}`);
+        }
+      }
+    }
+
+    // cleanUrls: /canada.html 308-redirects to the clean URL, keeping the query.
+    const redirect = await request.get('/canada.html?tz=UTC', { maxRedirects: 0 });
+    expect(redirect.status()).toBe(308);
+    expect(redirect.headers()['location']).toBe('/canada?tz=UTC');
+
+    // Unknown paths still get the SPA shell with the root canonical.
+    const unknown = await request.get('/narnia');
+    expect(unknown.status()).toBe(200);
+    expect(canonicalHrefs(await unknown.text())).toEqual([`${ORIGIN}/`]);
+  });
+
+  test('/sweden boots the interactive app with Sweden highlighted, no flash, a reload-safe clean URL, and a sensible clear', async ({
+    page,
+  }) => {
+    const messages: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') messages.push(msg.text());
+    });
+    page.on('pageerror', (err) => messages.push(String(err)));
+    await page.addInitScript(
+      ({ overviewId }) => {
+        const probe = { displays: [] as string[], maxHeight: 0 };
+        (window as unknown as { __landingProbe: typeof probe }).__landingProbe = probe;
+        const sample = () => {
+          const el = document.getElementById(overviewId);
+          if (!el) return;
+          const display = getComputedStyle(el).display;
+          if (!probe.displays.includes(display)) probe.displays.push(display);
+          probe.maxHeight = Math.max(probe.maxHeight, el.getBoundingClientRect().height);
+        };
+        new MutationObserver(sample).observe(document, { childList: true, subtree: true });
+      },
+      { overviewId: PRERENDER_OVERVIEW_ID }
+    );
+
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/sweden');
+    await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
+    await expect(page.getByTestId('nation-select')).toHaveValue('SWE');
+    await expect(page.locator('[data-day-key="2026-12-26"]')).toHaveAttribute(
+      'data-nation-match',
+      'true'
+    );
+    await expect(page.locator(`#${PRERENDER_OVERVIEW_ID}`)).toHaveCount(0);
+    const probe = await page.evaluate(
+      () => (window as unknown as { __landingProbe: unknown }).__landingProbe
+    );
+    expect(probe).toEqual({ displays: ['none'], maxHeight: 0 });
+
+    // Same highlight as /?team=SWE, and the clean path survives the app's URL writes.
+    await expect(page).toHaveURL(/\/sweden\?.*team=SWE/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      `${ORIGIN}/sweden`
+    );
+    await expect(page).toHaveTitle(/Sweden/);
+
+    // URL state the app writes keeps working on reload.
+    await page.getByTestId('clock-toggle-btn').click();
+    await expect(page).toHaveURL(/\/sweden\?.*clock=24/);
+    await page.reload();
+    await expect(page.getByTestId('nation-select')).toHaveValue('SWE');
+    await expect(page.getByTestId('clock-toggle-btn')).toHaveText('24h');
+
+    // Clearing the highlight lands on a working root URL that stays cleared after reload.
+    await page.getByTestId('nation-clear-btn').click();
+    await expect(page.getByTestId('nation-select')).toHaveValue('');
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+    expect(new URL(page.url()).searchParams.has('team')).toBe(false);
+    await page.reload();
+    await expect(page.getByTestId('nation-select')).toHaveValue('');
+
+    // An explicit ?team= on a landing path wins over the path.
+    await page.goto('/canada?team=SWE');
+    await expect(page.getByTestId('nation-select')).toHaveValue('SWE');
+    await page.goto('/canada');
+    await expect(page.getByTestId('nation-select')).toHaveValue('CAN');
+
+    // Unknown paths still boot the plain SPA shell.
+    await page.goto('/narnia');
+    await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
+    await expect(page.getByTestId('nation-select')).toHaveValue('');
+
+    expect(messages).toEqual([]);
+  });
+
+  test('/calendar boots with the calendar feeds surface scrolled into view and focused, without trapping focus', async ({
+    page,
+  }) => {
+    const messages: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') messages.push(msg.text());
+    });
+    page.on('pageerror', (err) => messages.push(String(err)));
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/calendar');
+    const section = page.getByTestId('subscribe-section');
+    await expect(section).toHaveAttribute('data-landing-focus', 'true');
+    await expect(page.locator('#subscribe-heading')).toBeFocused();
+    await expect(section).toBeInViewport();
+    await expect(page.getByTestId('feed-scope-select')).toHaveValue('all');
+    await expect(page.getByTestId('nation-select')).toHaveValue('');
+    await expect(page).toHaveURL(/\/calendar\?/);
+
+    // Focus moves on normally from the heading (no trap).
+    await page.keyboard.press('Tab');
+    const focusedInside = await page.evaluate(() => {
+      const active = document.activeElement;
+      return {
+        isHeading: active?.id === 'subscribe-heading',
+        isBody: active === document.body,
+      };
+    });
+    expect(focusedInside).toEqual({ isHeading: false, isBody: false });
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#subscribe-heading')).not.toBeFocused();
+
+    // The root page does not steal focus into the feeds section.
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
+    await expect(page.getByTestId('subscribe-section')).not.toHaveAttribute(
+      'data-landing-focus',
+      'true'
+    );
+    await expect(page.locator('#subscribe-heading')).not.toBeFocused();
+    expect(messages).toEqual([]);
+  });
+
+  test('offline reload of a visited landing page shows its nation and never poisons the / shell', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+    page.on('pageerror', (err) => errors.push(String(err)));
+
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+    await waitForServiceWorkerControl(page);
+
+    await page.goto('/canada?tz=America/Edmonton');
+    await expect(page.getByTestId('nation-select')).toHaveValue('CAN');
+
+    const readCache = () =>
+      page.evaluate(async () => {
+        const names = await caches.keys();
+        const shellName = names.find((n) => n.startsWith('rink-window-shell-'));
+        if (!shellName) return null;
+        const cache = await caches.open(shellName);
+        const root = await cache.match('/');
+        const canada = await cache.match('/canada');
+        const canonicalOf = (html: string) =>
+          html.match(/<link rel="canonical" href="([^"]+)"/)?.[1] ?? null;
+        return {
+          root: root ? canonicalOf(await root.text()) : null,
+          canada: canada ? canonicalOf(await canada.text()) : null,
+        };
+      });
+    await expect.poll(readCache).toEqual({
+      root: `${ORIGIN}/`,
+      canada: `${ORIGIN}/canada`,
+    });
+
+    await context.setOffline(true);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
+    await expect(page.getByTestId('nation-select')).toHaveValue('CAN');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${ORIGIN}/canada`);
+
+    // The root shell is untouched: offline / shows no highlight and the root canonical.
+    await page.goto('/?tz=America/Edmonton', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
+    await expect(page.getByTestId('nation-select')).toHaveValue('');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${ORIGIN}/`);
+
+    // A landing page never visited online falls back to the shell with the nation from its path.
+    await page.goto('/finland', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('nation-select')).toHaveValue('FIN');
+
+    await context.setOffline(false);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
 });

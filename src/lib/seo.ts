@@ -1,3 +1,4 @@
+import { LANDING_PAGE_PATHS } from './landingRoutes';
 import { buildCanonicalUrl, SITE_ORIGIN } from './site';
 
 /**
@@ -12,8 +13,11 @@ export const ROBOTS_TXT_CONTENT_TYPE = 'text/plain; charset=utf-8';
 export const SITEMAP_XML_CONTENT_TYPE = 'application/xml; charset=utf-8';
 export const SEO_FILE_CACHE_CONTROL = 'public, max-age=3600, must-revalidate';
 
-/** Site paths listed in `sitemap.xml`. Extend this list as indexable pages are added. */
-export const SITEMAP_SITE_PATHS: readonly string[] = ['/'];
+/**
+ * Site paths listed in `sitemap.xml`: the root app plus every generated clean-URL landing page
+ * (`/canada`, ..., `/calendar`), from the same route list that emits the pages.
+ */
+export const SITEMAP_SITE_PATHS: readonly string[] = ['/', ...LANDING_PAGE_PATHS];
 
 export interface SitemapEntry {
   /** Site path such as `/` or `/teams/can` (query strings are stripped). */

@@ -34,8 +34,8 @@ export const ROOT_CONTAINER_MARKUP = '<div id="root"></div>';
 export const TOURNAMENT_ID_FRAGMENT = '#tournament';
 export const WEB_APPLICATION_ID_FRAGMENT = '#webapp';
 
-const ARENA_TIME_ZONE_LABEL = 'Edmonton, MDT, UTC-6';
-const SCHEMA = 'https://schema.org';
+export const ARENA_TIME_ZONE_LABEL = 'Edmonton, MDT, UTC-6';
+export const SCHEMA = 'https://schema.org';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -151,7 +151,7 @@ export function describeBracketNote(game: TournamentGame): string | null {
   return getGameMatchupDisplay(game).bracketNote;
 }
 
-function formatVenue(venue: VenueInfo): string {
+export function formatVenue(venue: VenueInfo): string {
   return `${venue.arena}, ${venue.city}, ${venue.province}`;
 }
 
@@ -164,6 +164,23 @@ export interface ScheduleOverviewOptions {
   teams?: Record<string, TeamSlot>;
   venues?: Record<string, VenueInfo>;
   heading?: string;
+  /** Optional crawlable links (e.g. per-team landing pages) listed after the games table. */
+  pageLinks?: readonly OverviewLink[];
+}
+
+export interface OverviewLink {
+  /** Same-origin clean URL path such as `/canada`. */
+  href: string;
+  label: string;
+}
+
+/** `<h2>` plus a list of same-origin links, or an empty string when there are none. */
+export function buildOverviewLinksHtml(heading: string, links: readonly OverviewLink[]): string {
+  if (links.length === 0) return '';
+  const items = links
+    .map((link) => `<li><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></li>`)
+    .join('');
+  return `<h2>${escapeHtml(heading)}</h2>\n<ul>${items}</ul>`;
 }
 
 function buildGameRow(game: TournamentGame): string {
@@ -247,9 +264,12 @@ export function buildScheduleOverviewHtml(options: ScheduleOverviewOptions = {})
     `<tbody>${games.map(buildGameRow).join('')}</tbody>`,
     '</table>',
     '<p><a href="/feeds/all.ics">Download the full schedule as an .ics calendar file</a></p>',
+    buildOverviewLinksHtml('Team schedules and calendar feeds', options.pageLinks ?? []),
     `<p><small>${escapeHtml(TOURNAMENT_META.sourceAttribution)}</small></p>`,
     '</section>',
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 // ---------------------------------------------------------------------------
@@ -269,7 +289,7 @@ export function buildGameEventId(game: Pick<TournamentGame, 'id'>, origin: strin
   return `${buildCanonicalUrl('/', origin)}#game-${game.id}`;
 }
 
-function buildPlace(venue: VenueInfo, origin: string): JsonLdNode {
+export function buildPlace(venue: VenueInfo, origin: string = SITE_ORIGIN): JsonLdNode {
   return {
     '@type': 'Place',
     '@id': `${buildCanonicalUrl('/', origin)}#venue-${venue.id}`,
@@ -283,7 +303,8 @@ function buildPlace(venue: VenueInfo, origin: string): JsonLdNode {
   };
 }
 
-function buildTeam(slot: TeamSlot, origin: string): JsonLdNode {
+/** schema.org `SportsTeam` for a seeded nation (with a stable `@id`) or an unseeded TBD slot. */
+export function buildTeam(slot: TeamSlot, origin: string = SITE_ORIGIN): JsonLdNode {
   if (slot.isTbd) {
     return {
       '@type': 'SportsTeam',
@@ -334,6 +355,45 @@ export function buildGameEvent(game: TournamentGame, origin: string = SITE_ORIGI
   };
 }
 
+/** `@id` of the tournament `SportsEvent`, shared by every page's JSON-LD. */
+export function buildTournamentId(origin: string = SITE_ORIGIN): string {
+  return `${buildCanonicalUrl('/', origin)}${TOURNAMENT_ID_FRAGMENT}`;
+}
+
+/**
+ * The tournament-level `SportsEvent`: dates spanning every game, all venues, every seeded nation
+ * as a competitor and every game as a `subEvent`. Identical on `/` and on every landing page.
+ */
+export function buildTournamentEvent(options: StructuredDataOptions = {}): JsonLdNode {
+  const origin = options.origin ?? SITE_ORIGIN;
+  const rootUrl = buildCanonicalUrl('/', origin);
+  const games = [...(options.games ?? GAMES)].sort((a, b) => a.gameNumber - b.gameNumber);
+  if (games.length === 0) throw new Error('Structured data requires at least one game');
+  const nations = listParticipatingNations(games, options.teams ?? TEAMS);
+  const venues = listVenues(options.venues ?? VENUES);
+
+  const startTimes = games.map((g) => Date.parse(g.utcStart));
+  const endTimes = games.map((g) => Date.parse(getGameEndUtc(g)));
+
+  return {
+    '@type': 'SportsEvent',
+    '@id': buildTournamentId(origin),
+    name: TOURNAMENT_META.name,
+    alternateName: TOURNAMENT_META.shortName,
+    description: `${TOURNAMENT_META.name} in ${TOURNAMENT_META.hostCities}, Canada: ${nations.length} nations, ${games.length} scheduled games, ${TOURNAMENT_META.dateSpan}.`,
+    sport: 'Ice hockey',
+    url: rootUrl,
+    sameAs: TOURNAMENT_META.sourceUrl,
+    startDate: toIsoUtc(new Date(Math.min(...startTimes))),
+    endDate: toIsoUtc(new Date(Math.max(...endTimes))),
+    eventStatus: `${SCHEMA}/EventScheduled`,
+    eventAttendanceMode: `${SCHEMA}/OfflineEventAttendanceMode`,
+    location: venues.map((venue) => buildPlace(venue, origin)),
+    competitor: nations.map(({ team }) => buildTeam(team, origin)),
+    subEvent: games.map((game) => ({ '@id': buildGameEventId(game, origin) })),
+  };
+}
+
 /**
  * The full schema.org `@graph`: one `WebApplication`, one tournament `SportsEvent`, and one
  * `SportsEvent` per game, all identified under the canonical origin.
@@ -342,13 +402,8 @@ export function buildStructuredData(options: StructuredDataOptions = {}): JsonLd
   const origin = options.origin ?? SITE_ORIGIN;
   const rootUrl = buildCanonicalUrl('/', origin);
   const games = [...(options.games ?? GAMES)].sort((a, b) => a.gameNumber - b.gameNumber);
-  if (games.length === 0) throw new Error('Structured data requires at least one game');
-  const nations = listParticipatingNations(games, options.teams ?? TEAMS);
-  const venues = listVenues(options.venues ?? VENUES);
-  const tournamentId = `${rootUrl}${TOURNAMENT_ID_FRAGMENT}`;
-
-  const startTimes = games.map((g) => Date.parse(g.utcStart));
-  const endTimes = games.map((g) => Date.parse(getGameEndUtc(g)));
+  const tournament = buildTournamentEvent({ ...options, games, origin });
+  const tournamentId = buildTournamentId(origin);
 
   const webApplication: JsonLdNode = {
     '@type': 'WebApplication',
@@ -363,24 +418,6 @@ export function buildStructuredData(options: StructuredDataOptions = {}): JsonLd
     isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'CAD' },
     about: { '@id': tournamentId },
-  };
-
-  const tournament: JsonLdNode = {
-    '@type': 'SportsEvent',
-    '@id': tournamentId,
-    name: TOURNAMENT_META.name,
-    alternateName: TOURNAMENT_META.shortName,
-    description: `${TOURNAMENT_META.name} in ${TOURNAMENT_META.hostCities}, Canada: ${nations.length} nations, ${games.length} scheduled games, ${TOURNAMENT_META.dateSpan}.`,
-    sport: 'Ice hockey',
-    url: rootUrl,
-    sameAs: TOURNAMENT_META.sourceUrl,
-    startDate: toIsoUtc(new Date(Math.min(...startTimes))),
-    endDate: toIsoUtc(new Date(Math.max(...endTimes))),
-    eventStatus: `${SCHEMA}/EventScheduled`,
-    eventAttendanceMode: `${SCHEMA}/OfflineEventAttendanceMode`,
-    location: venues.map((venue) => buildPlace(venue, origin)),
-    competitor: nations.map(({ team }) => buildTeam(team, origin)),
-    subEvent: games.map((game) => ({ '@id': buildGameEventId(game, origin) })),
   };
 
   return {
@@ -422,6 +459,10 @@ export const PRERENDER_STYLE = [
 
 export interface PrerenderOptions extends ScheduleOverviewOptions {
   origin?: string;
+  /** Pre-built overview `<section>` (e.g. a landing page); defaults to the full schedule overview. */
+  overviewHtml?: string;
+  /** Pre-built JSON-LD payload (e.g. a landing page graph); defaults to `buildStructuredData()`. */
+  structuredData?: unknown;
 }
 
 /**
@@ -446,15 +487,20 @@ export function injectPrerenderedHtml(html: string, options: PrerenderOptions = 
     PRERENDER_BOOTSTRAP_SCRIPT,
     PRERENDER_STYLE,
     buildJsonLdScriptTag(
-      buildStructuredData({
-        games: options.games,
-        teams: options.teams,
-        venues: options.venues,
-        origin: options.origin,
-      })
+      options.structuredData ??
+        buildStructuredData({
+          games: options.games,
+          teams: options.teams,
+          venues: options.venues,
+          origin: options.origin,
+        })
     ),
   ].join('\n    ');
-  const overview = buildScheduleOverviewHtml(options);
+  const overview = options.overviewHtml ?? buildScheduleOverviewHtml(options);
+  if (!overview.startsWith(`<section id="${PRERENDER_OVERVIEW_ID}"`)) {
+    // The no-flicker hide rule in PRERENDER_STYLE targets this id; anything else would paint.
+    throw new Error(`Pre-rendered overview must be a <section id="${PRERENDER_OVERVIEW_ID}">`);
+  }
 
   return html
     .replace('</head>', () => `  ${headAssets}\n  </head>`)
