@@ -103,7 +103,7 @@ describe('static subscribable .ics feeds and PWA publishing', () => {
     const localHttps = buildFeedHttpsUrl('/feeds/all.ics', 'http://127.0.0.1:4173');
     expect(localHttps).toBe(`${CANONICAL_SITE_ORIGIN}/feeds/all.ics`);
     expect(buildFeedWebcalUrl(localHttps)).toBe(
-      'webcal://rink-window.vercel.app/feeds/all.ics'
+      'webcal://worldjuniors.vercel.app/feeds/all.ics'
     );
 
     // HTTPS preview deployments preserve their own origin

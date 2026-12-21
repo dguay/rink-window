@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { parseIcsEvent, parseIcsEvents } from '../src/lib/ics';
+import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  ROBOTS_TXT_CONTENT_TYPE,
+  SITEMAP_XML_CONTENT_TYPE,
+} from '../src/lib/seo';
+import { SITE_DESCRIPTION, SITE_TITLE } from '../src/lib/site';
 
 const VIEWPORTS = [
   { name: 'mobile-390', width: 390, height: 844 },
@@ -1310,6 +1317,89 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(swText).toContain("cache: 'no-cache'");
   });
 
+  test('robots.txt and sitemap.xml serve as real text/XML (never the HTML shell) on the canonical origin', async ({
+    page,
+    request,
+  }) => {
+    const robotsRes = await request.get('/robots.txt');
+    expect(robotsRes.status()).toBe(200);
+    expect(robotsRes.headers()['content-type']).toBe(ROBOTS_TXT_CONTENT_TYPE);
+    const robotsText = await robotsRes.text();
+    expect(robotsText).toBe(buildRobotsTxt());
+    expect(robotsText).toContain('User-agent: *');
+    expect(robotsText).toContain('Allow: /');
+    expect(robotsText).toContain('Sitemap: https://worldjuniors.vercel.app/sitemap.xml');
+    expect(robotsText).not.toMatch(/Disallow/i);
+    expect(robotsText.toLowerCase()).not.toContain('<!doctype html>');
+
+    const sitemapRes = await request.get('/sitemap.xml');
+    expect(sitemapRes.status()).toBe(200);
+    expect(sitemapRes.headers()['content-type']).toBe(SITEMAP_XML_CONTENT_TYPE);
+    const sitemapText = await sitemapRes.text();
+    expect(sitemapText).toBe(buildSitemapXml());
+    expect(sitemapText.toLowerCase()).not.toContain('<!doctype html>');
+
+    // Browser XML parser confirms the sitemap is well-formed and lists only the canonical root.
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+    const parsed = await page.evaluate((xml) => {
+      const doc = new DOMParser().parseFromString(xml, 'application/xml');
+      const ns = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+      return {
+        parseErrors: doc.getElementsByTagName('parsererror').length,
+        rootName: doc.documentElement.localName,
+        rootNs: doc.documentElement.namespaceURI,
+        locs: Array.from(doc.getElementsByTagNameNS(ns, 'loc')).map((el) => el.textContent),
+      };
+    }, sitemapText);
+    expect(parsed).toEqual({
+      parseErrors: 0,
+      rootName: 'urlset',
+      rootNs: 'http://www.sitemaps.org/schemas/sitemap/0.9',
+      locs: ['https://worldjuniors.vercel.app/'],
+    });
+  });
+
+  test('deep links with timezone, day, and window params keep a single canonical link and canonical OG/Twitter URLs after boot', async ({
+    page,
+  }) => {
+    await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&start=0&duration=240');
+    await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
+    await expect(page.getByTestId('results-heading')).toBeVisible();
+
+    const canonical = page.locator('link[rel="canonical"]');
+    await expect(canonical).toHaveCount(1);
+    await expect(canonical).toHaveAttribute('href', 'https://worldjuniors.vercel.app/');
+
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+      'content',
+      'https://worldjuniors.vercel.app/'
+    );
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      'content',
+      'https://worldjuniors.vercel.app/og-card.png'
+    );
+    await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute(
+      'content',
+      'https://worldjuniors.vercel.app/og-card.png'
+    );
+    await expect(page).toHaveTitle(SITE_TITLE);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      'content',
+      SITE_DESCRIPTION
+    );
+
+    const headUrls = await page.evaluate(() =>
+      Array.from(document.head.querySelectorAll('link[href^="http"], meta[content^="http"]')).map(
+        (el) => el.getAttribute('href') ?? el.getAttribute('content') ?? ''
+      )
+    );
+    expect(headUrls.length).toBeGreaterThanOrEqual(4);
+    for (const url of headUrls) {
+      expect(url.startsWith('https://worldjuniors.vercel.app/')).toBe(true);
+      expect(url).not.toContain('?');
+    }
+  });
+
   test('web app manifest metadata, PNG icons, and Subscribe UI controls work across desktop and mobile without em dashes or overflow', async ({
     browser,
     request,
@@ -1357,22 +1447,22 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     const subscribe = page.getByTestId('subscribe-section');
     await expect(subscribe).toBeVisible();
     await expect(page.getByTestId('feed-https-input')).toHaveValue(
-      'https://rink-window.vercel.app/feeds/all.ics'
+      'https://worldjuniors.vercel.app/feeds/all.ics'
     );
     await expect(page.getByTestId('feed-webcal-link')).toHaveAttribute(
       'href',
-      'webcal://rink-window.vercel.app/feeds/all.ics'
+      'webcal://worldjuniors.vercel.app/feeds/all.ics'
     );
     await expect(page.getByTestId('feed-game-count')).toHaveText('29 games');
 
     // Switch scope directly in Subscribe card to Canada
     await page.getByTestId('feed-scope-select').selectOption('can');
     await expect(page.getByTestId('feed-https-input')).toHaveValue(
-      'https://rink-window.vercel.app/feeds/can.ics'
+      'https://worldjuniors.vercel.app/feeds/can.ics'
     );
     await expect(page.getByTestId('feed-webcal-link')).toHaveAttribute(
       'href',
-      'webcal://rink-window.vercel.app/feeds/can.ics'
+      'webcal://worldjuniors.vercel.app/feeds/can.ics'
     );
     await expect(page.getByTestId('feed-game-count')).toHaveText('4 games');
 
@@ -1380,7 +1470,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.getByTestId('nation-select').selectOption('SWE');
     await expect(page.getByTestId('feed-scope-select')).toHaveValue('swe');
     await expect(page.getByTestId('feed-https-input')).toHaveValue(
-      'https://rink-window.vercel.app/feeds/swe.ics'
+      'https://worldjuniors.vercel.app/feeds/swe.ics'
     );
 
     // One-tap HTTPS URL copy updates clipboard, button state, and toast feedback
@@ -1388,7 +1478,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByTestId('feed-copy-btn')).toContainText('URL copied');
     await expect(page.getByTestId('calendar-toast')).toContainText('Feed URL copied for Sweden');
     const copied = await page.evaluate(() => navigator.clipboard.readText());
-    expect(copied).toBe('https://rink-window.vercel.app/feeds/swe.ics');
+    expect(copied).toBe('https://worldjuniors.vercel.app/feeds/swe.ics');
 
     // Spoiler-free client notes and zero forbidden punctuation
     const subscribeText = await subscribe.innerText();
@@ -1465,6 +1555,39 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(cacheInfo.paths).toContain('/manifest.webmanifest');
     expect(cacheInfo.paths.some((p) => p.startsWith('/fonts/'))).toBe(true);
     expect(cacheInfo.paths.some((p) => p.startsWith('/feeds/') || p.endsWith('.ics'))).toBe(false);
+    expect(cacheInfo.paths).not.toContain('/robots.txt');
+    expect(cacheInfo.paths).not.toContain('/sitemap.xml');
+
+    // Crawler files fetched under SW control come straight from the network as text/XML.
+    const crawlerFiles = await page.evaluate(async () => {
+      const results: { path: string; status: number; type: string; text: string }[] = [];
+      for (const p of ['/robots.txt', '/sitemap.xml']) {
+        const res = await fetch(p);
+        results.push({
+          path: p,
+          status: res.status,
+          type: res.headers.get('content-type') ?? '',
+          text: await res.text(),
+        });
+      }
+      // The SW must not have cached them on the way through either.
+      const cachedAfterFetch: string[] = [];
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const req of await cache.keys()) cachedAfterFetch.push(new URL(req.url).pathname);
+      }
+      return { controlled: Boolean(navigator.serviceWorker.controller), results, cachedAfterFetch };
+    });
+    expect(crawlerFiles.controlled).toBe(true);
+    expect(crawlerFiles.cachedAfterFetch).not.toContain('/robots.txt');
+    expect(crawlerFiles.cachedAfterFetch).not.toContain('/sitemap.xml');
+    expect(crawlerFiles.results.map(({ path, status, type }) => ({ path, status, type }))).toEqual([
+      { path: '/robots.txt', status: 200, type: 'text/plain; charset=utf-8' },
+      { path: '/sitemap.xml', status: 200, type: 'application/xml; charset=utf-8' },
+    ]);
+    for (const file of crawlerFiles.results) {
+      expect(file.text.toLowerCase()).not.toContain('<!doctype html>');
+    }
 
     // First offline reload immediately after initial load (no second online navigation)
     await context.setOffline(true);

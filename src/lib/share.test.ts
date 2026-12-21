@@ -14,7 +14,7 @@ import {
 } from './share';
 
 const SHARE_URL =
-  'https://rink-window.vercel.app/?tz=America%2FToronto&day=2026-12-26&start=720&duration=360';
+  'https://worldjuniors.vercel.app/?tz=America%2FToronto&day=2026-12-26&start=720&duration=360';
 
 describe('Plain-text watch-group schedule snippet formatting', () => {
   it('formats a single preliminary game in Edmonton without an arena-time reference and with zero em dashes or middle dots', () => {

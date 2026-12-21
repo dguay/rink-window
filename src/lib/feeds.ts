@@ -4,8 +4,10 @@ import {
   generateMultiGameIcsContent,
   parseIcsEvents,
 } from './ics-core';
+import { SITE_ORIGIN } from './site';
 
-export const CANONICAL_SITE_ORIGIN = 'https://rink-window.vercel.app';
+/** Canonical production origin for feed URLs, derived from the shared `SITE_ORIGIN`. */
+export const CANONICAL_SITE_ORIGIN = SITE_ORIGIN;
 export const FEED_REFRESH_INTERVAL = 'PT12H';
 
 export interface StaticFeedDefinition {

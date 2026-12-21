@@ -37,6 +37,14 @@ Privacy-friendly visitor telemetry uses cookie-free [Vercel Web Analytics](https
 > [!IMPORTANT]
 > Production ingestion needs a one-time manual step: enable **Web Analytics** in the Vercel project dashboard (Project > Analytics > Enable), then redeploy.
 
+The canonical production URL is **https://worldjuniors.vercel.app** (`SITE_ORIGIN` in [`src/lib/site.ts`](./src/lib/site.ts)). Static feed URLs, Open Graph/Twitter metadata, `<link rel="canonical">`, and the build-time `/robots.txt` and `/sitemap.xml` all point at this origin. `vercel.json` serves both crawler files as `text/plain` / `application/xml` (excluded from the SPA rewrite), and the service worker never intercepts them.
+
+Manual post-deploy steps (dashboard only, not automated):
+
+1. Verify `https://worldjuniors.vercel.app` in [Google Search Console](https://search.google.com/search-console) and [Bing Webmaster Tools](https://www.bing.com/webmasters).
+2. Submit `https://worldjuniors.vercel.app/sitemap.xml` in both consoles.
+3. Optionally notify [IndexNow](https://www.indexnow.org/) after significant updates.
+
 ## Schedule Attribution
 
 Official schedule data verified against the [IIHF 2027 World Junior Championship](https://www.iihf.com/en/events/2027/wm20) and [Hockey Canada Schedule](https://www.hockeycanada.ca/en-ca/team-canada/men/junior/2026-27/world-championship/stats/schedule).

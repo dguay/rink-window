@@ -3,6 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
 import { buildAllStaticFeeds } from '../src/lib/feeds';
+import {
+  buildSeoStaticFiles,
+  CRAWLER_FILE_PATHS,
+  SEO_FILE_CACHE_CONTROL,
+  type SeoStaticFile,
+} from '../src/lib/seo';
 
 export const VERCEL_INSIGHTS_SCRIPT_PATH = '/_vercel/insights/script.js';
 
@@ -36,7 +42,8 @@ export function buildServiceWorkerSource(
         !url.startsWith('/_vercel/') &&
         !url.endsWith('.ics') &&
         url !== '/sw.js' &&
-        url !== '/index.html'
+        url !== '/index.html' &&
+        !CRAWLER_FILE_PATHS.includes(url)
     )
     .sort();
 
@@ -48,6 +55,8 @@ const APP_SHELL_URL = '/';
 const SHELL_CACHE = ${JSON.stringify(shellCache)};
 const FEED_CACHE = ${JSON.stringify(feedCache)};
 const PRECACHE_URLS = ${JSON.stringify(uniqueUrls, null, 2)};
+// Crawler files (robots.txt, sitemap.xml) always go straight to the network.
+const NETWORK_ONLY_PATHS = ${JSON.stringify([...CRAWLER_FILE_PATHS])};
 
 function isFeedRequest(pathname) {
   return pathname.startsWith('/feeds/') || pathname.endsWith('.ics');
@@ -110,6 +119,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname === '/sw.js') return;
+  if (NETWORK_ONLY_PATHS.includes(url.pathname)) return;
 
   // Analytics bypasses every cache: network-only, never stored. Offline, answer with an
   // empty 204 so a missing analytics script never surfaces as a page load error.
@@ -194,10 +204,30 @@ self.addEventListener('fetch', (event) => {
 `;
 }
 
+type MiddlewareResponse = {
+  statusCode: number;
+  setHeader(name: string, value: string): unknown;
+  end(body?: string | Buffer): unknown;
+};
+
+function sendSeoFile(res: MiddlewareResponse, file: SeoStaticFile, body: string | Buffer) {
+  res.statusCode = 200;
+  res.setHeader('Content-Type', file.contentType);
+  res.setHeader('Cache-Control', SEO_FILE_CACHE_CONTROL);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.end(body);
+}
+
 function attachDevFeedMiddleware(server: ViteDevServer) {
   const feedsByPath = new Map(buildAllStaticFeeds().map((f) => [f.path, f.content]));
+  const seoFilesByPath = new Map(buildSeoStaticFiles().map((f) => [f.path, f]));
   server.middlewares.use((req, res, next) => {
     const pathname = (req.url ?? '').split('?')[0];
+    const seoFile = seoFilesByPath.get(pathname);
+    if (seoFile) {
+      sendSeoFile(res, seoFile, seoFile.content);
+      return;
+    }
     if (pathname.startsWith('/feeds/') || pathname.endsWith('.ics')) {
       const content = feedsByPath.get(pathname);
       if (content) {
@@ -221,6 +251,7 @@ function attachDevFeedMiddleware(server: ViteDevServer) {
 }
 
 function attachPreviewHeaderMiddleware(server: PreviewServer, outDir: string) {
+  const seoFilesByPath = new Map(buildSeoStaticFiles().map((f) => [f.path, f]));
   server.middlewares.use((req, res, next) => {
     const rawUrl = req.url ?? '';
     const queryIdx = rawUrl.indexOf('?');
@@ -248,6 +279,20 @@ function attachPreviewHeaderMiddleware(server: PreviewServer, outDir: string) {
       }
       res.statusCode = pathname.startsWith('/_vercel/insights/') ? 204 : 404;
       res.end();
+      return;
+    }
+
+    // Mirror vercel.json: crawler files bypass the SPA fallback with text/XML content types.
+    const seoFile = seoFilesByPath.get(pathname);
+    if (seoFile) {
+      const builtFile = path.join(path.resolve(outDir), seoFile.fileName);
+      if (fs.existsSync(builtFile) && fs.statSync(builtFile).isFile()) {
+        sendSeoFile(res, seoFile, fs.readFileSync(builtFile));
+      } else {
+        res.statusCode = 404;
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.end('Not found');
+      }
       return;
     }
 
@@ -310,13 +355,27 @@ export function staticPublishPlugin(): Plugin {
         });
       }
 
+      // 1b. Emit crawler files (robots.txt, sitemap.xml) from the canonical origin
+      for (const seoFile of buildSeoStaticFiles()) {
+        this.emitFile({
+          type: 'asset',
+          fileName: seoFile.fileName,
+          source: seoFile.content,
+        });
+      }
+
       // 2. Collect app shell + emitted JS/CSS assets + self-hosted fonts + manifest/icons
-      //    Explicitly exclude static .ics feeds from precache.
+      //    Explicitly exclude static .ics feeds and crawler files from precache.
       const bundleAssetUrls: string[] = [];
       const hash = createHash('sha256');
 
       for (const fileName of Object.keys(bundle).sort()) {
-        if (fileName.startsWith('feeds/') || fileName.endsWith('.ics') || fileName === 'sw.js') {
+        if (
+          fileName.startsWith('feeds/') ||
+          fileName.endsWith('.ics') ||
+          fileName === 'sw.js' ||
+          CRAWLER_FILE_PATHS.includes(`/${fileName}`)
+        ) {
           continue;
         }
         // Precache '/' as the clean-URL app shell instead of '/index.html' (308 on Vercel cleanUrls),
