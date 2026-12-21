@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
 import { buildAllStaticFeeds } from '../src/lib/feeds';
+import { injectPrerenderedHtml } from '../src/lib/prerender';
 import {
   buildSeoStaticFiles,
   CRAWLER_FILE_PATHS,
@@ -343,6 +344,14 @@ export function staticPublishPlugin(): Plugin {
     },
     configurePreviewServer(server) {
       attachPreviewHeaderMiddleware(server, outDir);
+    },
+    transformIndexHtml: {
+      // Runs after Vite has injected the hashed JS/CSS, in dev and build alike, so the served
+      // index.html carries the crawlable schedule overview and JSON-LD on first byte.
+      order: 'post',
+      handler(html) {
+        return injectPrerenderedHtml(html);
+      },
     },
     generateBundle(_options, bundle) {
       // 1. Emit all validated RFC 5545 static feeds

@@ -39,6 +39,8 @@ Privacy-friendly visitor telemetry uses cookie-free [Vercel Web Analytics](https
 
 The canonical production URL is **https://worldjuniors.vercel.app** (`SITE_ORIGIN` in [`src/lib/site.ts`](./src/lib/site.ts)). Static feed URLs, Open Graph/Twitter metadata, `<link rel="canonical">`, and the build-time `/robots.txt` and `/sitemap.xml` all point at this origin. `vercel.json` serves both crawler files as `text/plain` / `application/xml` (excluded from the SPA rewrite), and the service worker never intercepts them.
 
+At build time (and in `vite dev`), `transformIndexHtml` in `vite/staticPublishPlugin.ts` pre-renders crawlable content into `index.html` from `src/data/schedule.ts` via the pure generators in [`src/lib/prerender.ts`](./src/lib/prerender.ts): a spoiler-free schedule overview inside `#root` (dates, both venues, all 10 nations, and all 29 puck drops in arena time and UTC) plus one schema.org JSON-LD `@graph` in `<head>` (`WebApplication`, the tournament `SportsEvent`, and 29 game `SportsEvent`s). Crawlers and no-JS readers see the overview; with JavaScript, a head script hides it before first paint and React's `createRoot` replaces it on mount. Do not hand-edit schedule text into `index.html`.
+
 Manual post-deploy steps (dashboard only, not automated):
 
 1. Verify `https://worldjuniors.vercel.app` in [Google Search Console](https://search.google.com/search-console) and [Bing Webmaster Tools](https://www.bing.com/webmasters).

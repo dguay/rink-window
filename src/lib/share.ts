@@ -1,4 +1,5 @@
-import { TOURNAMENT_META, type TournamentGame } from '../data/schedule';
+import { TOURNAMENT_META } from '../data/schedule';
+import { getGameMatchupDisplay } from './matchup';
 import {
   formatArenaReference,
   formatWindowRange,
@@ -7,11 +8,7 @@ import {
   type LocalTournamentDay,
 } from './time';
 
-export interface GameMatchupDisplay {
-  headline: string;
-  stage: string;
-  bracketNote: string | null;
-}
+export { getGameMatchupDisplay, type GameMatchupDisplay } from './matchup';
 
 export function getGameMidnightCue(view: LocalGameView): string | null {
   if (view.crossesFromArenaDate) {
@@ -24,37 +21,6 @@ export function getGameMidnightCue(view: LocalGameView): string | null {
     return 'Finishes past midnight';
   }
   return null;
-}
-
-export function getGameMatchupDisplay(game: TournamentGame): GameMatchupDisplay {
-  if (game.round === 'Quarterfinal') {
-    return {
-      headline: `${game.stageLabel} (Teams TBD)`,
-      stage: 'Playoff',
-      bracketNote: 'Teams set after Dec 31 standings',
-    };
-  }
-  if (game.round === 'Semifinal') {
-    return {
-      headline: `${game.stageLabel} (Teams TBD)`,
-      stage: 'Playoff',
-      bracketNote: 'Quarterfinal winners (reseeded Jan 2)',
-    };
-  }
-  if (game.round === 'Relegation') {
-    return {
-      headline: `${game.away.name} vs ${game.home.name}`,
-      stage: game.stageLabel,
-      bracketNote:
-        game.away.bracketNote ??
-        'Fifth in Group A vs fifth in Group B (winner stays in Top Division)',
-    };
-  }
-  return {
-    headline: `${game.away.name} vs ${game.home.name}`,
-    stage: game.stageLabel,
-    bracketNote: null,
-  };
 }
 
 export interface GameSnippetOptions {

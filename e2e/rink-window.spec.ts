@@ -7,6 +7,8 @@ import {
   ROBOTS_TXT_CONTENT_TYPE,
   SITEMAP_XML_CONTENT_TYPE,
 } from '../src/lib/seo';
+import { GAMES, TEAMS } from '../src/data/schedule';
+import { PRERENDER_JS_CLASS, PRERENDER_OVERVIEW_ID } from '../src/lib/prerender';
 import { SITE_DESCRIPTION, SITE_TITLE } from '../src/lib/site';
 
 const VIEWPORTS = [
@@ -2165,4 +2167,178 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByTestId('live-countdown')).toHaveCount(0);
     await expect(page.getByTestId('timeline-now-marker')).toHaveCount(0);
   });
+});
+
+test.describe('pre-rendered crawlable schedule and JSON-LD (#20)', () => {
+  type LdNode = Record<string, unknown>;
+
+  test('raw / response (no JavaScript) carries the schedule overview for all 29 games, 10 nations, and parseable JSON-LD', async ({
+    request,
+  }) => {
+    const res = await request.get('/');
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toContain('text/html');
+    const html = await res.text();
+
+    const head = html.slice(0, html.indexOf('</head>'));
+    const rootStart = html.indexOf('<div id="root">');
+    expect(rootStart).toBeGreaterThan(head.length);
+    const overviewHtml = html.slice(rootStart, html.indexOf('</section>', rootStart));
+    expect(overviewHtml).toContain(`<section id="${PRERENDER_OVERVIEW_ID}"`);
+    const text = overviewHtml
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ');
+
+    expect(text).toContain('2027 IIHF World Junior Championship');
+    expect(text).toContain('Dec 26, 2026 to Jan 5, 2027');
+    expect(text).toContain('Rogers Place');
+    expect(text).toContain('Marchant Crane Centrium');
+    expect(text).toContain('Edmonton');
+    expect(text).toContain('Red Deer');
+    for (const team of Object.values(TEAMS)) expect(text, team.name).toContain(team.name);
+
+    const rows = overviewHtml.match(/<tr id="game-g\d{2}">[\s\S]*?<\/tr>/g) ?? [];
+    expect(rows).toHaveLength(29);
+    for (const game of GAMES) {
+      const row = rows.find((r) => r.startsWith(`<tr id="game-${game.id}">`));
+      expect(row, game.id).toBeDefined();
+      expect(row).toContain(`<td>${game.gameNumber}</td>`);
+      expect(row).toContain(game.stageLabel);
+      expect(row).toContain(game.arenaTimeLabel);
+      expect(row).toContain(game.venue.arena);
+      expect(row).toContain(`<time datetime="${game.utcStart}">`);
+    }
+
+    const blocks = [
+      ...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g),
+    ].map((m) => m[1]);
+    expect(blocks.length).toBeGreaterThanOrEqual(1);
+    const nodes: LdNode[] = [];
+    for (const block of blocks) {
+      const parsed = JSON.parse(block) as LdNode;
+      expect(parsed['@context']).toBe('https://schema.org');
+      nodes.push(...((parsed['@graph'] as LdNode[] | undefined) ?? [parsed]));
+    }
+    expect(nodes.filter((n) => n['@type'] === 'WebApplication')).toHaveLength(1);
+    const tournament = nodes.find((n) => n['@id'] === 'https://worldjuniors.vercel.app/#tournament');
+    expect(tournament?.['@type']).toBe('SportsEvent');
+    const games = nodes.filter(
+      (n) =>
+        n['@type'] === 'SportsEvent' &&
+        String(n['@id']).startsWith('https://worldjuniors.vercel.app/#game-')
+    );
+    expect(games).toHaveLength(29);
+    for (const game of GAMES) {
+      const event = games.find(
+        (e) => e['@id'] === `https://worldjuniors.vercel.app/#game-${game.id}`
+      );
+      expect(event?.startDate).toBe(game.utcStart);
+      expect(Date.parse(String(event?.endDate)) - Date.parse(game.utcStart)).toBe(
+        game.durationMinutes * 60_000
+      );
+    }
+  });
+
+  test('without JavaScript the overview is the readable page', async ({ browser }) => {
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+    await page.goto('/');
+    const overview = page.locator(`#${PRERENDER_OVERVIEW_ID}`);
+    await expect(overview).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: '2027 IIHF World Junior Championship schedule' })
+    ).toBeVisible();
+    await expect(overview.locator('tbody tr')).toHaveCount(29);
+    await expect(overview.locator('tbody time').first()).toBeVisible();
+    await context.close();
+  });
+
+  for (const vp of VIEWPORTS) {
+    for (const theme of THEMES) {
+      test(`React mounts over the pre-rendered overview with no flash, shift, or console noise (${vp.name}, ${theme})`, async ({
+        page,
+      }) => {
+        const messages: string[] = [];
+        page.on('console', (msg) => {
+          if (msg.type() === 'error' || msg.type() === 'warning') {
+            messages.push(`${msg.type()}: ${msg.text()}`);
+          }
+        });
+        page.on('pageerror', (err) => messages.push(`pageerror: ${String(err)}`));
+
+        // Record the overview's rendered state while the document is still being parsed and
+        // before React mounts, to prove it never takes up space or paints.
+        await page.addInitScript(
+          ({ overviewId }) => {
+            const probe = {
+              seen: false,
+              maxHeight: 0,
+              displays: [] as string[],
+              interactive: null as null | { present: boolean; display: string; htmlClass: string },
+            };
+            (window as unknown as { __overviewProbe: typeof probe }).__overviewProbe = probe;
+            const sample = () => {
+              const el = document.getElementById(overviewId);
+              if (!el) return;
+              probe.seen = true;
+              const display = getComputedStyle(el).display;
+              if (!probe.displays.includes(display)) probe.displays.push(display);
+              probe.maxHeight = Math.max(probe.maxHeight, el.getBoundingClientRect().height);
+            };
+            new MutationObserver(sample).observe(document, { childList: true, subtree: true });
+            document.addEventListener('readystatechange', () => {
+              if (document.readyState !== 'interactive') return;
+              const el = document.getElementById(overviewId);
+              probe.interactive = {
+                present: Boolean(el),
+                display: el ? getComputedStyle(el).display : '',
+                htmlClass: document.documentElement.className,
+              };
+              sample();
+            });
+          },
+          { overviewId: PRERENDER_OVERVIEW_ID }
+        );
+
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.goto(`/?tz=America/Edmonton&day=2026-12-26&theme=${theme}`);
+        await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
+        await expect(page.getByTestId('results-heading')).toBeVisible();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+
+        // createRoot replaced the overview: nothing left in the DOM or the accessibility tree.
+        await expect(page.locator(`#${PRERENDER_OVERVIEW_ID}`)).toHaveCount(0);
+        await expect(
+          page.getByRole('heading', { name: '2027 IIHF World Junior Championship schedule' })
+        ).toHaveCount(0);
+
+        const probe = await page.evaluate(
+          () => (window as unknown as { __overviewProbe: unknown }).__overviewProbe
+        );
+        expect(probe).toEqual({
+          seen: true,
+          maxHeight: 0,
+          displays: ['none'],
+          interactive: {
+            present: true,
+            display: 'none',
+            htmlClass: expect.stringContaining(PRERENDER_JS_CLASS),
+          },
+        });
+
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        );
+        expect(overflow).toBeLessThanOrEqual(1);
+
+        // Let late warnings (e.g. unused preloads) surface before asserting a clean console.
+        await page.waitForTimeout(3500);
+        expect(messages).toEqual([]);
+      });
+    }
+  }
 });
