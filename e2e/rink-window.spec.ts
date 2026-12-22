@@ -12,6 +12,7 @@ import { PRERENDER_JS_CLASS, PRERENDER_OVERVIEW_ID } from '../src/lib/prerender'
 import { SITE_DESCRIPTION, SITE_TITLE } from '../src/lib/site';
 import { LANDING_PAGE_PATHS } from '../src/lib/landingRoutes';
 import { getStaticFeedDefinitions } from '../src/lib/feeds';
+import { createTimelineScale } from '../src/lib/timelineScale';
 
 const VIEWPORTS = [
   { name: 'mobile-390', width: 390, height: 844 },
@@ -19,6 +20,9 @@ const VIEWPORTS = [
 ] as const;
 
 const THEMES = ['dark', 'light'] as const;
+
+/** Opening day in Edmonton starts at noon, so its empty night is folded up to 10 AM. */
+const openingScale = createTimelineScale(600);
 
 test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', () => {
   for (const vp of VIEWPORTS) {
@@ -276,9 +280,11 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByTestId('game-card-g01')).toBeVisible();
     await expect(page.getByTestId('game-card-g02')).toHaveCount(0);
 
-    // Switch to 2.5h (150m): ArrowRight jumps to G02, then ArrowLeft immediately returns to G01
-    await page.getByRole('button', { name: '2.5h window' }).click();
+    // Shrink to the 2.5h (150m) floor: ArrowRight jumps to G02, then ArrowLeft immediately returns to G01
+    await page.getByRole('button', { name: '3h window' }).click();
     await sled.focus();
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press('[');
+    await expect(page).toHaveURL(/duration=150/);
     await page.keyboard.press('ArrowRight');
     await expect(page.getByTestId('game-card-g02')).toBeVisible();
     await page.keyboard.press('ArrowLeft');
@@ -332,7 +338,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByTestId('window-readout')).toHaveText('Rest day (Fri, Jan 1)');
     const durationBtns = page.locator('.duration-btn');
     const count = await durationBtns.count();
-    expect(count).toBeGreaterThanOrEqual(5);
+    expect(count).toBe(4);
     for (let i = 0; i < count; i += 1) {
       await expect(durationBtns.nth(i)).toBeDisabled();
     }
@@ -470,12 +476,12 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     });
     expect(focusInsideDrawer).toBe(true);
 
-    // Drawer must not overlap the rink surface
+    // Drawer must not overlap the rink surface: it opens under its trigger in the rink footer
     const drawerBox = await drawer.boundingBox();
     const rinkBox = await page.getByTestId('rink-surface').boundingBox();
     expect(drawerBox).not.toBeNull();
     expect(rinkBox).not.toBeNull();
-    expect(drawerBox!.y + drawerBox!.height).toBeLessThanOrEqual(rinkBox!.y + 1);
+    expect(drawerBox!.y).toBeGreaterThanOrEqual(rinkBox!.y + rinkBox!.height - 1);
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth
@@ -601,13 +607,16 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(undoBtn).toHaveCount(0);
   });
 
-  test('team highlight SWE off-day cue jumps to next SWE game, clears cleanly, and never dims TBD playoff day', async ({
+  test('team link on an explicit off-day stays there with a cue that jumps to the next SWE game, clears cleanly, and never dims TBD playoff day', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
-    await page.goto('/?tz=America/Edmonton&day=2026-12-28&theme=light');
+    await page.goto('/?tz=America/Edmonton&day=2026-12-28&team=SWE&theme=light');
 
-    await page.getByTestId('nation-select').selectOption('SWE');
+    await expect(page.locator('[data-day-key="2026-12-28"]')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
     await expect(page.getByTestId('nation-offday-cue')).toContainText('Sweden');
     await expect(page.locator('[data-day-key="2027-01-02"]')).not.toHaveAttribute(
       'data-nation-dim',
@@ -756,7 +765,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(toast).toHaveCount(0);
   });
 
-  test('smooth 2.5h shrink, All-mode puck Undo via z key, ? Guide shortcut, and skip link target', async ({
+  test('smooth 3h shrink, All-mode puck Undo via z key, ? Guide shortcut, and skip link target', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
@@ -764,8 +773,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     await expect(page.locator('.skip-link')).toHaveAttribute('href', '#matching-games');
 
-    // Smooth 2.5h shrink keeps G01 matched without triggering magnetic snap feedback
-    await page.getByRole('button', { name: '2.5h window' }).click();
+    // Smooth 3h shrink keeps G01 matched without triggering magnetic snap feedback
+    await page.getByRole('button', { name: '3h window' }).click();
     await expect(page.getByTestId('game-card-g01')).toBeVisible();
     await expect(page.getByTestId('snap-feedback')).not.toHaveAttribute('data-snapped', 'true');
 
@@ -789,7 +798,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByTestId('rink-help-popover')).toHaveCount(0);
   });
 
-  test('mobile 390px has zero overlapping ::before hit aprons, compact 6h axis, and SVK/SWE inside rink bounds', async ({
+  test('mobile 390px has zero overlapping ::before hit aprons, compact axis, and SVK/SWE inside rink bounds', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -1018,7 +1027,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await ctx.close();
   });
 
-  test('polish regressions: uniform topbar control height, active off-day tab indicator, and full-width mobile rest share action', async ({
+  test('polish regressions: uniform topbar control height, active off-day tab indicator, and full-width mobile rest-day actions', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
@@ -1051,9 +1060,10 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.goto('/?tz=America/Edmonton&day=2027-01-01&theme=light');
 
     const restShareSpan = await page.evaluate(() => {
-      const btn = document.querySelector('[data-testid="share-view-btn"]')!.getBoundingClientRect();
+      const share = document.querySelector('[data-testid="share-menu-btn"]')!.getBoundingClientRect();
+      const guide = document.querySelector('[data-testid="rink-help-btn"]')!.getBoundingClientRect();
       const row = document.querySelector('.rink-quick-actions')!.getBoundingClientRect();
-      return Math.abs(row.width - btn.width);
+      return Math.abs(share.left - row.left) + Math.abs(row.right - guide.right);
     });
     expect(restShareSpan).toBeLessThanOrEqual(2);
   });
@@ -1093,8 +1103,9 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(toast).toContainText('Schedule snippet copied for Canada vs Switzerland');
 
     // 2. Copy active multi-game window snippet (4 games, Sweden pinned first)
-    await page.getByTestId('copy-window-btn').click();
-    await expect(page.getByTestId('copy-window-btn')).toContainText('Plan copied');
+    await page.getByTestId('share-menu-btn').click();
+    await page.getByRole('menuitem', { name: 'Copy text plan' }).click();
+    await expect(page.getByTestId('share-menu-btn')).toContainText('Plan copied');
     await expect(toast).toContainText('Watch plan copied for 4 games');
 
     const copiedTexts = await page.evaluate(
@@ -1125,7 +1136,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.evaluate(() => {
       (window as unknown as { __failClipboard: boolean }).__failClipboard = true;
     });
-    await page.getByTestId('copy-window-btn').click();
+    await page.getByTestId('share-menu-btn').click();
+    await page.getByRole('menuitem', { name: 'Copy text plan' }).click();
 
     await expect(toast).toHaveAttribute('role', 'alert');
     await expect(toast).toHaveAttribute('data-tone', 'warning');
@@ -1138,6 +1150,29 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     await page.keyboard.press('Escape');
     await expect(fallbackPanel).toHaveCount(0);
+
+    // The link has the same manual fallback, then copies for real once the clipboard is back
+    await page.getByTestId('share-menu-btn').click();
+    await page.getByRole('menuitem', { name: 'Copy link' }).click();
+    await expect(fallbackPanel).toBeVisible();
+    const linkText = await page.getByTestId('snippet-fallback-textarea').inputValue();
+    expect(Object.fromEntries(new URL(linkText).searchParams)).toMatchObject({
+      tz: 'Europe/Stockholm',
+      day: '2026-12-27',
+      start: '0',
+      duration: '1440',
+      team: 'SWE',
+    });
+    await page.evaluate(() => {
+      (window as unknown as { __failClipboard: boolean }).__failClipboard = false;
+    });
+    await page.getByTestId('share-menu-btn').click();
+    await page.getByRole('menuitem', { name: 'Copy link' }).click();
+    await expect(page.getByTestId('share-menu-btn')).toContainText('Link copied');
+    await expect(fallbackPanel).toHaveCount(0);
+    expect(
+      await page.evaluate(() => (window as unknown as { __copiedTexts: string[] }).__copiedTexts.at(-1))
+    ).toBe(linkText);
   });
 
   test('Print schedule invokes window.print and renders compact high-contrast multi-day sheet for all 29 games or highlighted nation in dark mode', async ({
@@ -2144,18 +2179,18 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(nowMarker).toHaveAttribute('data-minutes', '795');
     await expect(nowMarker).toHaveAttribute('data-time-label', '1:15 PM');
 
-    // Verify exact pixel alignment on the 24-hour track and reduced-motion compliance
-    const markerMetrics = await page.evaluate(() => {
+    // Verify exact pixel alignment on the mapped track and reduced-motion compliance
+    const markerMetrics = await page.evaluate((expectedPercent) => {
       const track = document.querySelector('.rink-track')!.getBoundingClientRect();
       const marker = document.querySelector('[data-testid="timeline-now-marker"]')!.getBoundingClientRect();
       const nowDotAnim = window.getComputedStyle(document.querySelector('.rink-now-dot')!).animationName;
       const markerCenterX = marker.left + marker.width / 2;
-      const expectedCenterX = track.left + (795 / 1440) * track.width;
+      const expectedCenterX = track.left + (expectedPercent / 100) * track.width;
       return {
         deltaPx: Math.abs(markerCenterX - expectedCenterX),
         nowDotAnim,
       };
-    });
+    }, openingScale.toPercent(795));
     expect(markerMetrics.deltaPx).toBeLessThanOrEqual(2);
     expect(markerMetrics.nowDotAnim).toBe('none');
 
@@ -2197,6 +2232,396 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByTestId('game-card-g28')).toBeVisible();
     await expect(page.getByTestId('live-countdown')).toHaveCount(0);
     await expect(page.getByTestId('timeline-now-marker')).toHaveCount(0);
+  });
+});
+
+test.describe('rink framing, rail grips, share menu and nation auto-jump (#25)', () => {
+  const OPENING = '/?tz=America/Edmonton&day=2026-12-26&theme=light';
+
+  /** Real hit boxes (a centered ::before apron included) of everything a visitor can press in the rink. */
+  const readHitBoxes = (page: Page) =>
+    page.evaluate(() => {
+      const names = ['.duration-btn', '.resize-grip', '.puck-marker', '.rink-footer-row button', '.rink-rest-btn', '.nation-jump-btn'];
+      return [...document.querySelectorAll<HTMLElement>(names.join(','))].map((el) => {
+        const r = el.getBoundingClientRect();
+        const apron = window.getComputedStyle(el, '::before');
+        const has = apron.content !== 'none' && apron.position === 'absolute';
+        const width = Math.max(r.width, has ? parseFloat(apron.width) : 0);
+        const height = Math.max(r.height, has ? parseFloat(apron.height) : 0);
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        return {
+          name: `${el.className} ${el.dataset.testid ?? el.dataset.gameId ?? el.textContent}`,
+          left: cx - width / 2,
+          right: cx + width / 2,
+          top: cy - height / 2,
+          bottom: cy + height / 2,
+        };
+      });
+    });
+
+  type Box = { name: string; left: number; right: number; top: number; bottom: number };
+  const overlapping = (boxes: Box[]) =>
+    boxes.flatMap((a, i) =>
+      boxes
+        .slice(i + 1)
+        .filter(
+          (b) =>
+            Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+            Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5
+        )
+        .map((b) => `${a.name} x ${b.name}`)
+    );
+
+  const dragBy = async (page: Page, testId: string, dx: number, release = true) => {
+    const box = (await page.getByTestId(testId).boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y, { steps: 8 });
+    if (release) await page.mouse.up();
+  };
+
+  const windowParams = (page: Page) => {
+    const params = new URL(page.url()).searchParams;
+    return ['day', 'start', 'duration'].map((key) => params.get(key)).join(' ');
+  };
+
+  for (const vp of VIEWPORTS) {
+    test(`a day without a morning puck drop folds its night: games fill the sheet and ticks stay true (${vp.name})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto(OPENING);
+      await expect(page.getByTestId('rink-fold')).toHaveText('Quiet until 10 AM');
+
+      const sheet = await page.evaluate(() => {
+        const track = document.querySelector('.rink-track')!.getBoundingClientRect();
+        const percent = (x: number) => ((x - track.left) / track.width) * 100;
+        const trails = [...document.querySelectorAll('.puck-duration-trail')].map((el) =>
+          el.getBoundingClientRect()
+        );
+        return {
+          span: percent(Math.max(...trails.map((t) => t.right))) - percent(Math.min(...trails.map((t) => t.left))),
+          foldEnd: percent(document.querySelector('.rink-fold')!.getBoundingClientRect().right),
+          ticks: [...document.querySelectorAll<HTMLElement>('.rink-axis-tick')]
+            .map((el) => ({ el, r: el.getBoundingClientRect() }))
+            .filter(({ r }) => r.width > 0)
+            .map(({ el, r }) => ({
+              hour: Number(el.dataset.hour),
+              percent: percent(r.left + r.width / 2),
+              left: r.left,
+              right: r.right,
+            })),
+          pucks: [...document.querySelectorAll<HTMLElement>('.puck-marker')].map((el) => {
+            const r = el.getBoundingClientRect();
+            return percent(r.left + r.width / 2);
+          }),
+        };
+      });
+      expect(sheet.span).toBeGreaterThan(60);
+      expect(sheet.foldEnd).toBeCloseTo(10, 0);
+      expect(sheet.ticks.length).toBeGreaterThanOrEqual(5);
+      expect([sheet.ticks[0].hour, sheet.ticks.at(-1)!.hour]).toEqual([0, 24]);
+      sheet.ticks.forEach((tick, i) => {
+        expect(Math.abs(tick.percent - openingScale.toPercent(tick.hour * 60))).toBeLessThan(0.5);
+        if (i > 0) expect(tick.left).toBeGreaterThan(sheet.ticks[i - 1].right + 2);
+      });
+      [720, 870, 1020, 1170].forEach((minute, i) => {
+        expect(Math.abs(sheet.pucks[i] - openingScale.toPercent(minute))).toBeLessThan(0.5);
+      });
+
+      // After-midnight games keep the plain 24-hour scale, and all of them are on the sheet.
+      await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&theme=light');
+      await expect(page.getByTestId('rink-fold')).toHaveCount(0);
+      await expect(page.locator('.puck-marker')).toHaveCount(4);
+    });
+
+    test(`grips never touch a puck or label, by default or with a puck on the window edge (${vp.name})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      for (const query of [
+        'tz=America/Edmonton&day=2026-12-26',
+        'tz=America/Edmonton&day=2026-12-26&start=720&duration=150',
+        'tz=America/Edmonton&day=2027-01-02&start=600&duration=270',
+        'tz=Europe/Stockholm&day=2026-12-27&start=0&duration=150',
+        'tz=Europe/Stockholm&day=2026-12-27&start=1140&duration=300',
+      ]) {
+        await page.goto(`/?${query}&theme=light`);
+        await page.evaluate(() => document.fonts.ready);
+        const { grips, others } = await page.evaluate(() => {
+          const boxes = (selector: string) =>
+            [...document.querySelectorAll(selector)]
+              .map((el) => {
+                const { left, right, top, bottom } = el.getBoundingClientRect();
+                return { name: `${el.className} ${el.textContent}`, left, right, top, bottom };
+              })
+              .filter((b) => b.right > b.left);
+          return {
+            grips: boxes('.resize-grip'),
+            others: boxes('.puck-disc, .puck-label, .puck-matchup-mini'),
+          };
+        });
+        const pucks = (await readHitBoxes(page)).filter((b) => b.name.startsWith('puck-marker'));
+        expect(grips).toHaveLength(2);
+        for (const grip of grips) {
+          expect(grip.right - grip.left).toBeGreaterThanOrEqual(44);
+          expect(grip.bottom - grip.top).toBeGreaterThanOrEqual(44);
+          for (const other of [...others, ...pucks]) {
+            expect(overlapping([grip, other]), query).toEqual([]);
+          }
+        }
+        expect(overlapping(others.filter((b) => !b.name.startsWith('puck-disc'))), query).toEqual([]);
+      }
+    });
+  }
+
+  test('dragging and resizing follow the pointer through the fold, reach midnight, and keep the 2.5h floor', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto(OPENING);
+    await expect(page).toHaveURL(/start=675&duration=240/);
+    const track = (await page.locator('.rink-track').boundingBox())!;
+    const px = (from: number, to: number) =>
+      ((openingScale.toPercent(to) - openingScale.toPercent(from)) / 100) * track.width;
+
+    // End grip: 3:15 PM to 5:15 PM lands on the same mapped position, and the edge is under the pointer.
+    await dragBy(page, 'resize-right', px(915, 1035));
+    await expect(page).toHaveURL(/start=675&duration=360/);
+    await expect(page.getByTestId('window-readout')).toContainText('11:15 AM to 5:15 PM');
+
+    // Start grip crosses into the folded hours and reaches midnight.
+    await dragBy(page, 'resize-left', px(675, 300));
+    await expect(page).toHaveURL(/start=300&duration=735/);
+    await dragBy(page, 'resize-left', -200);
+    await expect(page).toHaveURL(/start=0&duration=1035/);
+
+    // Pushing one edge past the other stops at 150 minutes.
+    await page.goto(OPENING);
+    await dragBy(page, 'resize-right', -400);
+    await expect(page).toHaveURL(/start=720&duration=150/); // 11:15 AM fits nothing, so it snaps on release
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&start=720&duration=150');
+    await expect(page.getByTestId('window-readout')).toContainText('12:00 PM to 2:30 PM');
+    await expect(page.locator('.duration-btn[aria-pressed="true"]')).toHaveCount(0);
+  });
+
+  test('edge times show only while adjusting, by pointer or keyboard, and stay inside the page at both ends', async ({
+    page,
+  }) => {
+    for (const vp of VIEWPORTS) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&start=0&duration=240&theme=light');
+      const start = page.getByTestId('resize-left');
+      const end = page.getByTestId('resize-right');
+      await expect(start).toHaveText('');
+
+      await dragBy(page, 'resize-right', 40, false);
+      await expect(start).toHaveText('12:00 AM');
+      const readout = await page.getByTestId('window-readout').innerText();
+      expect(readout).toContain(`12:00 AM to ${await end.innerText()}`);
+      await page.mouse.up();
+      await expect(end).toHaveText('');
+
+      for (const [query, key, left, right] of [
+        ['start=0&duration=240', '[', '12:00 AM', '3:30 AM'],
+        ['start=1185&duration=240', 'ArrowRight', '8:00 PM', '12:00 AM'],
+      ]) {
+        await page.goto(`/?tz=Europe/Stockholm&day=2026-12-28&${query}&theme=light`);
+        await page.getByTestId('window-sled').focus();
+        await page.keyboard.press(key);
+        await expect(start).toHaveText(left);
+        await expect(end).toHaveText(right);
+        await expect(page.getByTestId('window-readout')).toContainText(`${left} to ${right}`);
+        await page.waitForTimeout(700); // the window springs into place
+        const clipped = await page.evaluate(() =>
+          [...document.querySelectorAll('.resize-grip-tab')].filter((tab) => {
+            const r = tab.getBoundingClientRect();
+            const deck = document.querySelector('.rink-deck')!.getBoundingClientRect();
+            const top = document.elementFromPoint(r.left + 2, r.top + r.height / 2);
+            const far = document.elementFromPoint(r.right - 2, r.top + r.height / 2);
+            return r.left < deck.left || r.right > deck.right || !tab.contains(top) || !tab.contains(far);
+          }).length
+        );
+        expect(clipped).toBe(0);
+      }
+      await page.getByTestId('share-menu-btn').focus();
+      await expect(start).toHaveText('');
+    }
+  });
+
+  test('header and footer stay quiet: four presets, plain fit rule, no default count, Undo named per pointer', async ({
+    page,
+    browser,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto(OPENING);
+    await expect(page.locator('.duration-btn')).toHaveText(['3h', '4h', '6h', 'All']);
+    await expect(page.locator('.rink-deck-header')).toContainText('Full 2.5h games only');
+    await expect(page.locator('.rink-deck-header')).not.toContainText('Guide');
+    await expect(page.getByTestId('snap-feedback')).toBeEmpty();
+    await expect(page.getByTestId('fit-status')).toHaveText('1 of 4 games fits the window');
+    await expect(page.getByTestId('fit-status')).toHaveAttribute('role', 'status');
+    await page.getByTestId('next-puck-btn').click();
+    await expect(page.getByTestId('snap-feedback')).toContainText('Jumped to next puck drop');
+    await expect(page.getByRole('button', { name: 'Undo (Z)' })).toBeVisible();
+
+    const phone = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const phonePage = await phone.newPage();
+    await phonePage.goto(OPENING);
+    await phonePage.getByTestId('next-puck-btn').tap();
+    await expect(phonePage.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+    await phone.close();
+  });
+
+  test('Share is one keyboard-friendly menu with a link and a text plan', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(OPENING);
+    const trigger = page.getByTestId('share-menu-btn');
+    const menu = page.getByRole('menu', { name: 'Share' });
+    const link = page.getByRole('menuitem', { name: 'Copy link' });
+    const plan = page.getByRole('menuitem', { name: 'Copy text plan' });
+    await expect(page.getByRole('button', { name: /copy window|share window/i })).toHaveCount(0);
+
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(link).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(plan).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(link).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(plan).toBeFocused();
+    for (const item of [link, plan]) {
+      const box = (await item.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+    }
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+
+    await page.keyboard.press('ArrowUp');
+    await expect(plan).toBeFocused();
+    await page.getByTestId('window-readout').click();
+    await expect(menu).toHaveCount(0);
+
+    // A rest day has a link to share but no plan.
+    await page.goto('/?tz=America/Edmonton&day=2027-01-01');
+    await trigger.click();
+    await expect(link).toBeFocused();
+    await expect(plan).toBeDisabled();
+  });
+
+  test('highlighting an off-day nation jumps to its next game day, and Undo restores day, window and highlight', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-28&start=840&duration=360&theme=light');
+    await expect(page.getByTestId('results-heading')).toHaveText('2 games fit your window');
+    const select = page.getByTestId('nation-select');
+    const tab = (day: string) => page.locator(`[data-day-key="${day}"][aria-selected="true"]`);
+
+    for (const undo of ['button', 'key'] as const) {
+      await select.focus();
+      await select.selectOption('SWE');
+      await expect(tab('2026-12-29')).toHaveCount(1);
+      await expect(page.getByTestId('game-card-g14')).toHaveAttribute('data-highlighted', 'true');
+      await expect(page.getByTestId('snap-feedback')).toContainText('Jumped to the next Sweden game');
+      await expect(page.getByTestId('nation-offday-cue')).toHaveCount(0);
+      // Focus is still on the picker here, so the shortcut has to work from it.
+      if (undo === 'button') await page.getByTestId('undo-snap-btn').click();
+      else await page.keyboard.press('z');
+      await expect(select).toHaveValue('');
+      await expect.poll(() => windowParams(page)).toBe('2026-12-28 840 360');
+      await expect(page.getByTestId('undo-snap-btn')).toHaveCount(0);
+    }
+
+    // A nation that already plays that day never moves the visitor.
+    const playing = GAMES.find((g) => g.id === 'g09')!.home.code;
+    await select.selectOption(playing);
+    await expect(select).toHaveValue(playing);
+    expect(windowParams(page)).toBe('2026-12-28 840 360');
+    await expect(page.getByTestId('undo-snap-btn')).toHaveCount(0);
+
+    // Changing the highlight after a jump keeps the way back, without reverting the newer choice.
+    await select.selectOption('SWE');
+    await expect(tab('2026-12-29')).toHaveCount(1);
+    await page.getByTestId('nation-clear-btn').click();
+    await page.getByTestId('undo-snap-btn').click();
+    await expect(tab('2026-12-28')).toHaveCount(1);
+    await expect(select).toHaveValue('');
+
+    // No later game: the nearest earlier one.
+    await page.goto('/?tz=America/Edmonton&day=2027-01-05&theme=light');
+    await select.selectOption('SWE');
+    await expect(page.getByTestId('snap-feedback')).toContainText('Jumped back to the last Sweden game');
+    await expect(page.locator('[data-testid="games-list"] [data-highlighted="true"]')).toHaveCount(1);
+  });
+
+  test('a team link opens on the named day, or on the first game day when it names none', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    const openingTeams = GAMES.slice(0, 4).flatMap((g) => [g.away.code, g.home.code]);
+    const [code] = Object.keys(TEAMS).filter(
+      (c) => !TEAMS[c].isTbd && !openingTeams.includes(c) && GAMES.some((g) => [g.away.code, g.home.code].includes(c))
+    );
+    await page.goto(`/?tz=America/Edmonton&team=${code}`);
+    await expect(page.locator('[data-testid="games-list"] [data-highlighted="true"]')).toHaveCount(1);
+    await page.goto(`/?tz=America/Edmonton&day=2026-12-26&team=${code}`);
+    await expect(page.locator('[data-day-key="2026-12-26"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('nation-offday-cue')).toBeVisible();
+  });
+
+  test('phone controls all have separate 44px targets, with no overflow or truncated text', async ({
+    page,
+  }) => {
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const [query, jump] of [
+        ['day=2026-12-26', true],
+        ['day=2027-01-02&duration=1440', false],
+        ['day=2027-01-02&start=600&duration=150', true],
+        ['day=2026-12-28&team=SWE', false],
+        ['day=2027-01-01', false],
+      ] as const) {
+        await page.goto(`/?tz=America/Edmonton&${query}&theme=light`);
+        await page.evaluate(() => document.fonts.ready);
+        if (jump) {
+          await page.getByTestId('next-puck-btn').click();
+          await expect(page.getByTestId('undo-snap-btn')).toBeVisible();
+          await page.waitForTimeout(700); // the window springs into place
+        }
+        const layout = await page.evaluate(() => ({
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          truncated: [...document.querySelectorAll('.rink-deck *')]
+            .filter(
+              (el) =>
+                el.clientWidth > 1 &&
+                el.scrollWidth > el.clientWidth + 1 &&
+                window.getComputedStyle(el).overflowX !== 'visible' &&
+                !el.matches('.rink-surface')
+            )
+            .map((el) => el.className),
+        }));
+        expect(layout, `${width} ${query}`).toEqual({ overflow: 0, truncated: [] });
+        if (width === 360) continue;
+        const boxes = await readHitBoxes(page);
+        expect(boxes.length).toBeGreaterThan(5);
+        for (const box of boxes) {
+          expect(box.right - box.left, `${query} ${box.name}`).toBeGreaterThanOrEqual(43.9);
+          expect(box.bottom - box.top, `${query} ${box.name}`).toBeGreaterThanOrEqual(43.9);
+        }
+        expect(overlapping(boxes), query).toEqual([]);
+      }
+    }
   });
 });
 

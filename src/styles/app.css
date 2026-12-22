@@ -722,13 +722,6 @@ a {
   max-width: 100%;
 }
 
-.rink-heading-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 10px;
-}
-
 .rink-heading {
   margin: 0;
   font-family: var(--font-display);
@@ -737,42 +730,6 @@ a {
   line-height: 1;
   letter-spacing: -0.015em;
   color: var(--ink-primary);
-}
-
-.help-anchor {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.help-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: var(--surface-card);
-  color: var(--ink-primary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 4px 9px;
-  font-size: var(--text-xs);
-  font-weight: 700;
-  line-height: 1.2;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
-}
-
-@media (hover: hover) {
-  .help-btn:hover {
-    border-color: var(--border-ink);
-    background: var(--surface-control);
-  }
-}
-
-.help-btn[aria-expanded="true"] {
-  border-color: var(--border-ink);
-  background: var(--surface-control);
 }
 
 .help-drawer {
@@ -850,32 +807,11 @@ a {
   border: 1px solid var(--border-subtle);
 }
 
-.rink-deck-sub {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-}
-
 .rink-range-detail {
   margin: 0;
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--ink-secondary);
-}
-
-.rink-fit-cue {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-control);
-  border: 1px solid var(--border-subtle);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  color: var(--ink-secondary);
-  line-height: 1.2;
-  white-space: nowrap;
 }
 
 .duration-bar {
@@ -937,9 +873,20 @@ a {
   padding: 2px 0;
   --rink-track-inset: 28px;
   --rink-board-pad: 5px;
+  /* Shell edge to the start of the 24h track: board border, board padding, ice border, inset */
+  --rink-track-edge: calc(var(--rink-track-inset) + var(--rink-board-pad) + 3.5px);
+  /* How far each grip's 44px target reaches onto the ice, and the pucks' lanes between them */
+  --grip-reach-top: 24px;
+  --grip-reach-bottom: 24px;
+  --lane-gap: 0px;
+  --lane-center: calc(50% + (var(--grip-reach-top) - var(--grip-reach-bottom)) / 2);
 }
 
+[data-lane="upper"] { --lane: -0.5; }
+[data-lane="lower"] { --lane: 0.5; }
+
 .rink-boards-shell {
+  position: relative;
   padding: var(--rink-board-pad);
   border-radius: calc(var(--radius-rink) + 6px);
   background: var(--rink-board-shell-bg);
@@ -1187,80 +1134,120 @@ a {
   background: var(--accent-signal-soft);
 }
 
-/* External edge resize tabs at z-index 9 above pucks; outward-only 44x44px touch expansion */
-.resize-handle {
+/* Resize grips straddle the rails, outside the ice's clipping: start on top, end on the bottom */
+.rink-rails {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 14px;
-  height: 34px;
+  top: var(--rink-board-pad);
+  bottom: var(--rink-board-pad);
+  left: calc(var(--rink-track-edge) - 2px);
+  right: calc(var(--rink-track-edge) - 2px);
+  z-index: 9;
+  pointer-events: none;
+}
+
+.resize-grip {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  pointer-events: auto;
+}
+
+.resize-grip[data-testid="resize-left"] { top: calc(var(--grip-reach-top) - 44px); }
+.resize-grip[data-testid="resize-right"] { bottom: calc(var(--grip-reach-bottom) - 44px); }
+
+.resize-grip-tab {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: ew-resize;
-  z-index: 9;
-  touch-action: pan-y;
+  min-width: 30px;
+  height: 15px;
+  border: 1.5px solid var(--handle-border);
+  border-radius: 999px;
   background: var(--handle-bg);
-  border: 2px solid var(--handle-border);
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  color: var(--handle-grip);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 0.14s ease;
 }
 
-.resize-handle::before {
+/* Tabs center on the rail itself, wherever the 44px target reaches */
+.resize-grip[data-testid="resize-left"] .resize-grip-tab { top: calc(46px - var(--grip-reach-top)); }
+.resize-grip[data-testid="resize-right"] .resize-grip-tab { top: calc(var(--grip-reach-bottom) - 2px); }
+
+.resize-grip-tab:empty::before {
   content: "";
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 44px;
-  height: 44px;
+  width: 5px;
+  height: 7px;
+  border-inline: 1.5px solid currentColor;
 }
 
-.resize-handle-left {
-  margin-left: -14px;
-  border-right: none;
-  border-radius: 4px 0 0 4px;
-}
-
-.resize-handle-left::before {
-  right: 0;
-}
-
-.resize-handle-right {
-  margin-left: 0;
-  border-left: none;
-  border-radius: 0 4px 4px 0;
-}
-
-.resize-handle-right::before {
-  left: 0;
+/* While the window moves, each tab reads out its edge's time */
+.resize-grip-tab[data-time] {
+  height: 20px;
+  padding: 0 7px;
 }
 
 @media (hover: hover) {
-  .resize-handle:hover {
-    background: var(--accent-primary);
+  .resize-grip:hover .resize-grip-tab {
+    background: var(--accent-cobalt);
+    color: var(--accent-cobalt-ink);
   }
 }
 
-.resize-handle[data-dragging="true"] {
+.resize-grip[data-dragging="true"] .resize-grip-tab {
   background: var(--accent-cobalt);
-  border-color: var(--accent-cobalt);
+  color: var(--accent-cobalt-ink);
 }
 
-.resize-handle[data-dragging="true"] .resize-handle-grip {
-  border-color: var(--accent-cobalt-ink);
+/* Folded overnight hours: hatched so the broken scale is never mistaken for the linear one */
+.rink-fold {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--rink-track-inset) * -1);
+  display: flex;
+  justify-content: center;
+  border-right: 1.5px dashed var(--ink-muted);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      transparent 0 6px,
+      color-mix(in srgb, var(--ink-muted) 20%, transparent) 6px 7px
+    ),
+    var(--ice-sheet);
+  color: var(--ink-primary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  pointer-events: none;
 }
 
-.resize-handle-grip {
-  width: 5px;
-  height: 13px;
-  background: transparent;
-  border-left: 1.5px solid var(--handle-grip);
-  border-right: 1.5px solid var(--handle-grip);
+/* Above the frost veil, which would wash the words out */
+.rink-fold-label {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  transform: translateY(-50%);
+  padding: 0 6px;
+}
+
+.rink-fold-label span {
+  white-space: nowrap;
 }
 
 /* Proportional 2.5h Duration Trails extending from each puck center */
 .puck-duration-trail {
   position: absolute;
-  top: 50%;
+  top: calc(var(--lane-center) + var(--lane, 0) * var(--lane-gap));
   transform: translateY(-50%);
   height: 10px;
   border-radius: 0 999px 999px 0;
@@ -1357,6 +1344,11 @@ a {
   z-index: 1;
 }
 
+.rink-now-badge[data-rail="bottom"] {
+  top: auto;
+  bottom: 4px;
+}
+
 .rink-now-badge[data-edge="left"] {
   left: 0;
   transform: translateX(2px);
@@ -1389,7 +1381,7 @@ a {
 /* Crisp Swiss Geometric Puck Markers (44x44px hit target via ::before) */
 .puck-marker {
   position: absolute;
-  top: 50%;
+  top: calc(var(--lane-center) + var(--lane, 0) * var(--lane-gap));
   transform: translate(-50%, -50%);
   z-index: 6;
   display: flex;
@@ -1518,20 +1510,16 @@ a {
   transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
 }
 
-.puck-marker[data-stagger="1"] .puck-label {
-  bottom: calc(100% + 30px);
-}
-
 .puck-label[data-edge="left"] {
   left: 50%;
-  margin-left: 5px;
+  margin-left: var(--label-edge-shift, -20px);
   transform: none;
 }
 
 .puck-label[data-edge="right"] {
   left: auto;
   right: 50%;
-  margin-right: 5px;
+  margin-right: var(--label-edge-shift, -20px);
   transform: none;
 }
 
@@ -1580,10 +1568,6 @@ a {
   transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
 }
 
-.puck-marker[data-stagger="1"] .puck-matchup-mini {
-  top: calc(100% + 30px);
-}
-
 .puck-matchup-full {
   display: inline;
 }
@@ -1595,14 +1579,14 @@ a {
 
 .puck-matchup-mini[data-edge="left"] {
   left: 50%;
-  margin-left: 5px;
+  margin-left: var(--label-edge-shift, -20px);
   transform: none;
 }
 
 .puck-matchup-mini[data-edge="right"] {
   left: auto;
   right: 50%;
-  margin-right: 5px;
+  margin-right: var(--label-edge-shift, -20px);
   transform: none;
 }
 
@@ -1664,13 +1648,14 @@ a {
   transform: scale(0.98);
 }
 
-/* Exact Percentage-Aligned Hour Axis */
+/* Hour Axis: every tick mark sits at its hour's true mapped position */
 .rink-axis {
   position: relative;
   height: 20px;
-  margin: 7px calc(var(--rink-track-inset) + var(--rink-board-pad) + 2px) 0;
+  margin: 3px var(--rink-track-edge) 0;
   font-size: var(--text-xs);
   font-weight: 700;
+  line-height: 1.2;
   color: var(--ink-muted);
 }
 
@@ -1681,16 +1666,20 @@ a {
 .rink-axis-tick {
   position: absolute;
   top: 0;
+  padding-top: 6px;
   transform: translateX(-50%);
   white-space: nowrap;
 }
 
-.rink-axis-tick[data-first="true"] {
-  transform: translateX(-18%);
-}
-
-.rink-axis-tick[data-last="true"] {
-  transform: translateX(-82%);
+.rink-axis-tick::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1.5px;
+  height: 5px;
+  background: currentColor;
+  transform: translateX(-50%);
 }
 
 /* Reserved non-occluding keyboard hint slot revealed on keyboard focus (0px shift, 0px overlap) */
@@ -1791,6 +1780,17 @@ a {
   }
 }
 
+.undo-key {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .undo-key {
+    display: inline;
+    margin-left: 0.3em;
+  }
+}
+
 .rink-quick-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1828,6 +1828,69 @@ a {
 
 .ghost-action-btn:active {
   transform: scale(0.98);
+}
+
+/* Share Menu */
+.share-menu-anchor {
+  position: relative;
+}
+
+.share-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  width: 264px;
+  max-width: calc(100vw - 48px);
+  padding: 4px;
+  background: var(--surface-deck);
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-toast);
+}
+
+.share-menu-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1px 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.share-menu-item svg {
+  grid-row: span 2;
+}
+
+.share-menu-hint {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.share-menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .share-menu-item:hover:not(:disabled) {
+    background: var(--surface-control);
+  }
+}
+
+.share-menu-item:disabled {
+  color: var(--ink-muted);
+  cursor: not-allowed;
 }
 
 /* Results Ledger Section */
@@ -1899,11 +1962,6 @@ a {
 
 .action-label-compact {
   display: none;
-}
-
-.copy-window-btn[data-copy-state="copied"] {
-  border-color: var(--accent-ok);
-  color: var(--accent-ok);
 }
 
 /* Accessible Manual-Copy Fallback Panel */
@@ -3048,7 +3106,6 @@ a {
 }
 
 /* Invisible 44x44px hit aprons for compact icon and inline buttons */
-.help-btn::before,
 .help-close-btn::before,
 .toast-dismiss-btn::before,
 .undo-snap-btn::before,
@@ -3355,6 +3412,17 @@ a {
   }
 }
 
+/* Narrower than the full 1100px shell, 2.5h no longer fits a full matchup label: use two lanes */
+@media (min-width: 761px) and (max-width: 1139px) {
+  .rink-stage-outer {
+    --lane-gap: 74px;
+  }
+
+  .rink-surface {
+    height: 200px;
+  }
+}
+
 /* Tablet & Narrow Desktop Adaptation (761px - 980px) */
 @media (min-width: 761px) and (max-width: 980px) {
   .topbar-controls {
@@ -3425,10 +3493,6 @@ a {
     min-height: 44px;
   }
 
-  .help-btn {
-    min-height: 32px;
-  }
-
   .help-close-btn,
   .toast-dismiss-btn {
     min-width: 34px;
@@ -3439,19 +3503,6 @@ a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-  }
-
-  .resize-handle {
-    width: 16px;
-    height: 34px;
-  }
-
-  .resize-handle-left {
-    margin-left: -16px;
-  }
-
-  .resize-handle-grip {
-    height: 15px;
   }
 }
 
@@ -3576,70 +3627,30 @@ a {
   }
 
   .rink-deck {
-    padding: 4px 10px 3px;
+    padding: 3px 10px 3px;
     gap: 4px;
   }
 
   .rink-deck-header {
-    gap: 3px;
+    gap: 2px;
   }
 
   .rink-window-readout {
     width: 100%;
-    gap: 1px;
-  }
-
-  .rink-heading-row {
-    width: 100%;
-    justify-content: space-between;
-    flex-wrap: nowrap;
-    gap: 6px;
+    gap: 0;
   }
 
   .rink-heading {
     min-width: 0;
   }
 
-  .help-btn {
-    min-height: 28px;
-    padding: 2px 8px;
-    flex-shrink: 0;
-  }
-
-  .help-btn::before {
-    top: -4px;
-    bottom: -4px;
-    left: -2px;
-    right: -2px;
-    transform: none;
-    min-width: 0;
-    min-height: 0;
-    width: auto;
-    height: auto;
-  }
-
   .help-drawer {
     padding: 10px 12px;
   }
 
-  .rink-deck-sub {
-    flex-wrap: nowrap;
-    gap: 6px;
-    min-width: 0;
-  }
-
   .rink-range-detail {
     font-size: var(--text-xs);
-    line-height: 1.18;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .rink-fit-cue {
-    flex-shrink: 0;
-    padding: 1px 5px;
+    line-height: 1.2;
   }
 
   .duration-label {
@@ -3653,22 +3664,21 @@ a {
   }
 
   .duration-btn {
-    position: relative;
     flex: 1;
-    min-height: 38px;
+    min-height: 44px;
     text-align: center;
     padding: 3px 4px;
   }
 
-  .duration-btn::before {
-    content: "";
-    position: absolute;
-    inset: -2px 0;
-  }
-
   .rink-stage-outer {
-    padding: 0;
+    /* Room for the start grip's target above the boards */
+    padding: 8px 0 0;
     --rink-track-inset: 22px;
+    --rink-board-pad: 3px;
+    --grip-reach-top: 28px;
+    --grip-reach-bottom: 14px;
+    --lane-gap: 53.5px;
+    --label-edge-shift: -14px;
   }
 
   .rink-keyboard-hint {
@@ -3700,18 +3710,23 @@ a {
   }
 
   .rink-boards-shell {
-    --rink-board-pad: 3px;
-    padding: var(--rink-board-pad);
     border-radius: 22px;
   }
 
   .rink-surface {
-    height: 132px;
+    height: 151px;
     border-radius: 18px;
   }
 
-  .rink-now-badge {
+  .rink-now-badge[data-rail="bottom"] {
+    bottom: 1px;
+  }
+
+  .rink-now-badge:not([data-rail]) {
     top: 2px;
+  }
+
+  .rink-now-badge {
     padding: 0 4px;
     gap: 3px;
   }
@@ -3729,16 +3744,9 @@ a {
   .rink-end-circle { width: 32px; height: 32px; }
 
   .rink-axis {
-    height: 14px;
-    margin: 2px calc(var(--rink-track-inset) + 5px) 0;
+    height: 17px;
+    margin-top: 1px;
   }
-
-  .resize-handle {
-    width: 12px;
-    height: 26px;
-  }
-  .resize-handle-left { margin-left: -12px; }
-  .resize-handle-right { margin-left: 0; }
 
   .puck-disc {
     width: 14px;
@@ -3746,27 +3754,19 @@ a {
   }
 
   .puck-label {
-    bottom: calc(100% + 6px);
+    bottom: calc(100% + 2px);
     padding: 1px 4px;
   }
 
-  .puck-marker[data-stagger="1"] .puck-label {
-    bottom: calc(100% + 26px);
-  }
-
   .puck-matchup-mini {
-    top: calc(100% + 6px);
+    top: calc(100% + 2px);
     padding: 0 3px;
-  }
-
-  .puck-marker[data-stagger="1"] .puck-matchup-mini {
-    top: calc(100% + 26px);
   }
 
   .rink-footer-row {
     row-gap: 5px;
     column-gap: 8px;
-    padding-top: 2px;
+    padding-top: 3px;
   }
 
   .rink-status-group {
@@ -3782,22 +3782,11 @@ a {
   }
 
   .undo-snap-btn {
-    min-height: 32px;
+    min-width: 60px;
+    min-height: 44px;
   }
 
-  .undo-snap-btn::before {
-    top: -4px;
-    bottom: -2px;
-    left: -4px;
-    right: -4px;
-    transform: none;
-    min-width: 0;
-    min-height: 0;
-    width: auto;
-    height: auto;
-  }
-
-  .rink-status-group:has(.snap-feedback:empty):not(:has(.undo-snap-btn)) {
+  .rink-status-group:not(:has(.undo-snap-btn)):has(.snap-feedback:empty) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -3808,10 +3797,17 @@ a {
 
   .rink-quick-actions {
     width: 100%;
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+    flex-wrap: nowrap;
     gap: 6px;
+  }
+
+  .rink-quick-actions > * {
+    flex: 1 1 auto;
+  }
+
+  .rink-quick-actions .ghost-action-btn {
+    width: 100%;
+    min-height: 44px;
   }
 
   .ghost-action-btn {
@@ -3885,7 +3881,6 @@ a {
 
   .calendar-builder-btn,
   .import-help-btn,
-  .copy-window-btn,
   .print-schedule-btn {
     flex: 1 1 auto;
     min-height: 26px;
@@ -3896,7 +3891,6 @@ a {
 
   .calendar-builder-btn svg,
   .import-help-btn svg,
-  .copy-window-btn svg,
   .print-schedule-btn svg {
     width: 12px;
     height: 12px;
@@ -3926,16 +3920,7 @@ a {
   }
 
   .nation-jump-btn {
-    min-height: 36px;
-  }
-
-  .nation-jump-btn::before {
-    inset: -2px 0;
-    transform: none;
-    min-width: 0;
-    min-height: 0;
-    width: auto;
-    height: auto;
+    min-height: 44px;
   }
 
   .nation-offday-cue {
@@ -4133,7 +4118,7 @@ a {
   }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 640px) {
   .rink-axis-desktop {
     display: none;
   }
@@ -4182,8 +4167,7 @@ a {
 @media (max-width: 359px) {
   .brand-mark,
   .live-countdown-matchup,
-  .live-countdown-fits,
-  .help-btn span {
+  .live-countdown-fits {
     display: none;
   }
 
@@ -4205,6 +4189,7 @@ a {
 
   .rink-stage-outer {
     --rink-track-inset: 18px;
+    --lane-gap: 64px;
   }
 
   .rink-line-goal-l { left: 16px; }
@@ -4213,15 +4198,11 @@ a {
   .rink-crease-r { right: 16px; }
 
   .rink-surface {
-    height: 144px;
+    height: 165px;
   }
 
   .puck-label {
     padding: 1px 3px;
-  }
-
-  .puck-marker[data-stagger="1"] .puck-label {
-    bottom: calc(100% + 24px);
   }
 
   /* Five hours apart is narrower than "CZE/NOR" here, so the codes stack after the slash */
@@ -4237,10 +4218,6 @@ a {
 
   .puck-matchup-compact wbr {
     display: inline;
-  }
-
-  .puck-marker[data-stagger="1"] .puck-matchup-mini {
-    top: calc(100% + 32px);
   }
 }
 
@@ -4343,20 +4320,13 @@ a {
     flex: 1 1 auto;
   }
 
-  .rink-heading-row {
-    width: auto;
-    justify-content: flex-start;
-    flex-wrap: nowrap;
-    gap: 6px;
-  }
-
   .rink-heading {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .rink-deck-sub {
+  .rink-range-detail {
     display: none;
   }
 
@@ -4372,28 +4342,25 @@ a {
 
   .duration-btn {
     flex: 0 0 auto;
-    min-height: 36px;
-    padding: 3px 9px;
-  }
-
-  .help-btn {
-    min-height: 26px;
-    padding: 2px 8px;
+    min-height: 44px;
+    padding: 3px 12px;
   }
 
   .rink-stage-outer {
-    padding: 0;
+    padding: 8px 0 0;
     --rink-track-inset: 22px;
+    --rink-board-pad: 3px;
+    --grip-reach-top: 28px;
+    --grip-reach-bottom: 14px;
+    --lane-gap: 0px;
   }
 
   .rink-boards-shell {
-    --rink-board-pad: 3px;
-    padding: var(--rink-board-pad);
     border-radius: 21px;
   }
 
   .rink-surface {
-    height: 112px;
+    height: 100px;
     border-radius: 18px;
   }
 
@@ -4405,8 +4372,8 @@ a {
   .rink-end-circle { width: 28px; height: 28px; }
 
   .rink-axis {
-    height: 14px;
-    margin: 2px var(--rink-track-inset) 0;
+    height: 17px;
+    margin-top: 1px;
   }
 
   .rink-keyboard-hint {
@@ -4423,17 +4390,9 @@ a {
     padding: 1px 4px;
   }
 
-  .puck-marker[data-stagger="1"] .puck-label {
-    bottom: calc(100% + 22px);
-  }
-
   .puck-matchup-mini {
     top: calc(100% + 4px);
     padding: 0 4px;
-  }
-
-  .puck-marker[data-stagger="1"] .puck-matchup-mini {
-    top: calc(100% + 22px);
   }
 
   .rink-footer-row {
@@ -4457,7 +4416,7 @@ a {
   }
 
   .ghost-action-btn {
-    min-height: 36px;
+    min-height: 44px;
     padding: 3px 10px;
   }
 }

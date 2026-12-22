@@ -8,10 +8,10 @@ Drag a free-time window across the lit ice rink to see which puck drops fit your
 
 - All **29 verified official puck drops** baked in canonical ISO-8601 UTC (derived from Hockey Canada / IIHF `America/Edmonton` year-round UTC-6 schedule)
 - Automatic visitor timezone detection (`Intl.DateTimeFormat`), searchable full-IANA timezone combobox (pinned presets plus city, country, abbreviation, and UTC-offset search including half-hour zones), 12h/24h clock toggle, and explicit midnight rollover indicators
-- Interactive lit ice rink window drag, side-tab resize, keyboard controls, magnetic snap across gaps and rest days, spoiler-free live next puck-drop countdown, and vertical timeline `Now` marker
+- Interactive lit ice rink window drag, rail-grip resize, folded quiet overnight hours, keyboard controls, team highlighting that jumps to the team's next game day (with Undo), magnetic snap across gaps and rest days, spoiler-free live next puck-drop countdown, and vertical timeline `Now` marker
 - Flexible calendar export: configurable reminder lead times (`None`, `15m`, `30m`, `60m`), custom multi-team and stage `.ics` builder modal (with an all-29-games preset), one-tap Google Calendar and Outlook Web compose links, and on-demand Apple, Google, and Outlook import help
 - Build-time static subscribable `.ics` / `webcal://` feeds (`/feeds/all.ics` plus per-nation feeds for all 10 teams) and installable offline PWA support (web app manifest, PNG icons, and clean-URL offline service worker)
-- Watch-group sharing and printing: shareable deep-link URLs, one-tap plain-text clipboard snippets for single games or active windows (with manual-copy fallback), and a high-contrast multi-day printable tournament schedule (full 29 games or highlighted nation)
+- Watch-group sharing and printing: one Share menu for the active window (deep link or plain-text plan), plain-text snippets for single games (with manual-copy fallback), and a high-contrast multi-day printable tournament schedule (full 29 games or highlighted nation)
 - Light ("Morning Skate") and Dark ("Carbon Arena") themes, self-hosted fonts, custom SVG favicon, and Open Graph social preview card
 - Zero backend, zero environment variables, zero accounts, zero scores or spoilers, zero ads
 
