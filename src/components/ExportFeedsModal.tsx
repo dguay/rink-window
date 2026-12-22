@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { motion } from 'motion/react';
-import { Bell, CalendarPlus, Check, ChevronDown, Copy, X } from 'lucide-react';
+import { CalendarPlus, Check, ChevronDown, Copy, X } from 'lucide-react';
 import { GAMES, type TeamSlot } from '../data/schedule';
 import { buildFeedHttpsUrl, buildFeedWebcalUrl, getStaticFeedDefinitions } from '../lib/feeds';
 import {
@@ -202,8 +202,6 @@ function DownloadPanel({
   return (
     <>
       <div className="builder-body">
-        <p className="builder-intro">Pick your games and add them to your calendar in one file.</p>
-
         <div className="builder-preset-row" role="group" aria-label="Quick picks">
           {CALENDAR_PRESETS.map((preset) => (
             <button
@@ -228,12 +226,9 @@ function DownloadPanel({
         </div>
 
         <section className="builder-section" aria-labelledby="builder-nations-heading">
-          <div className="builder-section-head">
-            <h3 id="builder-nations-heading" className="builder-section-title">
-              Teams
-            </h3>
-            <span className="builder-section-hint">4 group games each</span>
-          </div>
+          <h3 id="builder-nations-heading" className="builder-section-title">
+            Teams
+          </h3>
           <div className="builder-groups-stack">
             {nationGroups.map((group) => (
               <div key={group.label} className="builder-nation-group">
@@ -259,12 +254,9 @@ function DownloadPanel({
         </section>
 
         <section className="builder-section" aria-labelledby="builder-stages-heading">
-          <div className="builder-section-head">
-            <h3 id="builder-stages-heading" className="builder-section-title">
-              Tournament stages
-            </h3>
-            <span className="builder-section-hint">No game is added twice</span>
-          </div>
+          <h3 id="builder-stages-heading" className="builder-section-title">
+            Tournament stages
+          </h3>
           <div className="builder-stage-grid">
             {STAGE_CHIPS.map((stage) => (
               <button
@@ -286,12 +278,9 @@ function DownloadPanel({
         </section>
 
         <section className="builder-section" aria-labelledby="builder-reminder-heading">
-          <div className="builder-section-head">
-            <h3 id="builder-reminder-heading" className="builder-section-title">
-              Reminder before puck drop
-            </h3>
-            <span className="builder-section-hint">Saved for every game file you download</span>
-          </div>
+          <h3 id="builder-reminder-heading" className="builder-section-title">
+            Reminder before puck drop
+          </h3>
           <div
             className="builder-reminder-group"
             role="group"
@@ -323,15 +312,13 @@ function DownloadPanel({
           <span className="builder-count tabular" data-testid="builder-match-count">
             {pluralGames(games.length)} selected
           </span>
-          <span className="builder-meta">
-            {games.length === 0
-              ? 'Choose a quick pick, a team or a stage'
-              : showNextStep
-                ? 'Open the file to add them to your calendar'
-                : reminderMinutes === 0
-                  ? 'No reminders'
-                  : `Reminder ${reminderMinutes} minutes before each game`}
-          </span>
+          {(games.length === 0 || showNextStep) && (
+            <span className="builder-meta">
+              {games.length === 0
+                ? 'Choose a team or a stage'
+                : 'Open the file to add them to your calendar'}
+            </span>
+          )}
         </div>
 
         <button
@@ -398,8 +385,7 @@ function FeedPanel({ nationGroups, feedId, onChangeFeed }: FeedPanelProps) {
     <>
       <div className="builder-body">
         <p className="builder-intro">
-          Follow the full tournament or one team right in your calendar. Schedule updates arrive on
-          their own, with no scores or spoilers.
+          The feed updates itself when the schedule changes. It never includes scores.
         </p>
 
         <label className="feed-field">
@@ -433,11 +419,7 @@ function FeedPanel({ nationGroups, feedId, onChangeFeed }: FeedPanelProps) {
         </label>
 
         <p className="feed-note">
-          <Bell size={16} aria-hidden="true" />
-          <span>
-            Live feeds always come with a 15-minute reminder. To pick another time, use Custom
-            download.
-          </span>
+          Reminders in feeds are always 15 min. For another time, use Custom download.
         </p>
 
         {showLink ? (
@@ -460,7 +442,7 @@ function FeedPanel({ nationGroups, feedId, onChangeFeed }: FeedPanelProps) {
             data-testid="feed-show-link-btn"
             onClick={() => revealLink('Copy the selected link')}
           >
-            Show the link to copy it yourself
+            Show link
           </button>
         )}
 
@@ -473,7 +455,7 @@ function FeedPanel({ nationGroups, feedId, onChangeFeed }: FeedPanelProps) {
             {pluralGames(feed.games.length)}
           </span>
           <span className="builder-meta" data-testid="feed-status">
-            {status || 'Shown in your own timezone'}
+            {status}
           </span>
         </div>
 

@@ -77,7 +77,7 @@ export const TOURNAMENT_META = {
   dateSpan: 'Dec 26, 2026 to Jan 5, 2027',
   arenaTimeZone: 'America/Edmonton',
   sourceAttribution:
-    'Official schedule data verified against IIHF and Hockey Canada (America/Edmonton year-round UTC-6).',
+    'Schedule from the IIHF and Hockey Canada.',
   sourceUrl: 'https://www.iihf.com/en/events/2027/wm20',
   hockeyCanadaUrl:
     'https://www.hockeycanada.ca/en-ca/team-canada/men/junior/2026-27/world-championship/stats/schedule',

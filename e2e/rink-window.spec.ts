@@ -310,7 +310,11 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto('/?tz=America/Edmonton&day=2027-01-01&theme=dark');
 
-    await expect(page.getByTestId('empty-window-card')).toBeVisible();
+    // The next playing day is named once, with nothing listed under it
+    await expect(page.getByTestId('results-heading')).toHaveText('Next up: Sat, Jan 2');
+    await expect(page.locator('.results-meta')).toBeVisible();
+    await expect(page.locator('.results-meta')).toHaveText('5 games, first puck drop 10:00 AM MDT');
+    await expect(page.getByTestId('games-list')).toBeEmpty();
     const btnYs = await page.locator('.duration-btn').evaluateAll((els) =>
       els.map((el) => Math.round(el.getBoundingClientRect().y))
     );
@@ -713,7 +717,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByTestId('game-card-g03').locator('.game-puckdrop')).toHaveText('00:00');
   });
 
-  test('TBD playoff and medal cards show 5A/5B, Playoff tag, SF1 L vs SF1 W emblems, and non-duplicated venue note', async ({
+  test('TBD playoff and medal rows name each stage once, with bracket codes and only the relegation stakes as a note', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
@@ -724,7 +728,9 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(relCard.locator('.nation-emblem').nth(0)).toContainText('5A');
     await expect(relCard.locator('.nation-emblem').nth(1)).toContainText('5B');
 
-    await expect(page.getByTestId('game-card-g22').locator('.stage-tag')).toHaveText('Playoff');
+    await expect(relCard.locator('.tbd-note')).toHaveText('Winner stays in Top Division');
+    await expect(page.getByTestId('game-card-g22').getByText('Quarterfinal 1')).toHaveCount(1);
+    await expect(page.getByTestId('game-card-g22').locator('.stage-tag')).toHaveCount(0);
 
     await page.goto('/?tz=America/Edmonton&day=2027-01-05&duration=1440&theme=light');
     const bronzeCard = page.getByTestId('game-card-g28');
@@ -732,10 +738,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(bronzeCard.locator('.nation-emblem').nth(0)).toContainText('SF1 L');
     await expect(goldCard.locator('.nation-emblem').nth(0)).toContainText('SF1 W');
 
-    const bronzeNote = await bronzeCard.locator('.tbd-note').innerText();
-    const goldNote = await goldCard.locator('.tbd-note').innerText();
-    expect(bronzeNote).not.toMatch(/at Rogers Place/i);
-    expect(goldNote).not.toMatch(/at Rogers Place/i);
+    await expect(page.locator('.tbd-note')).toHaveCount(0);
   });
 
   test('team optgroups, full-team Sweden .ics export, and Sweden pinning on Dec 27 Stockholm Full Day', async ({
@@ -1122,7 +1125,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     const toast = page.getByTestId('calendar-toast');
     await expect(toast).toBeVisible();
     await expect(toast).toHaveAttribute('role', 'status');
-    await expect(toast).toContainText('Schedule snippet copied for Canada vs Switzerland');
+    await expect(toast).toContainText('Copied Canada vs Switzerland');
 
     // 2. Copy active multi-game window snippet (4 games, Sweden pinned first)
     await page.getByTestId('share-menu-btn').click();
@@ -1158,11 +1161,12 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.evaluate(() => {
       (window as unknown as { __failClipboard: boolean }).__failClipboard = true;
     });
-    await useTool(page, 'copy-window-btn');
+    await page.getByTestId('share-menu-btn').click();
+    await page.getByTestId('share-copy-plan').click();
 
     await expect(toast).toHaveAttribute('role', 'alert');
     await expect(toast).toHaveAttribute('data-tone', 'warning');
-    await expect(toast).toContainText('Clipboard access unavailable');
+    await expect(toast).toContainText('Copying was blocked');
 
     const fallbackPanel = page.getByTestId('snippet-fallback-panel');
     await expect(fallbackPanel).toBeVisible();
@@ -1820,14 +1824,14 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
       await expect(toolsBtn).toBeFocused();
     };
 
-    await expectReminder('15m');
+    await expectReminder('15 min');
 
     // Switch to 30m, reload, and verify persistence + VALARM in single, batch, and team exports
     await changeReminder(15, 30);
-    await expectReminder('30m');
+    await expectReminder('30 min');
 
     await page.reload();
-    await expectReminder('30m');
+    await expectReminder('30 min');
 
     const single30Promise = page.waitForEvent('download');
     await addIcs(page, 'g01');
@@ -1889,7 +1893,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(custom60Events).toHaveLength(6); // Sweden's 4 games plus bronze and gold
     expect(custom60Events.every((ev) => ev.alarmTrigger === '-PT60M')).toBe(true);
     await page.keyboard.press('Escape');
-    await expectReminder('60m');
+    await expectReminder('60 min');
   });
 
   test('custom download deduplicates nations and stages, supports All 29 preset, traps keyboard focus, and restores focus on Escape', async ({
@@ -2155,7 +2159,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
       await expect(feed).toBeFocused();
       await expect(feed).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByRole('tabpanel', { name: 'Live calendar feed' })).toContainText(
-        '15-minute reminder'
+        'always 15 min'
       );
       await checkTab();
 
@@ -2649,7 +2653,7 @@ test.describe('rink framing, rail grips, share menu and nation auto-jump (#25)',
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto(OPENING);
     await expect(page.locator('.duration-btn')).toHaveText(['3h', '4h', '6h', 'All']);
-    await expect(page.locator('.rink-deck-header')).toContainText('Full 2.5h games only');
+    await expect(page.locator('.rink-deck-header')).toContainText('Games you can watch start to finish');
     await expect(page.locator('.rink-deck-header')).not.toContainText('Guide');
     await expect(page.getByTestId('snap-feedback')).toBeEmpty();
     await expect(page.getByTestId('fit-status')).toHaveText('1 of 4 games fits the window');
@@ -3202,23 +3206,18 @@ test.describe('ruled schedule ledger, menus and touch targets (#27)', () => {
       await expect(buttons, query).toHaveText([...expected]);
     }
 
-    // Nothing to copy on a rest day: the item says so and does nothing.
-    await page.getByTestId('tools-menu-btn').click();
-    const copyPlan = page.getByRole('menuitem', { name: /Copy text plan/ });
-    await expect(copyPlan).toHaveAttribute('aria-disabled', 'true');
-    await expect(copyPlan).toContainText('No games fit');
-    await copyPlan.click({ force: true });
-    await expect(page.getByTestId('calendar-toast')).toHaveCount(0);
+    // Nothing to copy on a rest day: Share offers only the link.
+    await page.getByTestId('share-menu-btn').click();
+    await expect(page.getByTestId('share-copy-plan')).toBeDisabled();
 
     await page.goto(OPENING);
     await expect(page.locator('body')).not.toContainText('reminder included');
     await page.getByTestId('tools-menu-btn').click();
     await expect(page.getByRole('menu', { name: 'Tools & export' })).toBeVisible();
     await expect(page.getByRole('menuitem')).toHaveText([
-      'Custom export & feeds',
-      'Copy text plan',
+      'Export & Feeds',
       /^Print schedule/,
-      'Reminder lead time15m',
+      'Reminder lead time15 min',
       'Import help',
     ]);
 
@@ -3278,7 +3277,7 @@ test.describe('ruled schedule ledger, menus and touch targets (#27)', () => {
 
     for (const [testId, name, count] of [
       ['add-btn-g01', 'Add to Calendar: Czechia vs Norway', 3],
-      ['tools-menu-btn', 'Tools & export', 5],
+      ['tools-menu-btn', 'Tools & export', 4],
     ] as const) {
       const trigger = page.getByTestId(testId);
       const menu = page.getByRole('menu', { name });

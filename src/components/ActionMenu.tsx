@@ -19,7 +19,6 @@ export interface ActionMenuItem {
   hint?: string;
   /** Opens in a new tab. Without it the item is a button. */
   href?: string;
-  disabled?: boolean;
   testId?: string;
   onSelect: () => void;
 }
@@ -182,7 +181,7 @@ export function ActionMenu({
             aria-label={name}
             onKeyDown={handleMenuKeyDown}
           >
-            {items.map(({ id, label, icon: Icon, hint, href, disabled, testId, onSelect }) => {
+            {items.map(({ id, label, icon: Icon, hint, href, testId, onSelect }) => {
               const content = (
                 <>
                   <Icon size={16} aria-hidden="true" />
@@ -216,9 +215,7 @@ export function ActionMenu({
                   key={id}
                   {...shared}
                   type="button"
-                  aria-disabled={disabled || undefined}
                   onClick={() => {
-                    if (disabled) return;
                     closeToTrigger();
                     onSelect();
                   }}

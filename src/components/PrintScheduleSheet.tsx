@@ -177,7 +177,7 @@ export function PrintScheduleSheet({
 
       <footer className="print-sheet-footer">
         <p className="print-sheet-attribution">
-          {TOURNAMENT_META.sourceAttribution} Zero scores, zero spoilers, zero accounts.
+          {TOURNAMENT_META.sourceAttribution} No scores, no spoilers.
         </p>
         <div className="print-sheet-sources">
           <span>IIHF 2027 World Junior Championship: {TOURNAMENT_META.sourceUrl}</span>

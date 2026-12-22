@@ -8,9 +8,9 @@ export const DEFAULT_STATIC_DTSTAMP_ISO = '2026-12-18T12:00:00Z';
 
 export const REMINDER_OPTIONS: readonly { value: ReminderMinutes; label: string }[] = [
   { value: 0, label: 'None' },
-  { value: 15, label: '15m' },
-  { value: 30, label: '30m' },
-  { value: 60, label: '60m' },
+  { value: 15, label: '15 min' },
+  { value: 30, label: '30 min' },
+  { value: 60, label: '60 min' },
 ];
 
 export function isValidReminderMinutes(value: number): value is ReminderMinutes {
