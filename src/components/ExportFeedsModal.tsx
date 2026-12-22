@@ -34,8 +34,8 @@ interface NationGroup {
 
 type ExportFeedsTab = 'download' | 'feed';
 
-/** Where the dialog opens: a tab, or the import help in `Custom download`. */
-export type ExportFeedsEntry = ExportFeedsTab | 'help';
+/** Where the dialog opens: a tab, or the reminder choice or import help in `Custom download`. */
+export type ExportFeedsEntry = ExportFeedsTab | 'reminder' | 'help';
 
 interface GameSelection {
   teamCodes: readonly string[];
@@ -530,7 +530,9 @@ export function ExportFeedsModal({
     document.body.style.overflow = 'hidden';
 
     const find = (selector: string) => dialogRef.current?.querySelector<HTMLElement>(selector);
-    if (entryRef.current === 'help') {
+    if (entryRef.current === 'reminder') {
+      find('.builder-reminder-btn[aria-pressed="true"]')?.focus();
+    } else if (entryRef.current === 'help') {
       find('.calendar-help')?.scrollIntoView({ block: 'nearest' });
       find('.calendar-help summary')?.focus({ preventScroll: true });
     } else {
