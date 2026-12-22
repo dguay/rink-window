@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   AlertTriangle,
+  Bell,
   CalendarPlus,
   CheckCircle2,
   ChevronDown,
+  CircleHelp,
+  Copy,
   Moon,
   Printer,
   Sun,
@@ -15,8 +18,8 @@ import {
   buildTeamIcsFilename,
   DEFAULT_REMINDER_MINUTES,
   downloadMultiGameIcs,
-  formatReminderCue,
   isValidReminderMinutes,
+  REMINDER_OPTIONS,
   type ReminderMinutes,
 } from './lib/ics';
 import {
@@ -44,6 +47,7 @@ import {
 } from './lib/time';
 import { DayStrip } from './components/DayStrip';
 import { RinkTimeline, type SnapGhostState } from './components/RinkTimeline';
+import { ActionMenu, type ActionMenuItem } from './components/ActionMenu';
 import { GameCard } from './components/GameCard';
 import { PrintScheduleSheet } from './components/PrintScheduleSheet';
 import { ExportFeedsModal, type ExportFeedsEntry } from './components/ExportFeedsModal';
@@ -58,6 +62,8 @@ type SnapFeedbackKind = 'snap' | 'info';
 interface ToastState {
   message: string;
   tone: ToastTone;
+  /** Set for calendar files: offers `Import steps`, and names the control to return focus to. */
+  fileOrigin?: Element | null;
 }
 
 interface SnapFeedbackState {
@@ -79,6 +85,8 @@ const TZ_STORAGE_KEY = 'rink-window-tz';
 const CLOCK_STORAGE_KEY = 'rink-window-clock';
 const REMINDER_STORAGE_KEY = 'rink-window-reminder';
 const TOAST_DWELL_MS = 4500;
+/** Long enough to read the message and reach its `Import steps` link by keyboard. */
+const FILE_TOAST_DWELL_MS = 15000;
 
 const NATION_GROUPS = (['Group A', 'Group B'] as const).map((groupLabel) => {
   const map = new Map<string, (typeof GAMES)[number]['away']>();
@@ -274,7 +282,7 @@ export function App() {
   const [exportFeedsEntry, setExportFeedsEntry] = useState<ExportFeedsEntry | null>(
     initialParams.landingKind === 'calendar' ? 'feed' : null
   );
-  const exportFeedsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const toolsBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const { days } = useMemo(
     () => buildLocalTournamentDays(timeZone, clockFormat),
@@ -515,12 +523,29 @@ export function App() {
     setToast(null);
   }, []);
 
-  const showToast = useCallback((message: string, tone: ToastTone = 'success') => {
-    toastHoveredRef.current = false;
-    toastFocusedRef.current = false;
-    setToastPaused(false);
-    setToast({ message, tone });
-  }, []);
+  const showToast = useCallback(
+    (message: string, tone: ToastTone = 'success', fileOrigin?: Element | null) => {
+      toastHoveredRef.current = false;
+      toastFocusedRef.current = false;
+      setToastPaused(false);
+      setToast({ message, tone, fileOrigin });
+    },
+    []
+  );
+
+  const showFileToast = (message: string) =>
+    showToast(message, 'success', document.activeElement);
+
+  const handleOpenImportSteps = () => {
+    // The toast goes away, so the dialog hands focus back to the control that made the file,
+    // or to the tools menu when that game's row has left the page.
+    const origin = toast?.fileOrigin;
+    const returnTarget =
+      origin instanceof HTMLElement && origin.isConnected ? origin : toolsBtnRef.current;
+    returnTarget?.focus({ preventScroll: true });
+    dismissToast();
+    setExportFeedsEntry('help');
+  };
 
   const syncToastPaused = useCallback(() => {
     setToastPaused(toastHoveredRef.current || toastFocusedRef.current);
@@ -537,7 +562,7 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => {
       toastTimerRef.current = null;
       setToast(null);
-    }, TOAST_DWELL_MS);
+    }, toast.fileOrigin === undefined ? TOAST_DWELL_MS : FILE_TOAST_DWELL_MS);
     return () => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
@@ -1181,10 +1206,6 @@ export function App() {
     return 'fallback';
   };
 
-  const handlePrintSchedule = () => {
-    window.print();
-  };
-
   const handleReminderChange = useCallback((nextMinutes: ReminderMinutes) => {
     setReminderMinutes(nextMinutes);
     try {
@@ -1204,7 +1225,7 @@ export function App() {
     );
     const reminderNote =
       reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes}m reminder`;
-    showToast(
+    showFileToast(
       `Calendar file ready for ${matchingGames.length} games (${reminderNote}). Open it to add to your calendar.`
     );
   };
@@ -1219,10 +1240,64 @@ export function App() {
     );
     const reminderNote =
       reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes}m reminder`;
-    showToast(
+    showFileToast(
       `Calendar file ready for all ${nationTournamentGames.length} ${selectedNationName} games (${reminderNote}). Open it to add to your calendar.`
     );
   };
+
+  // At most one batch button: a highlighted team's whole schedule, or every game that fits.
+  const batchAction = selectedNation
+    ? {
+        label: `Add all ${nationTournamentGames.length} ${selectedNationName} games`,
+        onClick: handleDownloadNationIcs,
+      }
+    : matchingGames.length > 1
+      ? { label: `Add all ${matchingGames.length} games`, onClick: handleDownloadAllIcs }
+      : null;
+
+  const toolItems: ActionMenuItem[] = [
+    {
+      id: 'export',
+      label: 'Custom export & feeds',
+      icon: CalendarPlus,
+      testId: 'export-feeds-btn',
+      onSelect: () => setExportFeedsEntry('download'),
+    },
+    {
+      id: 'copy',
+      label: 'Copy text plan',
+      icon: Copy,
+      hint: matchingGames.length === 0 ? 'No games fit' : undefined,
+      disabled: matchingGames.length === 0,
+      testId: 'copy-window-btn',
+      onSelect: () => void handleCopyTextPlan(),
+    },
+    {
+      id: 'print',
+      label: 'Print schedule',
+      icon: Printer,
+      hint: selectedNation
+        ? `${nationTournamentGames.length} ${selectedNationName} games`
+        : `All ${GAMES.length} games`,
+      testId: 'print-schedule-btn',
+      onSelect: () => window.print(),
+    },
+    {
+      id: 'reminder',
+      label: 'Reminder lead time',
+      icon: Bell,
+      hint: REMINDER_OPTIONS.find((opt) => opt.value === reminderMinutes)?.label,
+      testId: 'reminder-tool',
+      onSelect: () => setExportFeedsEntry('reminder'),
+    },
+    {
+      id: 'help',
+      label: 'Import help',
+      icon: CircleHelp,
+      testId: 'import-help-tool',
+      onSelect: () => setExportFeedsEntry('help'),
+    },
+  ];
 
   return (
     <MotionConfig reducedMotion="user">
@@ -1392,14 +1467,7 @@ export function App() {
             className="results-section"
             aria-label="Matching games"
           >
-            <div
-              className="results-header"
-              data-has-batch={
-                matchingGames.length > 1 || nationTournamentGames.length > 0
-                  ? 'true'
-                  : 'false'
-              }
-            >
+            <div className="results-header">
               <h2 className="results-title" data-testid="results-heading">
                 {activeDay.isRestDay
                   ? nextPlayDay
@@ -1409,79 +1477,33 @@ export function App() {
                     ? `${matchingGames.length} game${matchingGames.length === 1 ? '' : 's'} fit${matchingGames.length === 1 ? 's' : ''} your window`
                     : 'No games fit this window'}
               </h2>
-              <div className="results-cues">
-                <span className="results-meta tabular">
-                  {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
-                </span>
-                <button
-                  type="button"
-                  className="results-reminder-note"
-                  data-testid="reminder-cue"
-                  aria-haspopup="dialog"
-                  aria-label={`${formatReminderCue(reminderMinutes)}, change reminder`}
-                  onClick={() => setExportFeedsEntry('reminder')}
-                >
-                  {formatReminderCue(reminderMinutes)}
-                </button>
-              </div>
+              <p className="results-meta tabular">
+                {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
+              </p>
 
-              <div className="results-actions">
+              {batchAction && (
                 <button
-                  ref={exportFeedsBtnRef}
                   type="button"
-                  className="ghost-action-btn export-feeds-btn"
-                  data-testid="export-feeds-btn"
-                  aria-haspopup="dialog"
-                  onClick={() => setExportFeedsEntry('download')}
+                  className="ghost-action-btn batch-ics-btn"
+                  data-testid="batch-ics-btn"
+                  onClick={batchAction.onClick}
                 >
-                  <CalendarPlus size={14} aria-hidden="true" />
-                  <span>Export &amp; Feeds</span>
+                  <CalendarPlus size={15} aria-hidden="true" />
+                  <span>{batchAction.label}</span>
                 </button>
+              )}
 
-                {nationTournamentGames.length > 0 && (
-                  <button
-                    type="button"
-                    className="ghost-action-btn nation-ics-btn"
-                    data-testid="nation-ics-btn"
-                    onClick={handleDownloadNationIcs}
-                  >
-                    <CalendarPlus size={14} aria-hidden="true" />
-                    <span>
-                      Add all {nationTournamentGames.length} {selectedNationName} games (.ics)
-                    </span>
-                  </button>
-                )}
-                {matchingGames.length > 1 && (
-                  <button
-                    type="button"
-                    className="ghost-action-btn batch-ics-btn"
-                    data-testid="batch-ics-btn"
-                    onClick={handleDownloadAllIcs}
-                  >
-                    <CalendarPlus size={14} aria-hidden="true" />
-                    <span>Add all {matchingGames.length} games (.ics)</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="ghost-action-btn print-schedule-btn"
-                  data-testid="print-schedule-btn"
-                  aria-label={
-                    selectedNation
-                      ? `Print ${selectedNationName} schedule (${nationTournamentGames.length} games)`
-                      : 'Print full 29-game tournament schedule'
-                  }
-                  onClick={handlePrintSchedule}
-                >
-                  <Printer size={14} aria-hidden="true" />
-                  <span className="action-label-full">
-                    {selectedNation
-                      ? `Print ${selectedNationName} schedule`
-                      : 'Print schedule'}
-                  </span>
-                  <span className="action-label-compact">Print</span>
-                </button>
-              </div>
+              <ActionMenu
+                name="Tools & export"
+                items={toolItems}
+                className="tools-btn"
+                align="end"
+                testId="tools-menu-btn"
+                triggerRef={toolsBtnRef}
+              >
+                <span>Tools &amp; export</span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </ActionMenu>
             </div>
 
             {fallbackSnippet && (
@@ -1564,7 +1586,8 @@ export function App() {
                         (gv.game.away.code === selectedNation ||
                           gv.game.home.code === selectedNation)
                       }
-                      onCalendarConfirmed={showToast}
+                      onFileReady={showFileToast}
+                      onWebCalendarOpened={showToast}
                       onCopyGameSnippet={handleCopyGameSnippet}
                     />
                   ))
@@ -1666,7 +1689,7 @@ export function App() {
               reminderMinutes={reminderMinutes}
               onChangeReminder={handleReminderChange}
               onClose={() => setExportFeedsEntry(null)}
-              fallbackFocusRef={exportFeedsBtnRef}
+              fallbackFocusRef={toolsBtnRef}
             />
           )}
         </AnimatePresence>
@@ -1709,7 +1732,17 @@ export function App() {
                 ) : (
                   <CheckCircle2 size={17} className="toast-icon" aria-hidden="true" />
                 )}
-                <span>{toast.message}</span>
+                <span className="toast-message">{toast.message}</span>
+                {toast.fileOrigin !== undefined && (
+                  <button
+                    type="button"
+                    className="toast-action-btn"
+                    data-testid="toast-import-steps"
+                    onClick={handleOpenImportSteps}
+                  >
+                    Import steps
+                  </button>
+                )}
                 <button
                   type="button"
                   className="toast-dismiss-btn"

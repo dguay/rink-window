@@ -17,10 +17,6 @@ export function isValidReminderMinutes(value: number): value is ReminderMinutes 
   return value === 0 || value === 15 || value === 30 || value === 60;
 }
 
-export function formatReminderCue(reminderMinutes: ReminderMinutes): string {
-  return reminderMinutes === 0 ? 'No reminder' : `${reminderMinutes}m reminder included`;
-}
-
 export type CalendarStageId =
   | 'group-a'
   | 'group-b'

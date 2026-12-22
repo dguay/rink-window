@@ -24,6 +24,18 @@ const THEMES = ['dark', 'light'] as const;
 /** Opening day in Edmonton starts at noon, so its empty night is folded up to 10 AM. */
 const openingScale = createTimelineScale(600);
 
+/** Picks an item from the results header's `Tools & export` menu. */
+const useTool = async (page: Page, testId: string) => {
+  await page.getByTestId('tools-menu-btn').click();
+  await page.getByTestId(testId).click();
+};
+
+/** Downloads one game's file through its `Add to Calendar` menu. */
+const addIcs = async (page: Page, gameId: string) => {
+  await page.getByTestId(`add-btn-${gameId}`).click();
+  await page.getByTestId(`ics-btn-${gameId}`).click();
+};
+
 test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', () => {
   for (const vp of VIEWPORTS) {
     for (const theme of THEMES) {
@@ -74,7 +86,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
         // One-tap .ics download & RFC 5545 verification
         const downloadPromise = page.waitForEvent('download');
-        await page.getByTestId('ics-btn-g01').click();
+        await addIcs(page, 'g01');
         const download = await downloadPromise;
         expect(download.suggestedFilename()).toBe('wjc2027-g01-cze-vs-nor.ics');
 
@@ -86,6 +98,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
         await expect(page.getByTestId('calendar-toast')).toContainText('Calendar file ready');
 
+        await page.getByTestId('add-btn-g01').click();
         const gcalHref = await page.getByTestId('gcal-btn-g01').getAttribute('href');
         expect(gcalHref).toContain('https://calendar.google.com/calendar/render?');
         expect(gcalHref).toContain('20261226T180000Z%2F20261226T203000Z');
@@ -118,7 +131,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
         expect(overflow).toBeLessThanOrEqual(1);
 
         const downloadPromise = page.waitForEvent('download');
-        await page.getByTestId('ics-btn-g22').click();
+        await addIcs(page, 'g22');
         const download = await downloadPromise;
         const icsText = await readFile((await download.path())!, 'utf8');
         const parsed = parseIcsEvent(icsText);
@@ -166,7 +179,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
         expect(overflow).toBeLessThanOrEqual(1);
 
         const downloadPromise = page.waitForEvent('download');
-        await page.getByTestId('ics-btn-g03').click();
+        await addIcs(page, 'g03');
         const download = await downloadPromise;
         const icsText = await readFile((await download.path())!, 'utf8');
         const parsed = parseIcsEvent(icsText);
@@ -224,20 +237,20 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     const card = page.getByTestId('game-card-g01');
     const cardBox = await card.boundingBox();
-    const gcalBtn = page.getByTestId('gcal-btn-g01');
-    const gcalBefore = await gcalBtn.boundingBox();
+    const copyBtn = page.getByTestId('copy-game-btn-g01');
+    const copyBefore = await copyBtn.boundingBox();
     expect(cardBox).not.toBeNull();
-    expect(gcalBefore).not.toBeNull();
-    expect(gcalBefore!.x + gcalBefore!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width - 10);
+    expect(copyBefore).not.toBeNull();
+    expect(copyBefore!.x + copyBefore!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
 
     const dlPromise = page.waitForEvent('download');
-    await page.getByTestId('ics-btn-g01').click();
+    await addIcs(page, 'g01');
     await dlPromise;
-    await page.waitForTimeout(150);
-    const gcalAfter = await gcalBtn.boundingBox();
-    expect(gcalAfter).not.toBeNull();
-    expect(gcalAfter!.x + gcalAfter!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width - 10);
-    expect(Math.abs(gcalAfter!.x - gcalBefore!.x)).toBeLessThanOrEqual(1);
+    await expect(page.getByTestId('add-btn-g01')).toContainText('File ready');
+    const copyAfter = await copyBtn.boundingBox();
+    expect(copyAfter).not.toBeNull();
+    expect(Math.abs(copyAfter!.width - copyBefore!.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(copyAfter!.x - copyBefore!.x)).toBeLessThanOrEqual(1);
 
     const hitResults = await page.evaluate(() => {
       return ['resize-left', 'resize-right'].map((tid) => {
@@ -422,7 +435,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&duration=1440&theme=light');
 
     const batchBtn = page.getByTestId('batch-ics-btn');
-    await expect(batchBtn).toContainText('Add all 4 games (.ics)');
+    await expect(batchBtn).toHaveText('Add all 4 games');
 
     const downloadPromise = page.waitForEvent('download');
     await batchBtn.click();
@@ -547,6 +560,15 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(hintMetrics).not.toBeNull();
     expect(hintMetrics!.hintTop).toBeGreaterThanOrEqual(hintMetrics!.axisBottom - 0.5);
     expect(hintMetrics!.hintTop).toBeGreaterThanOrEqual(hintMetrics!.rinkBottom);
+
+    // On phones the hint floats below the axis, so focus still moves nothing.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('body').click({ position: { x: 1, y: 1 } });
+    const phoneBefore = await results.boundingBox();
+    await page.getByTestId('window-sled').focus();
+    await page.keyboard.press('Shift');
+    await expect(page.locator('.rink-keyboard-hint')).toHaveCSS('opacity', '1');
+    expect((await results.boundingBox())!.y).toBe(phoneBefore!.y);
   });
 
   test('360px CalendarPlus icon renders uncrushed (>=14px) and 390px staggered puck labels have 0px vertical overlap', async ({
@@ -555,7 +577,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
 
-    const iconBox = await page.locator('[data-testid="ics-btn-g01"] svg').boundingBox();
+    const iconBox = await page.locator('[data-testid="add-btn-g01"] svg').first().boundingBox();
     expect(iconBox).not.toBeNull();
     expect(iconBox!.width).toBeGreaterThanOrEqual(14);
 
@@ -736,8 +758,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(firstCardTestId).toBe('game-card-g06');
     await expect(page.getByTestId('game-card-g06')).toHaveAttribute('data-highlighted', 'true');
 
-    const nationIcsBtn = page.getByTestId('nation-ics-btn');
-    await expect(nationIcsBtn).toContainText('Add all 4 Sweden games (.ics)');
+    const nationIcsBtn = page.getByTestId('batch-ics-btn');
+    await expect(nationIcsBtn).toHaveText('Add all 4 Sweden games');
 
     const downloadPromise = page.waitForEvent('download');
     await nationIcsBtn.click();
@@ -807,7 +829,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.locator('.rink-axis-compact')).toBeVisible();
     await expect(page.locator('.rink-axis-desktop')).toBeHidden();
 
-    // Trigger Undo button so we also verify .undo-snap-btn::before vs .ghost-action-btn::before
+    // Trigger Undo button so we also verify its target against the row of actions below it
     await page.getByTestId('next-puck-btn').click();
     await expect(page.getByTestId('undo-snap-btn')).toBeVisible();
 
@@ -1096,7 +1118,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     // 1. Copy individual game snippet (G03: CAN vs SUI at 00:00 CET, Next day for you, 24h arena ref)
     await page.getByTestId('copy-game-btn-g03').click();
-    await expect(page.getByTestId('copy-game-btn-g03')).toContainText('Snippet copied');
+    await expect(page.getByTestId('copy-game-btn-g03')).toHaveText('Copied');
     const toast = page.getByTestId('calendar-toast');
     await expect(toast).toBeVisible();
     await expect(toast).toHaveAttribute('role', 'status');
@@ -1136,8 +1158,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.evaluate(() => {
       (window as unknown as { __failClipboard: boolean }).__failClipboard = true;
     });
-    await page.getByTestId('share-menu-btn').click();
-    await page.getByRole('menuitem', { name: 'Copy text plan' }).click();
+    await useTool(page, 'copy-window-btn');
 
     await expect(toast).toHaveAttribute('role', 'alert');
     await expect(toast).toHaveAttribute('data-tone', 'warning');
@@ -1181,6 +1202,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.addInitScript(() => {
       (window as unknown as { __printCalls: number }).__printCalls = 0;
       window.print = () => {
+        // The menu must be gone by the time the browser captures the page.
+        if (document.querySelector('[role="menu"]')) return;
         (window as unknown as { __printCalls: number }).__printCalls += 1;
       };
     });
@@ -1188,10 +1211,12 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&clock=24&theme=dark');
 
-    // Screen mode: print sheet is hidden, Print schedule button triggers window.print()
+    // Screen mode: print sheet is hidden, Print schedule item triggers window.print()
     await expect(page.getByTestId('print-schedule-sheet')).toBeHidden();
+    const toolsBtn = page.getByTestId('tools-menu-btn');
     const printBtn = page.getByTestId('print-schedule-btn');
-    await expect(printBtn).toContainText('Print schedule');
+    await toolsBtn.click();
+    await expect(printBtn).toHaveText('Print scheduleAll 29 games');
     await printBtn.click();
     expect(
       await page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls)
@@ -1246,7 +1271,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     // Switch back to screen, highlight Sweden, and verify nation-scoped print sheet (4 games)
     await page.emulateMedia({ media: 'screen' });
     await page.getByTestId('nation-select').selectOption('SWE');
-    await expect(printBtn).toContainText('Print Sweden schedule');
+    await toolsBtn.click();
+    await expect(printBtn).toHaveText('Print schedule4 Sweden games');
 
     await page.emulateMedia({ media: 'print' });
     await expect(page.getByTestId('print-sheet-scope')).toHaveText('Sweden Schedule (4 Games)');
@@ -1292,7 +1318,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(lightPrintStyles.hasMiddleDot).toBe(false);
   });
 
-  test('tablet-portrait 768px and 820px with highlighted nation keeps results heading and cues uncrushed without overlap', async ({
+  test('tablet-portrait 768px and 820px with highlighted nation keeps the results heading on one line beside its actions', async ({
     page,
   }) => {
     for (const width of [768, 820] as const) {
@@ -1302,9 +1328,13 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
       );
 
       const metrics = await page.evaluate(() => {
-        const title = document.querySelector('[data-testid="results-heading"]')?.getBoundingClientRect();
-        const cues = document.querySelector('.results-cues')?.getBoundingClientRect();
-        const actions = document.querySelector('.results-actions')?.getBoundingClientRect();
+        const heading = document.querySelector('[data-testid="results-heading"]')!;
+        const range = document.createRange();
+        range.selectNodeContents(heading);
+        const title = range.getBoundingClientRect();
+        const meta = document.querySelector('.results-meta')?.getBoundingClientRect();
+        const batch = document.querySelector('.batch-ics-btn')?.getBoundingClientRect();
+        const tools = document.querySelector('.tools-btn')?.getBoundingClientRect();
         const overflowX = document.documentElement.scrollWidth - document.documentElement.clientWidth;
         const overlaps = (a: DOMRect | undefined, b: DOMRect | undefined) => {
           if (!a || !b) return -1;
@@ -1313,18 +1343,18 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
           return xOv > 0 && yOv > 0 ? Math.min(xOv, yOv) : 0;
         };
         return {
-          titleWidth: title?.width ?? 0,
-          cuesWidth: cues?.width ?? 0,
-          titleVsActions: overlaps(title, actions),
-          cuesVsActions: overlaps(cues, actions),
+          titleLines: new Set([...range.getClientRects()].map((rect) => rect.top)).size,
+          titleVsBatch: overlaps(title, batch),
+          metaVsBatch: overlaps(meta, batch),
+          batchVsTools: overlaps(batch, tools),
           overflowX,
         };
       });
 
-      expect(metrics.titleWidth).toBeGreaterThanOrEqual(400);
-      expect(metrics.cuesWidth).toBeGreaterThanOrEqual(400);
-      expect(metrics.titleVsActions).toBe(0);
-      expect(metrics.cuesVsActions).toBe(0);
+      expect(metrics.titleLines).toBe(1);
+      expect(metrics.titleVsBatch).toBe(0);
+      expect(metrics.metaVsBatch).toBe(0);
+      expect(metrics.batchVsTools).toBe(0);
       expect(metrics.overflowX).toBeLessThanOrEqual(1);
     }
   });
@@ -1496,7 +1526,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     );
 
     const openFeedTab = async () => {
-      await page.getByTestId('export-feeds-btn').click();
+      await useTool(page, 'export-feeds-btn');
       await page.getByRole('tab', { name: 'Live calendar feed' }).click();
     };
     const feedPanel = page.getByRole('tabpanel', { name: 'Live calendar feed' });
@@ -1653,7 +1683,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
     await expect(page.getByTestId('results-heading')).toHaveText('1 game fits your window');
     await expect(page.getByTestId('game-card-g01')).toBeVisible();
-    await page.getByTestId('export-feeds-btn').click();
+    await useTool(page, 'export-feeds-btn');
     await expect(page.getByTestId('export-feeds-modal')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('export-feeds-modal')).toHaveCount(0);
@@ -1668,7 +1698,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     // Client-side .ics download works offline
     const downloadPromise = page.waitForEvent('download');
-    await page.getByTestId('ics-btn-g01').click();
+    await addIcs(page, 'g01');
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe('wjc2027-g01-cze-vs-nor.ics');
     const icsText = await readFile((await download.path())!, 'utf8');
@@ -1770,34 +1800,41 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&duration=1440&team=SWE&theme=light');
 
-    const reminderCue = page.getByTestId('reminder-cue');
+    const toolsBtn = page.getByTestId('tools-menu-btn');
     const modal = page.getByTestId('export-feeds-modal');
-    // The cue opens the dialog on its reminder choice, with the current value focused.
+    const nation = page.getByTestId('nation-select');
+    const expectReminder = async (label: string) => {
+      await toolsBtn.click();
+      await expect(page.getByTestId('reminder-tool')).toHaveText(`Reminder lead time${label}`);
+      await page.keyboard.press('Escape');
+    };
+    // The tool opens the dialog on its reminder choice, with the current value focused.
     const changeReminder = async (from: number, to: number) => {
-      await reminderCue.click();
+      await useTool(page, 'reminder-tool');
       const current = page.getByTestId(`builder-reminder-${from}`);
       await expect(current).toHaveAttribute('aria-pressed', 'true');
       await expect(current).toBeFocused();
       await page.getByTestId(`builder-reminder-${to}`).click();
       await page.keyboard.press('Escape');
       await expect(modal).toHaveCount(0);
-      await expect(reminderCue).toBeFocused();
+      await expect(toolsBtn).toBeFocused();
     };
 
-    await expect(reminderCue).toHaveText('15m reminder included');
+    await expectReminder('15m');
 
     // Switch to 30m, reload, and verify persistence + VALARM in single, batch, and team exports
     await changeReminder(15, 30);
-    await expect(reminderCue).toHaveText('30m reminder included');
+    await expectReminder('30m');
 
     await page.reload();
-    await expect(reminderCue).toHaveText('30m reminder included');
+    await expectReminder('30m');
 
     const single30Promise = page.waitForEvent('download');
-    await page.getByTestId('ics-btn-g01').click();
+    await addIcs(page, 'g01');
     const single30Ics = await readFile((await (await single30Promise).path())!, 'utf8');
     expect(parseIcsEvent(single30Ics).alarmTrigger).toBe('-PT30M');
 
+    await nation.selectOption('');
     const batch30Promise = page.waitForEvent('download');
     await page.getByTestId('batch-ics-btn').click();
     const batch30Ics = await readFile((await (await batch30Promise).path())!, 'utf8');
@@ -1805,8 +1842,9 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(batch30Events).toHaveLength(4);
     expect(batch30Events.every((ev) => ev.alarmTrigger === '-PT30M')).toBe(true);
 
+    await nation.selectOption('SWE');
     const team30Promise = page.waitForEvent('download');
-    await page.getByTestId('nation-ics-btn').click();
+    await page.getByTestId('batch-ics-btn').click();
     const team30Ics = await readFile((await (await team30Promise).path())!, 'utf8');
     const team30Events = parseIcsEvents(team30Ics);
     expect(team30Events).toHaveLength(4);
@@ -1814,34 +1852,35 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     // Switch to None (0), reload, and verify VALARM is cleanly omitted in every download
     await changeReminder(30, 0);
-    await expect(reminderCue).toHaveText('No reminder');
+    await expectReminder('None');
 
     await page.reload();
-    await expect(reminderCue).toHaveText('No reminder');
+    await expectReminder('None');
 
     const singleNonePromise = page.waitForEvent('download');
-    await page.getByTestId('ics-btn-g01').click();
+    await addIcs(page, 'g01');
     const singleNoneIcs = await readFile((await (await singleNonePromise).path())!, 'utf8');
     expect(singleNoneIcs).not.toContain('BEGIN:VALARM');
     expect(parseIcsEvent(singleNoneIcs).alarmTrigger).toBeNull();
 
+    await nation.selectOption('');
     const batchNonePromise = page.waitForEvent('download');
     await page.getByTestId('batch-ics-btn').click();
     const batchNoneIcs = await readFile((await (await batchNonePromise).path())!, 'utf8');
     expect(batchNoneIcs).not.toContain('BEGIN:VALARM');
     expect(parseIcsEvents(batchNoneIcs).every((ev) => ev.alarmTrigger === null)).toBe(true);
 
+    await nation.selectOption('SWE');
     const teamNonePromise = page.waitForEvent('download');
-    await page.getByTestId('nation-ics-btn').click();
+    await page.getByTestId('batch-ics-btn').click();
     const teamNoneIcs = await readFile((await (await teamNonePromise).path())!, 'utf8');
     expect(teamNoneIcs).not.toContain('BEGIN:VALARM');
     expect(parseIcsEvents(teamNoneIcs).every((ev) => ev.alarmTrigger === null)).toBe(true);
 
-    // Change to 60m before a custom download -> syncs back to page cue and writes -PT60M
-    await page.getByTestId('export-feeds-btn').click();
+    // Change to 60m before a custom download -> writes -PT60M
+    await useTool(page, 'export-feeds-btn');
     await expect(page.getByTestId('builder-reminder-0')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('builder-reminder-60').click();
-    await expect(reminderCue).toHaveText('60m reminder included');
 
     const custom60Promise = page.waitForEvent('download');
     await page.getByTestId('builder-download-btn').click();
@@ -1849,6 +1888,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     const custom60Events = parseIcsEvents(custom60Ics);
     expect(custom60Events).toHaveLength(6); // Sweden's 4 games plus bronze and gold
     expect(custom60Events.every((ev) => ev.alarmTrigger === '-PT60M')).toBe(true);
+    await page.keyboard.press('Escape');
+    await expectReminder('60m');
   });
 
   test('custom download deduplicates nations and stages, supports All 29 preset, traps keyboard focus, and restores focus on Escape', async ({
@@ -1857,8 +1898,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=dark');
 
-    const openBtn = page.getByTestId('export-feeds-btn');
-    await openBtn.click();
+    const openBtn = page.getByTestId('tools-menu-btn');
+    await useTool(page, 'export-feeds-btn');
 
     const modal = page.getByTestId('export-feeds-modal');
     await expect(modal).toBeVisible();
@@ -1938,6 +1979,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
         await page.goto(`/?tz=America/Edmonton&day=2026-12-26&theme=${theme}`);
 
         // Outlook Web compose link sits alongside .ics and Google Calendar
+        await page.getByTestId('add-btn-g01').click();
         const outlookLink = page.getByTestId('outlook-btn-g01');
         await expect(outlookLink).toBeVisible();
         const href = await outlookLink.getAttribute('href');
@@ -1952,12 +1994,13 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
         expect(parsedUrl.searchParams.get('body')).toContain(
           'https://www.iihf.com/en/events/2027/wm20'
         );
+        await page.keyboard.press('Escape');
 
         // The help steps live only in the dialog, collapsed by default
         const helpPanel = page.getByTestId('calendar-help');
         await expect(helpPanel).toHaveCount(0);
-        const openBtn = page.getByTestId('export-feeds-btn');
-        await openBtn.click();
+        const openBtn = page.getByTestId('tools-menu-btn');
+        await useTool(page, 'export-feeds-btn');
         await expect(helpPanel).toHaveCount(1);
         await expect(helpPanel.getByRole('list')).toBeHidden();
 
@@ -1990,8 +2033,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
 
     // The dialog must NOT steal focus on reminder change or download, and the download button must revert from "File ready"
-    const openBtn = page.getByTestId('export-feeds-btn');
-    await openBtn.click();
+    const openBtn = page.getByTestId('tools-menu-btn');
+    await useTool(page, 'export-feeds-btn');
     await expect(page.getByTestId('export-feeds-close')).toBeFocused();
 
     await page.getByTestId('builder-clear-btn').click();
@@ -2040,7 +2083,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     const playoffs = GAMES.filter((g) => g.isPlayoff).map((g) => g.gameNumber);
 
     // No highlight: the playoffs are preselected
-    await page.getByTestId('export-feeds-btn').click();
+    await useTool(page, 'export-feeds-btn');
     await expect(page.getByRole('tab', { name: 'Custom download' })).toHaveAttribute(
       'aria-selected',
       'true'
@@ -2062,7 +2105,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     // Highlighted nation: its games plus bronze and gold
     await page.getByTestId('nation-select').selectOption('CAN');
-    await page.getByTestId('export-feeds-btn').click();
+    await useTool(page, 'export-feeds-btn');
     await expect(page.getByTestId('builder-team-CAN')).toHaveAttribute('aria-pressed', 'true');
     await expect(downloadBtn).toHaveText('Download 6 games');
     expect(await downloadGameNumbers()).toEqual([3, 10, 13, 19, 28, 29]);
@@ -2078,7 +2121,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
-      await page.getByTestId('export-feeds-btn').click();
+      await useTool(page, 'export-feeds-btn');
       const modal = page.getByTestId('export-feeds-modal');
       const download = page.getByRole('tab', { name: 'Custom download' });
       const feed = page.getByRole('tab', { name: 'Live calendar feed' });
@@ -3074,7 +3117,14 @@ test.describe('editorial type scale, night arena and unboxed chrome (#24)', () =
       await page.getByTestId('rink-help-btn').click();
       await check('guide', '.help-drawer');
       await page.keyboard.press('Escape');
-      await page.getByTestId('export-feeds-btn').click();
+      await page.getByTestId('tools-menu-btn').click();
+      await check('tools menu', '.action-menu');
+      await page.keyboard.press('Escape');
+      await page.getByTestId('add-btn-g01').click();
+      await check('calendar menu', '.action-menu');
+      await page.getByTestId('ics-btn-g01').click();
+      await check('file toast', '.toast-banner');
+      await useTool(page, 'export-feeds-btn');
       await page.getByTestId('builder-team-CAN').click();
       await page.getByTestId('calendar-help').locator('summary').click();
       await check('custom download', '.export-feeds-modal');
@@ -3130,6 +3180,371 @@ test.describe('editorial type scale, night arena and unboxed chrome (#24)', () =
         '/fonts/source-sans-3-latin.woff2',
       ]);
       expect(fonts.fetched).toEqual(fonts.preloads);
+    }
+  });
+});
+
+test.describe('ruled schedule ledger, menus and touch targets (#27)', () => {
+  const OPENING = '/?tz=America/Edmonton&day=2026-12-26&theme=light';
+
+  test('results header holds one contextual batch button and one Tools & export menu', async ({
+    page,
+  }) => {
+    const buttons = page.locator('.results-header button');
+    for (const [query, expected] of [
+      ['day=2026-12-26', ['Tools & export']],
+      ['day=2026-12-26&duration=1440', ['Add all 4 games', 'Tools & export']],
+      ['day=2026-12-26&team=SWE', ['Add all 4 Sweden games', 'Tools & export']],
+      ['day=2026-12-26&duration=1440&team=SWE', ['Add all 4 Sweden games', 'Tools & export']],
+      ['day=2027-01-01', ['Tools & export']],
+    ] as const) {
+      await page.goto(`/?tz=America/Edmonton&${query}`);
+      await expect(buttons, query).toHaveText([...expected]);
+    }
+
+    // Nothing to copy on a rest day: the item says so and does nothing.
+    await page.getByTestId('tools-menu-btn').click();
+    const copyPlan = page.getByRole('menuitem', { name: /Copy text plan/ });
+    await expect(copyPlan).toHaveAttribute('aria-disabled', 'true');
+    await expect(copyPlan).toContainText('No games fit');
+    await copyPlan.click({ force: true });
+    await expect(page.getByTestId('calendar-toast')).toHaveCount(0);
+
+    await page.goto(OPENING);
+    await expect(page.locator('body')).not.toContainText('reminder included');
+    await page.getByTestId('tools-menu-btn').click();
+    await expect(page.getByRole('menu', { name: 'Tools & export' })).toBeVisible();
+    await expect(page.getByRole('menuitem')).toHaveText([
+      'Custom export & feeds',
+      'Copy text plan',
+      /^Print schedule/,
+      'Reminder lead time15m',
+      'Import help',
+    ]);
+
+    // Import help opens the dialog's own disclosure, already expanded.
+    await page.getByRole('menuitem', { name: 'Import help' }).click();
+    const help = page.getByTestId('calendar-help');
+    await expect(help).toHaveCount(1);
+    await expect(help.getByRole('list')).toBeVisible();
+    await expect(help.locator('summary')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('tools-menu-btn')).toBeFocused();
+  });
+
+  test('games are flat hairline rows that lead with puck drop and matchup, with one 44px action row at 390px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&duration=1440&team=SWE&theme=light');
+    await expect(page.locator('.games-list article')).toHaveCount(4);
+
+    const rows = await page.locator('.games-list article').evaluateAll((articles) =>
+      articles.map((row) => {
+        const boxed = [row, ...row.querySelectorAll('*')].filter((el) => {
+          const cs = window.getComputedStyle(el);
+          return (
+            !el.closest('.cal-btn-primary, .nation-emblem') &&
+            (cs.borderLeftWidth !== '0px' || cs.borderBottomWidth !== '0px' || cs.boxShadow !== 'none')
+          );
+        });
+        const y = (selector: string) => row.querySelector(selector)!.getBoundingClientRect().top;
+        return {
+          rule: window.getComputedStyle(row).borderTopWidth,
+          boxed: boxed.length,
+          order: [y('.game-puckdrop'), y('.team-name'), y('.stage-tag'), y('.cal-btn')],
+          actions: [...row.querySelectorAll('button')].map((el) => {
+            const box = el.getBoundingClientRect();
+            return { text: el.textContent, top: box.top, height: box.height };
+          }),
+        };
+      })
+    );
+    expect(rows.map((row) => row.rule)).toEqual(['0px', '1px', '1px', '1px']);
+    for (const row of rows) {
+      expect(row.boxed).toBe(0);
+      expect(row.order).toEqual([...row.order].sort((a, b) => a - b));
+      expect(row.actions.map((action) => action.text)).toEqual(['Add to Calendar', 'Copy']);
+      expect(row.actions[0].top).toBeCloseTo(row.actions[1].top, 0);
+      expect(row.actions.map((action) => action.height)).toEqual([44, 44]);
+    }
+  });
+
+  test('both menus follow the keyboard, close on Escape, Tab and outside click, and give focus back', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto(OPENING);
+
+    for (const [testId, name, count] of [
+      ['add-btn-g01', 'Add to Calendar: Czechia vs Norway', 3],
+      ['tools-menu-btn', 'Tools & export', 5],
+    ] as const) {
+      const trigger = page.getByTestId(testId);
+      const menu = page.getByRole('menu', { name });
+      const items = page.getByRole('menuitem');
+      await expect(trigger).toHaveAccessibleName(name);
+      await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      await expect(menu).toBeVisible();
+      await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      await expect(items).toHaveCount(count);
+      await expect(items.first()).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(items.nth(1)).toBeFocused();
+      await page.keyboard.press('End');
+      await expect(items.last()).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(items.first()).toBeFocused();
+      await page.keyboard.press('ArrowUp');
+      await expect(items.last()).toBeFocused();
+      await page.keyboard.press('Home');
+      await expect(items.first()).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+
+      await page.keyboard.press('ArrowUp');
+      await expect(items.last()).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(menu).toHaveCount(0);
+      await expect(trigger).not.toBeFocused();
+
+      await trigger.click();
+      await expect(menu).toBeVisible();
+      await page.locator('.brand-title').click();
+      await expect(menu).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+
+      await trigger.click();
+      await trigger.click();
+      await expect(menu).toHaveCount(0);
+    }
+  });
+
+  test('Google and Outlook open from the menu in a new tab, by mouse and by keyboard', async ({
+    page,
+    context,
+  }) => {
+    await context.route(/calendar\.google\.com|outlook\.live\.com/, (route) =>
+      route.fulfill({ contentType: 'text/html', body: 'calendar' })
+    );
+    await page.goto(OPENING);
+    const trigger = page.getByTestId('add-btn-g01');
+    await trigger.click();
+    await expect(page.getByRole('menuitem')).toHaveText([
+      'Apple & Outlook (.ics)',
+      'Google Calendar (Web)',
+      'Outlook (Web)',
+    ]);
+
+    const google = context.waitForEvent('page');
+    await page.getByRole('menuitem', { name: 'Google Calendar (Web)' }).click();
+    expect((await google).url()).toContain('calendar.google.com');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(trigger).toContainText('Opened');
+    // Nothing was downloaded, so there are no import steps to offer.
+    await expect(page.getByTestId('calendar-toast')).toContainText('Opened Google Calendar');
+    await expect(page.getByTestId('toast-import-steps')).toHaveCount(0);
+
+    await page.bringToFront();
+    await trigger.focus();
+    await page.keyboard.press('ArrowUp');
+    const outlook = context.waitForEvent('page');
+    await page.keyboard.press('Space');
+    expect((await outlook).url()).toContain('outlook.live.com');
+  });
+
+  test('menus are never clipped by the viewport or covered by another row', async ({ page }) => {
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 320, height: 568 },
+      { width: 844, height: 390 },
+      { width: 1280, height: 860 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/?tz=America/Edmonton&day=2026-12-26&duration=1440&theme=light');
+      for (const testId of ['tools-menu-btn', 'add-btn-g01', 'add-btn-g03', 'add-btn-g04']) {
+        for (const block of ['start', 'center', 'end'] as const) {
+          const trigger = page.getByTestId(testId);
+          await trigger.evaluate((el, position) => el.scrollIntoView({ block: position }), block);
+          await trigger.click();
+          const hidden = await page.getByRole('menuitem').evaluateAll((items) =>
+            items.filter((item) => {
+              const box = item.getBoundingClientRect();
+              return [
+                [box.left + 3, box.top + 3],
+                [box.right - 3, box.bottom - 3],
+              ].some(([x, y]) => !item.contains(document.elementFromPoint(x, y)));
+            }).length
+          );
+          expect(hidden, `${testId} ${block} at ${viewport.width}px`).toBe(0);
+          await page.keyboard.press('Escape');
+        }
+      }
+    }
+  });
+
+  test('file toast keeps its Import steps link long enough to reach by keyboard, and opens the import help', async ({
+    page,
+  }) => {
+    await page.goto(OPENING);
+    const trigger = page.getByTestId('add-btn-g01');
+    const link = page.getByRole('button', { name: 'Import steps' });
+
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('calendar-toast')).toContainText('Calendar file ready');
+    await expect(trigger).toBeFocused();
+    // Real time: a mocked jump would strand the toast's native exit animation.
+    await page.waitForTimeout(6000);
+    await expect(link).toBeVisible();
+
+    for (let i = 0; i < 8 && !(await link.evaluate((el) => el === document.activeElement)); i += 1) {
+      await page.keyboard.press('Tab');
+    }
+    await expect(link).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    const help = page.getByTestId('calendar-help');
+    await expect(help.getByRole('list')).toBeVisible();
+    await expect(help.locator('summary')).toBeFocused();
+    await expect(page.getByTestId('calendar-toast')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+
+    // When the game's row has gone by then, focus returns to the tools menu instead of nowhere.
+    await addIcs(page, 'g01');
+    await page.locator('#day-tab-2026-12-27').click();
+    await expect(page.getByTestId('add-btn-g01')).toHaveCount(0);
+    await link.click();
+    await expect(help.getByRole('list')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('tools-menu-btn')).toBeFocused();
+
+    // Batch files offer the same steps.
+    await page.getByRole('button', { name: 'All day window' }).click();
+    await page.getByTestId('batch-ics-btn').click();
+    await expect(link).toBeVisible();
+  });
+
+  test('every visible control is at least 44x44px at 390x844, on the page and in every overlay', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: () => Promise.reject(new Error('blocked')) },
+      });
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    const check = async (view: string, ...mustInclude: string[]) => {
+      const readControls = () =>
+        page.evaluate(() =>
+          [
+            ...document.querySelectorAll<HTMLElement>(
+              'a, button, input, select, textarea, summary, [tabindex], .resize-grip, ' +
+                '[role="option"], [role="menuitem"], [role="slider"], [role="tab"]'
+            ),
+          ]
+            .filter((el) => el.checkVisibility() && !el.matches('.skip-link:not(:focus)'))
+            .map((el) => {
+              // The window is drawn to time scale, so its grab area is a wider pseudo-element.
+              const width = el.matches('.window-sled')
+                ? parseFloat(getComputedStyle(el, '::before').width)
+                : el.offsetWidth;
+              return {
+                label: `${el.dataset.testid ?? el.className} ${width}x${el.offsetHeight}`,
+                small: width < 44 || el.offsetHeight < 44,
+              };
+            })
+        );
+      const controls = await readControls();
+      for (const part of mustInclude) {
+        expect(controls.some((c) => c.label.includes(part)), `${view}: ${part}`).toBe(true);
+      }
+      expect(controls.filter((c) => c.small).map((c) => c.label), view).toEqual([]);
+    };
+
+    await page.goto(OPENING);
+    await expect(page.getByTestId('game-card-g01')).toBeVisible();
+    await check('one game', 'add-btn-g01', 'copy-game-btn', 'tools-menu-btn', 'puck-marker', 'resize-');
+    await page.keyboard.press('Tab');
+    await check('skip link', 'skip-link');
+
+    await page.getByTestId('tools-menu-btn').click();
+    await check('tools menu', 'import-help-tool');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('add-btn-g01').click();
+    await check('calendar menu', 'outlook-btn-g01');
+    await page.getByTestId('ics-btn-g01').click();
+    await expect(page.getByTestId('toast-import-steps')).toBeVisible();
+    await check('file toast', 'toast-import-steps', 'toast-dismiss-btn');
+    await page.getByTestId('copy-game-btn-g01').click();
+    await expect(page.getByTestId('snippet-fallback-panel')).toBeVisible();
+    await check('manual copy panel', 'snippet-fallback-select-btn', 'snippet-fallback-close-btn');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('rink-help-btn').click();
+    await check('guide', 'help-close-btn');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('next-puck-btn').click();
+    await check('undo', 'undo-snap-btn');
+
+    await useTool(page, 'import-help-tool');
+    await check('custom download', 'builder-clear-btn', 'builder-download-btn', 'builder-reminder-0');
+    await page.getByRole('tab', { name: 'Live calendar feed' }).click();
+    await check('live feed', 'feed-show-link-btn', 'feed-copy-btn');
+    await page.getByTestId('feed-show-link-btn').click();
+    await check('live feed link', 'feed-link-input');
+    await page.keyboard.press('Escape');
+
+    await page.getByTestId('timezone-combobox').click();
+    await page.getByTestId('timezone-combobox').fill('Stock');
+    await check('timezone list', 'tz-option', 'timezone-search-clear');
+
+    for (const [query, part] of [
+      ['day=2026-12-28&team=SWE', 'nation-jump-btn'],
+      ['day=2026-12-26&duration=1440', 'batch-ics-btn'],
+      ['day=2027-01-01', 'rink-rest-btn'],
+      ['day=2026-12-26&start=0&duration=240', 'empty-show-all-btn'],
+    ] as const) {
+      await page.goto(`/?tz=America/Edmonton&${query}`);
+      await expect(page.getByTestId('results-heading')).toBeVisible();
+      await check(query, part);
+    }
+
+    // The last view parks the window in the folded hours, only a few pixels wide: the grab area still hits it.
+    const hits = await page.getByTestId('window-sled').evaluate((sled) => {
+      const { left, width, top, height } = sled.getBoundingClientRect();
+      return [-20, 20].map((dx) =>
+        sled.contains(document.elementFromPoint(left + width / 2 + dx, top + height / 2))
+      );
+    });
+    expect(hits).toEqual([true, true]);
+  });
+
+  test('a single-game page is at most 1000px tall at 390x844 with its primary action in view', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [query, id] of [
+      ['tz=America/Edmonton&day=2026-12-26', 'g01'],
+      // The tallest case: arena time and a next-day note as well.
+      ['tz=Europe/Stockholm&day=2026-12-27&start=0&duration=240', 'g03'],
+    ] as const) {
+      await page.goto(`/?${query}&theme=light`);
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page.getByTestId(`add-btn-${id}`)).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight),
+        query
+      ).toBeLessThanOrEqual(1000);
     }
   });
 });
@@ -3518,7 +3933,7 @@ test.describe('clean-URL team and calendar landing pages (#21)', () => {
     // Closing hands focus to the entry point, frees the page, and keeps the clean address.
     await page.keyboard.press('Escape');
     await expect(modal).toHaveCount(0);
-    await expect(page.getByTestId('export-feeds-btn')).toBeFocused();
+    await expect(page.getByTestId('tools-menu-btn')).toBeFocused();
     expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await page.locator('#day-tab-2026-12-27').click();

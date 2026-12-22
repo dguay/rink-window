@@ -62,8 +62,11 @@ a {
   top: 8px;
   left: 8px;
   z-index: 200;
+  display: inline-flex;
+  align-items: center;
   width: auto;
   height: auto;
+  min-height: 44px;
   margin: 0;
   padding: 8px 14px;
   overflow: visible;
@@ -92,6 +95,7 @@ a {
   display: flex;
   flex-direction: column;
   --shell-gap: 18px;
+  --row-bleed: 12px;
   gap: var(--shell-gap);
 }
 
@@ -256,6 +260,7 @@ a {
 }
 
 .tz-combobox-input {
+  align-self: stretch;
   line-height: 1.25;
 }
 
@@ -1105,6 +1110,17 @@ a {
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
+/* A short window, or one inside the folded quiet hours, still offers a 44px wide grab area */
+.window-sled::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: max(100%, 44px);
+  transform: translateX(-50%);
+}
+
 .window-sled:active,
 .window-sled[data-dragging="true"] {
   cursor: grabbing;
@@ -1387,20 +1403,11 @@ a {
   align-items: center;
   padding: 0;
   background: transparent;
-  border: none;
+  /* Completes the disc to a 44x44px target; labels stay positioned from the disc itself */
+  border: 12px solid transparent;
   cursor: grab;
   touch-action: pan-y;
   transition: opacity 0.16s ease;
-}
-
-.puck-marker::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 44px;
-  height: 44px;
 }
 
 .puck-marker[data-active="true"] {
@@ -1902,21 +1909,18 @@ a {
 .results-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 
 .results-header {
   display: grid;
-  grid-template-columns: minmax(280px, auto) minmax(0, 1fr);
-  align-items: end;
-  gap: 4px 16px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 8px;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 2px solid var(--border-ink);
 }
 
 .results-title {
-  grid-column: 1;
-  grid-row: 1;
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-xl);
@@ -1927,68 +1931,132 @@ a {
   color: var(--ink-primary);
 }
 
-.results-cues {
+.results-meta {
   grid-column: 1;
   grid-row: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-}
-
-.results-meta {
   margin: 0;
   font-size: var(--text-sm);
-  font-weight: 700;
+  font-weight: 500;
   color: var(--ink-secondary);
 }
 
-.results-reminder-note {
-  padding: 4px 0;
-  background: none;
-  border: none;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--ink-secondary);
-  white-space: nowrap;
-  text-decoration: underline;
-  text-decoration-color: var(--border-subtle);
-  text-underline-offset: 3px;
-  cursor: pointer;
+.batch-ics-btn,
+.tools-btn {
+  grid-row: 1 / span 2;
 }
 
-@media (hover: hover) {
-  .results-reminder-note:hover {
-    color: var(--ink-primary);
-    text-decoration-color: currentColor;
-  }
-}
-
-.export-feeds-btn {
+.batch-ics-btn {
+  grid-column: 2;
+  min-height: 40px;
   border-color: var(--border-ink);
 }
 
-.results-actions {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  align-self: end;
-  display: flex;
-  flex-wrap: wrap;
+/* Quiet text controls: no frame at rest, like the masthead utilities */
+.tools-btn,
+.copy-game-btn {
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.action-label-full {
-  display: inline;
+.tools-btn {
+  grid-column: 3;
 }
 
-.action-label-compact {
-  display: none;
+@media (hover: hover) {
+  .tools-btn:hover,
+  .copy-game-btn:hover {
+    background: var(--surface-control);
+  }
+}
+
+.tools-btn[aria-expanded="true"] {
+  background: var(--surface-control);
+}
+
+.copy-game-btn[data-confirmed="true"] {
+  color: var(--accent-ok);
+}
+
+/* Popup menu for calendar choices and tools, portaled to <body> */
+.action-menu {
+  position: fixed;
+  z-index: 130;
+  min-width: 250px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: 4px 0;
+  background: var(--surface-deck);
+  border: 1.5px solid var(--border-ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-toast);
+}
+
+.action-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: none;
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.action-menu-item:focus {
+  background: var(--accent-cobalt-soft);
+}
+
+.action-menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .action-menu-item:hover {
+    background: var(--accent-cobalt-soft);
+  }
+}
+
+.action-menu-item svg {
+  flex-shrink: 0;
+  color: var(--ink-secondary);
+}
+
+.action-menu-item[aria-disabled="true"] {
+  color: var(--ink-muted);
+  cursor: default;
+}
+
+.action-menu-hint {
+  margin-left: auto;
+  padding-left: 16px;
+  font-weight: 500;
+  color: var(--ink-secondary);
 }
 
 /* Accessible Manual-Copy Fallback Panel */
 .snippet-fallback-panel {
+  margin-top: 10px;
   background: var(--surface-card);
   border: 1.5px solid var(--accent-gold);
   border-radius: var(--radius-sm);
@@ -2070,6 +2138,7 @@ a {
 }
 
 .nation-select {
+  align-self: stretch;
   appearance: none;
   background: transparent;
   border: none;
@@ -2119,6 +2188,7 @@ a {
 }
 
 .nation-offday-cue {
+  margin-top: 10px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2161,78 +2231,40 @@ a {
   transform: scale(0.98);
 }
 
-.batch-ics-btn {
-  font-weight: 700;
-}
-
-.nation-ics-btn {
-  font-weight: 700;
-  border-color: var(--accent-cobalt);
-  color: var(--accent-cobalt);
-  background: color-mix(in srgb, var(--accent-cobalt) 7%, var(--surface-card));
-}
-
-@media (hover: hover) {
-  .nation-ics-btn:hover {
-    border-color: var(--accent-cobalt);
-    background: var(--accent-cobalt-soft);
-    color: var(--ink-primary);
-  }
-}
-
 .games-list {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 
-/* Swiss Sports Schedule Slip (Tabular Row Card) */
+/* Ledger row: puck drop and matchup lead, stage and venue follow, a hairline closes the entry */
 .game-card {
-  background: var(--surface-card);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 14px 18px;
+  position: relative;
+  isolation: isolate;
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr) auto;
-  gap: 14px 18px;
+  grid-template-columns: 176px minmax(0, 1fr) auto;
+  gap: 12px 20px;
   align-items: center;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  padding: 18px 0;
 }
 
-@media (hover: hover) {
-  .game-card:hover {
-    background: var(--surface-card-hover);
-    border-color: var(--border-ink);
-  }
-
-  .game-card[data-medal="true"]:hover {
-    border-color: var(--medal-border);
-    background: color-mix(in srgb, var(--medal-bg) 11%, var(--surface-card));
-  }
-
-  .game-card[data-highlighted="true"]:hover {
-    border-color: var(--accent-cobalt);
-    background: color-mix(in srgb, var(--accent-cobalt) 10%, var(--surface-card));
-  }
+.game-card + .game-card {
+  border-top: 1px solid var(--border-subtle);
 }
 
-.game-card[data-medal="true"] {
-  border: 1.5px solid var(--accent-gold);
-  background: color-mix(in srgb, var(--medal-bg) 7%, var(--surface-card));
-}
-
-.game-card[data-highlighted="true"] {
-  border: 1.5px solid var(--accent-cobalt);
-  background: color-mix(in srgb, var(--accent-cobalt) 7%, var(--surface-card));
+/* The highlighted team's row carries the same tint as its days in the rail */
+.game-card[data-highlighted="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--row-bleed) * -1);
+  z-index: -1;
+  background: var(--accent-cobalt-soft);
 }
 
 .game-time-col {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding-right: 14px;
-  border-right: 1px solid var(--border-subtle);
+  gap: 4px;
 }
 
 .game-puckdrop {
@@ -2246,8 +2278,8 @@ a {
 
 .game-tz-span {
   font-size: var(--text-sm);
-  font-weight: 700;
-  color: var(--ink-time-sub);
+  font-weight: 600;
+  color: var(--ink-secondary);
   white-space: nowrap;
 }
 
@@ -2255,7 +2287,6 @@ a {
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--ink-muted);
-  margin-top: 2px;
   white-space: nowrap;
 }
 
@@ -2266,59 +2297,39 @@ a {
   min-width: 0;
 }
 
-.game-stage-row {
+.game-facts-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 2px 14px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-secondary);
 }
 
 .stage-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
   font-weight: 700;
-  background: var(--surface-control);
   color: var(--ink-primary);
-  border: 1px solid var(--border-subtle);
 }
 
 .stage-tag[data-medal="true"] {
-  background: var(--medal-bg);
-  color: var(--medal-ink);
-  border-color: var(--medal-border);
-}
-
-.stage-tag[data-tbd="true"] {
-  background: var(--accent-cobalt-soft);
-  color: var(--ink-primary);
-  border-color: var(--accent-cobalt);
+  color: var(--accent-gold);
 }
 
 .crossing-tag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
   font-weight: 700;
-  background: var(--accent-signal-soft);
   color: var(--accent-signal-ink);
-  border: 1px solid var(--accent-signal);
 }
 
 .crossing-tag[data-crossing-kind="end"] {
-  background: color-mix(in srgb, var(--accent-gold) 14%, var(--surface-card));
-  color: var(--ink-primary);
-  border-color: var(--accent-gold);
+  color: var(--accent-gold-ink);
 }
 
-.game-number-note {
-  font-size: var(--text-xs);
-  font-weight: 700;
+.game-number-note,
+.tbd-note {
   color: var(--ink-muted);
 }
 
@@ -2404,38 +2415,24 @@ a {
   color: var(--ink-muted);
 }
 
-.venue-row {
+.game-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--ink-secondary);
-}
-
-.venue-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .tbd-note {
-  font-size: var(--text-sm);
-  color: var(--ink-muted);
+  flex-basis: 100%;
 }
 
-.game-actions-col {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 196px;
+/* Fixed widths, so confirmations never move the neighboring control */
+.game-actions .cal-btn {
+  min-width: 178px;
+  min-height: 40px;
 }
 
-.game-actions-links {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 6px;
+.copy-game-btn {
+  min-width: 88px;
 }
 
 .cal-btn {
@@ -2453,22 +2450,8 @@ a {
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
 }
 
-.cal-btn-link {
-  padding: 7px 8px;
-  font-size: var(--text-sm);
-  gap: 5px;
-}
-
 .cal-btn svg {
   flex-shrink: 0;
-}
-
-.cal-btn-label-full {
-  display: inline;
-}
-
-.cal-btn-label-compact {
-  display: none;
 }
 
 .cal-btn:active {
@@ -2513,10 +2496,7 @@ a {
 
 /* Empty / Rest Day Slip */
 .empty-window-card {
-  background: var(--surface-card);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 20px;
+  padding: 18px 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3103,6 +3083,25 @@ a {
   color: var(--accent-gold);
 }
 
+.toast-message {
+  flex: 1;
+}
+
+.toast-action-btn {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--accent-cobalt);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .toast-dismiss-btn {
   position: relative;
   display: inline-flex;
@@ -3218,40 +3217,13 @@ a {
   }
 
   .game-card {
-    grid-template-columns: 146px minmax(0, 1fr) auto;
+    grid-template-columns: 160px minmax(0, 1fr) auto;
     gap: 12px 14px;
-    padding: 13px 15px;
   }
 
-  .game-time-col {
-    padding-right: 12px;
-  }
-
-  .game-actions-col {
-    min-width: 180px;
-  }
-}
-
-/* Tablet & Narrow Desktop Results Header Stacking (761px - 1080px): keep title and cues uncrushed above wrapped actions */
-@media (min-width: 761px) and (max-width: 1080px) {
-  .results-header {
-    gap: 6px 16px;
-  }
-
-  .results-header .results-title {
-    grid-column: 1 / -1;
-    grid-row: 1;
-  }
-
-  .results-header .results-cues {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .results-header .results-actions {
-    grid-column: 1 / -1;
-    grid-row: 3;
-    justify-content: flex-start;
+  .game-actions {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 
@@ -3260,6 +3232,9 @@ a {
   .duration-btn,
   .ghost-action-btn,
   .cal-btn,
+  .game-actions .cal-btn,
+  .copy-game-btn,
+  .tools-btn,
   .undo-snap-btn,
   .nation-jump-btn,
   .builder-preset-btn,
@@ -3288,7 +3263,7 @@ a {
     padding:
       max(4px, env(safe-area-inset-top))
       max(12px, env(safe-area-inset-right))
-      max(44px, calc(24px + env(safe-area-inset-bottom)))
+      max(28px, calc(16px + env(safe-area-inset-bottom)))
       max(12px, env(safe-area-inset-left));
     --shell-gap: 4px;
   }
@@ -3420,6 +3395,20 @@ a {
     min-width: 0;
   }
 
+  .help-close-btn,
+  .toast-dismiss-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Boxes are full targets here, so the aprons go */
+  .help-close-btn::before,
+  .toast-dismiss-btn::before,
+  .undo-snap-btn::before,
+  .nation-jump-btn::before {
+    content: none;
+  }
+
   .help-drawer {
     padding: 10px 12px;
   }
@@ -3471,11 +3460,19 @@ a {
   }
 
   .rink-stage-outer:has(.window-sled:focus-visible) .rink-keyboard-hint {
-    position: static;
+    /* Floats below the axis: taking a row here would push the page down on focus. */
+    top: 100%;
+    right: 0;
+    left: 0;
+    z-index: 30;
     width: auto;
     height: auto;
-    margin: 4px 0 0;
-    padding: 0 4px;
+    margin: 0;
+    padding: 4px 8px;
+    background: var(--surface-deck);
+    border: 1px solid var(--border-ink);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-toast);
     overflow: visible;
     clip: auto;
     white-space: normal;
@@ -3524,6 +3521,10 @@ a {
     margin-top: 1px;
   }
 
+  .puck-marker {
+    border-width: 15px;
+  }
+
   .puck-disc {
     width: 14px;
     height: 14px;
@@ -3557,6 +3558,7 @@ a {
     line-height: 1.15;
   }
 
+  /* 44px tall, reaching into the row gaps so an undo barely moves the games below */
   .undo-snap-btn {
     min-width: 60px;
     min-height: 44px;
@@ -3587,89 +3589,33 @@ a {
   }
 
   .ghost-action-btn {
-    position: relative;
     justify-content: center;
-    min-height: 34px;
+    min-height: 44px;
     padding: 2px 8px;
-  }
-
-  .ghost-action-btn::before {
-    content: "";
-    position: absolute;
-    inset: -2px 0;
-  }
-
-  .results-section {
-    margin-top: 0;
-    gap: 2px;
   }
 
   .results-header {
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    gap: 1px 8px;
-    padding-bottom: 1px;
-  }
-
-  .results-title {
-    grid-column: 1;
-    grid-row: 1;
+    gap: 0 8px;
+    padding-bottom: 0;
   }
 
   .results-meta {
     display: none;
   }
 
-  .results-cues {
+  .tools-btn {
     grid-column: 2;
     grid-row: 1;
-    justify-self: end;
-    gap: 2px 6px;
+    min-height: 44px;
+    margin-right: -8px;
+    padding: 0 8px;
   }
 
-  /* The negative margin keeps the tap padding out of the row height, so the first game stays high. */
-  .results-reminder-note {
-    margin-block: -4px;
-    font-size: var(--text-xs);
-  }
-
-  .results-actions {
+  .batch-ics-btn {
     grid-column: 1 / -1;
     grid-row: 2;
-    justify-content: flex-start;
-    width: 100%;
-    max-width: 100%;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-
-  .export-feeds-btn,
-  .print-schedule-btn {
-    flex: 1 1 auto;
-    min-height: 26px;
-    padding: 1px 5px;
-    font-size: var(--text-xs);
-    gap: 3px;
-  }
-
-  .export-feeds-btn svg,
-  .print-schedule-btn svg {
-    width: 12px;
-    height: 12px;
-  }
-
-  .results-actions .action-label-full {
-    display: none;
-  }
-
-  .results-actions .action-label-compact {
-    display: inline;
-  }
-
-  .batch-ics-btn,
-  .nation-ics-btn {
-    flex: 1 1 auto;
-    min-height: 36px;
+    margin-bottom: 8px;
   }
 
   .nation-jump-btn {
@@ -3689,9 +3635,9 @@ a {
   }
 
   .game-card {
-    grid-template-columns: 1fr;
-    padding: 13px 14px;
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px 0;
   }
 
   .game-time-col {
@@ -3699,32 +3645,28 @@ a {
     flex-wrap: wrap;
     align-items: baseline;
     gap: 2px 10px;
-    padding-right: 0;
-    padding-bottom: 7px;
-    border-right: none;
-    border-bottom: 1px solid var(--border-subtle);
   }
 
   .game-arena-ref {
     width: 100%;
-    margin-top: 0;
   }
 
-  .game-actions-col {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    min-width: 0;
-    width: 100%;
+  /* The official number moves to the end of the puck-drop line, so stage and venue share one line */
+  .game-number-note {
+    position: absolute;
+    top: 14px;
+    right: 0;
+    font-size: var(--text-xs);
   }
 
-  .game-actions-links {
-    gap: 8px;
-    width: 100%;
+  .game-actions .cal-btn {
+    flex: 1;
+    min-height: 44px;
   }
 
-  .cal-btn-copy {
-    width: 100%;
+  .copy-game-btn {
+    min-width: 96px;
+    min-height: 44px;
   }
 
   .cal-btn {
@@ -3767,8 +3709,9 @@ a {
   .builder-chip,
   .builder-reminder-btn,
   .builder-preset-btn,
-  .builder-clear-btn {
-    min-height: 42px;
+  .builder-clear-btn,
+  .feed-show-link-btn {
+    min-height: 44px;
   }
 
   .builder-footer {
@@ -3799,7 +3742,8 @@ a {
 
   .toast-banner {
     width: 100%;
-    justify-content: space-between;
+    padding: 4px 4px 4px 12px;
+    gap: 4px 8px;
   }
 }
 
@@ -3827,16 +3771,6 @@ a {
   }
 }
 
-@media (max-width: 280px) {
-  .cal-btn-label-full {
-    display: none;
-  }
-
-  .cal-btn-label-compact {
-    display: inline;
-  }
-}
-
 /* Narrow phones: the team picker keeps its label only where it has a row of its own */
 @media (min-width: 360px) and (max-width: 375px) {
   .nation-picker-label {
@@ -3858,24 +3792,14 @@ a {
 @media (max-width: 359px) {
   .brand-mark,
   .live-countdown-matchup,
-  .live-countdown-fits {
+  .live-countdown-fits,
+  .game-number-note {
     display: none;
   }
 
   .nation-picker {
     flex-basis: 100%;
     padding-left: 0;
-  }
-
-  .results-header[data-has-batch="false"] .results-title {
-    grid-column: 1 / -1;
-  }
-
-  .results-header[data-has-batch="false"] .results-actions {
-    grid-column: 1 / -1;
-    grid-row: 3;
-    justify-content: flex-start;
-    width: 100%;
   }
 
   .rink-stage-outer {
@@ -4071,6 +3995,10 @@ a {
     display: none;
   }
 
+  .puck-marker {
+    border-width: 15px;
+  }
+
   .puck-disc {
     width: 14px;
     height: 14px;
@@ -4190,6 +4118,7 @@ a {
   .site-footer,
   .rink-now-marker,
   .toast-portal,
+  .action-menu,
   .snippet-fallback-panel,
   .export-feeds-backdrop {
     display: none !important;

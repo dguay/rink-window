@@ -24,6 +24,7 @@ import {
   type ReminderMinutes,
 } from '../lib/ics';
 import { copyTextToClipboard } from '../lib/share';
+import { useBriefState } from '../lib/useBriefState';
 import { NationEmblem } from './NationEmblem';
 
 interface NationGroup {
@@ -33,8 +34,8 @@ interface NationGroup {
 
 type ExportFeedsTab = 'download' | 'feed';
 
-/** Where the dialog opens: one of its tabs, or the reminder choice inside `Custom download`. */
-export type ExportFeedsEntry = ExportFeedsTab | 'reminder';
+/** Where the dialog opens: a tab, or the reminder choice or import help in `Custom download`. */
+export type ExportFeedsEntry = ExportFeedsTab | 'reminder' | 'help';
 
 interface GameSelection {
   teamCodes: readonly string[];
@@ -63,7 +64,7 @@ const HELP_STEPS: Record<ExportFeedsTab, readonly { client: string; steps: strin
     {
       client: 'Google Calendar',
       steps:
-        'On a computer, open Google Calendar settings, choose Import & export, and select the file. On a phone, use the Google link on a game card instead.',
+        'On a computer, open Google Calendar settings, choose Import & export, and select the file. On a phone, choose Google Calendar (Web) under Add to Calendar instead.',
     },
     {
       client: 'Outlook',
@@ -107,22 +108,9 @@ function pluralGames(count: number): string {
   return `${count} ${count === 1 ? 'game' : 'games'}`;
 }
 
-/** A flag that switches itself off again, for button confirmations. */
-function useBriefFlag(durationMs: number): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState<boolean>(false);
-  const timerRef = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timerRef.current), []);
-  const set = (next: boolean) => {
-    window.clearTimeout(timerRef.current);
-    setOn(next);
-    if (next) timerRef.current = window.setTimeout(() => setOn(false), durationMs);
-  };
-  return [on, set];
-}
-
-function CalendarHelp({ tab }: { tab: ExportFeedsTab }) {
+function CalendarHelp({ tab, startOpen }: { tab: ExportFeedsTab; startOpen?: boolean }) {
   return (
-    <details className="calendar-help" data-testid="calendar-help">
+    <details className="calendar-help" data-testid="calendar-help" open={startOpen}>
       <summary>
         <span>Help with Apple, Google and Outlook</span>
         <ChevronDown size={16} aria-hidden="true" />
@@ -144,6 +132,7 @@ interface DownloadPanelProps {
   onChangeSelection: (selection: GameSelection) => void;
   reminderMinutes: ReminderMinutes;
   onChangeReminder: (minutes: ReminderMinutes) => void;
+  startWithHelp: boolean;
 }
 
 function DownloadPanel({
@@ -152,9 +141,10 @@ function DownloadPanel({
   onChangeSelection,
   reminderMinutes,
   onChangeReminder,
+  startWithHelp,
 }: DownloadPanelProps) {
   const { teamCodes, stageIds } = selection;
-  const [justDownloaded, setJustDownloaded] = useBriefFlag(2400);
+  const [justDownloaded, setJustDownloaded] = useBriefState(false, 2400);
   const [showNextStep, setShowNextStep] = useState<boolean>(false);
 
   const games = useMemo(() => selectCalendarGames(GAMES, selection), [selection]);
@@ -325,7 +315,7 @@ function DownloadPanel({
           </div>
         </section>
 
-        <CalendarHelp tab="download" />
+        <CalendarHelp tab="download" startOpen={startWithHelp} />
       </div>
 
       <div className="builder-footer">
@@ -377,7 +367,7 @@ interface FeedPanelProps {
 }
 
 function FeedPanel({ nationGroups, feedId, onChangeFeed }: FeedPanelProps) {
-  const [justCopied, setJustCopied] = useBriefFlag(2400);
+  const [justCopied, setJustCopied] = useBriefState(false, 2400);
   const [status, setStatus] = useState<string>('');
   const [showLink, setShowLink] = useState<boolean>(false);
   const linkInputRef = useRef<HTMLInputElement | null>(null);
@@ -557,11 +547,15 @@ export function ExportFeedsModal({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    const reminderBtn =
-      entryRef.current === 'reminder'
-        ? dialogRef.current?.querySelector<HTMLElement>('.builder-reminder-btn[aria-pressed="true"]')
-        : null;
-    (reminderBtn ?? closeBtnRef.current)?.focus();
+    const find = (selector: string) => dialogRef.current?.querySelector<HTMLElement>(selector);
+    if (entryRef.current === 'reminder') {
+      find('.builder-reminder-btn[aria-pressed="true"]')?.focus();
+    } else if (entryRef.current === 'help') {
+      find('.calendar-help')?.scrollIntoView({ block: 'nearest' });
+      find('.calendar-help summary')?.focus({ preventScroll: true });
+    } else {
+      closeBtnRef.current?.focus();
+    }
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -679,6 +673,7 @@ export function ExportFeedsModal({
               onChangeSelection={setSelection}
               reminderMinutes={reminderMinutes}
               onChangeReminder={onChangeReminder}
+              startWithHelp={entry === 'help'}
             />
           ) : (
             <FeedPanel nationGroups={nationGroups} feedId={feedId} onChangeFeed={setFeedId} />

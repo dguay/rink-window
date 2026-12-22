@@ -1,6 +1,6 @@
-import { forwardRef, useEffect, useRef, useState } from 'react';
+import { forwardRef } from 'react';
 import { motion } from 'motion/react';
-import { CalendarPlus, Check, Clock, Copy, ExternalLink, MapPin } from 'lucide-react';
+import { CalendarPlus, Check, ChevronDown, Clock, Copy, Download, ExternalLink } from 'lucide-react';
 import { TOURNAMENT_META } from '../data/schedule';
 import {
   formatArenaReference,
@@ -13,6 +13,8 @@ import {
   downloadGameIcs,
   type ReminderMinutes,
 } from '../lib/ics';
+import { useBriefState } from '../lib/useBriefState';
+import { ActionMenu, type ActionMenuItem } from './ActionMenu';
 import { NationEmblem } from './NationEmblem';
 
 interface GameCardProps {
@@ -22,7 +24,8 @@ interface GameCardProps {
   clockFormat: ClockFormat;
   reminderMinutes: ReminderMinutes;
   isHighlighted?: boolean;
-  onCalendarConfirmed: (message: string) => void;
+  onFileReady: (message: string) => void;
+  onWebCalendarOpened: (message: string) => void;
   onCopyGameSnippet: (view: LocalGameView) => Promise<'copied' | 'fallback'>;
 }
 
@@ -34,93 +37,59 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
     clockFormat,
     reminderMinutes,
     isHighlighted,
-    onCalendarConfirmed,
+    onFileReady,
+    onWebCalendarOpened,
     onCopyGameSnippet,
   },
   ref
 ) {
   const { game } = view;
-  const [icsConfirmed, setIcsConfirmed] = useState(false);
-  const [gcalConfirmed, setGcalConfirmed] = useState(false);
-  const [outlookConfirmed, setOutlookConfirmed] = useState(false);
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'fallback'>('idle');
-  const icsTimerRef = useRef<number | null>(null);
-  const gcalTimerRef = useRef<number | null>(null);
-  const outlookTimerRef = useRef<number | null>(null);
-  const copyTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (icsTimerRef.current !== null) {
-        window.clearTimeout(icsTimerRef.current);
-      }
-      if (gcalTimerRef.current !== null) {
-        window.clearTimeout(gcalTimerRef.current);
-      }
-      if (outlookTimerRef.current !== null) {
-        window.clearTimeout(outlookTimerRef.current);
-      }
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-    };
-  }, []);
-
-  const gcalUrl = buildGoogleCalendarUrl(game);
-  const outlookUrl = buildOutlookCalendarUrl(game);
+  const [calendarLabel, setCalendarLabel] = useBriefState('Add to Calendar', 2600);
+  const [copyLabel, setCopyLabel] = useBriefState('Copy', 2400);
+  const isCalendarConfirmed = calendarLabel !== 'Add to Calendar';
 
   const handleDownloadIcs = () => {
     downloadGameIcs(game, { reminderMinutes });
-    setIcsConfirmed(true);
+    setCalendarLabel('File ready');
     const reminderNote =
       reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes} min reminder`;
-    onCalendarConfirmed(
-      `Calendar file ready (${reminderNote}). Open it to add to your calendar.`
-    );
-    if (icsTimerRef.current !== null) {
-      window.clearTimeout(icsTimerRef.current);
-    }
-    icsTimerRef.current = window.setTimeout(() => {
-      icsTimerRef.current = null;
-      setIcsConfirmed(false);
-    }, 2600);
+    onFileReady(`Calendar file ready (${reminderNote}). Open it to add to your calendar.`);
   };
 
-  const handleGoogleCalendar = () => {
-    setGcalConfirmed(true);
-    onCalendarConfirmed(`Opened Google Calendar for ${game.stageLabel}`);
-    if (gcalTimerRef.current !== null) {
-      window.clearTimeout(gcalTimerRef.current);
-    }
-    gcalTimerRef.current = window.setTimeout(() => {
-      gcalTimerRef.current = null;
-      setGcalConfirmed(false);
-    }, 2400);
+  const handleWebCalendar = (service: string) => {
+    setCalendarLabel('Opened');
+    onWebCalendarOpened(`Opened ${service} for ${game.stageLabel}`);
   };
 
-  const handleOutlookCalendar = () => {
-    setOutlookConfirmed(true);
-    onCalendarConfirmed(`Opened Outlook Web for ${game.stageLabel}`);
-    if (outlookTimerRef.current !== null) {
-      window.clearTimeout(outlookTimerRef.current);
-    }
-    outlookTimerRef.current = window.setTimeout(() => {
-      outlookTimerRef.current = null;
-      setOutlookConfirmed(false);
-    }, 2400);
-  };
+  const calendarItems: ActionMenuItem[] = [
+    {
+      id: 'ics',
+      label: 'Apple & Outlook (.ics)',
+      icon: Download,
+      testId: `ics-btn-${game.id}`,
+      onSelect: handleDownloadIcs,
+    },
+    {
+      id: 'google',
+      label: 'Google Calendar (Web)',
+      icon: ExternalLink,
+      href: buildGoogleCalendarUrl(game),
+      testId: `gcal-btn-${game.id}`,
+      onSelect: () => handleWebCalendar('Google Calendar'),
+    },
+    {
+      id: 'outlook',
+      label: 'Outlook (Web)',
+      icon: ExternalLink,
+      href: buildOutlookCalendarUrl(game),
+      testId: `outlook-btn-${game.id}`,
+      onSelect: () => handleWebCalendar('Outlook Web'),
+    },
+  ];
 
   const handleCopySnippet = async () => {
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = null;
-    }
     const result = await onCopyGameSnippet(view);
-    setCopyState(result);
-    copyTimerRef.current = window.setTimeout(() => {
-      copyTimerRef.current = null;
-      setCopyState('idle');
-    }, 2400);
+    setCopyLabel(result === 'copied' ? 'Copied' : 'Copy below');
   };
 
   const hasTbd = game.away.isTbd || game.home.isTbd;
@@ -178,14 +147,40 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
       </div>
 
       <div className="game-main-col">
-        <div className="game-stage-row">
-          <span
-            className="stage-tag"
-            data-medal={Boolean(game.isMedalGame)}
-            data-tbd={hasTbd && !game.isMedalGame}
-          >
+        <div className="matchup-row">
+          {isTbdKnockout ? (
+            <div className="tbd-matchup">
+              <NationEmblem team={game.away} />
+              <div className="tbd-copy">
+                <span className="tbd-headline">{game.stageLabel}</span>
+                <span className="tbd-subtitle">{tbdSubtitle}</span>
+              </div>
+            </div>
+          ) : (
+            <>
+              <span className="team-side">
+                <NationEmblem team={game.away} />
+                <span className="team-name">{game.away.name}</span>
+              </span>
+              <span className="matchup-opponent">
+                <span className="matchup-vs">vs</span>
+                <span className="team-side">
+                  <NationEmblem team={game.home} />
+                  <span className="team-name">{game.home.name}</span>
+                </span>
+              </span>
+            </>
+          )}
+        </div>
+
+        <div className="game-facts-row">
+          <span className="stage-tag" data-medal={Boolean(game.isMedalGame)}>
             {isTbdKnockout ? 'Playoff' : game.stageLabel}
           </span>
+          <span>
+            {game.venue.arena}, {game.venue.city}
+          </span>
+          <span className="game-number-note tabular">Game {game.gameNumber} of 29</span>
           {view.crossesFromArenaDate && (
             <span
               className="crossing-tag"
@@ -216,152 +211,44 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
               <span>Finishes past midnight</span>
             </span>
           )}
-          <span className="game-number-note tabular">
-            Game {game.gameNumber} of 29
-          </span>
-        </div>
-
-        <div className="matchup-row">
-          {isTbdKnockout ? (
-            <div className="tbd-matchup">
-              <NationEmblem team={game.away} />
-              <div className="tbd-copy">
-                <span className="tbd-headline">{game.stageLabel}</span>
-                <span className="tbd-subtitle">{tbdSubtitle}</span>
-              </div>
-            </div>
-          ) : (
-            <>
-              <span className="team-side">
-                <NationEmblem team={game.away} />
-                <span className="team-name">{game.away.name}</span>
-              </span>
-              <span className="matchup-opponent">
-                <span className="matchup-vs">vs</span>
-                <span className="team-side">
-                  <NationEmblem team={game.home} />
-                  <span className="team-name">{game.home.name}</span>
-                </span>
-              </span>
-            </>
-          )}
-        </div>
-
-        <div className="venue-row">
-          <span className="venue-item">
-            <MapPin size={14} aria-hidden="true" />
-            <span>
-              {game.venue.arena}, {game.venue.city}
-            </span>
-          </span>
           {hasTbd && !isTbdKnockout && cleanedBracketNote && (
             <span className="tbd-note">{cleanedBracketNote}</span>
           )}
         </div>
       </div>
 
-      <div className="game-actions-col">
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.96 }}
+      <div className="game-actions">
+        <ActionMenu
+          name={`Add to Calendar: ${actionMatchupLabel}`}
+          items={calendarItems}
           className="cal-btn cal-btn-primary"
-          data-confirmed={icsConfirmed}
-          data-testid={`ics-btn-${game.id}`}
-          onClick={handleDownloadIcs}
+          testId={`add-btn-${game.id}`}
+          confirmed={isCalendarConfirmed}
         >
-          {icsConfirmed ? (
-            <>
-              <Check size={15} aria-hidden="true" />
-              <span>File ready</span>
-            </>
+          {isCalendarConfirmed ? (
+            <Check size={15} aria-hidden="true" />
           ) : (
-            <>
-              <CalendarPlus size={15} aria-hidden="true" />
-              <span className="cal-btn-label-full">Add to Calendar (.ics)</span>
-              <span className="cal-btn-label-compact">Calendar (.ics)</span>
-            </>
+            <CalendarPlus size={15} aria-hidden="true" />
           )}
-        </motion.button>
+          <span>{calendarLabel}</span>
+          <ChevronDown size={14} aria-hidden="true" />
+        </ActionMenu>
 
-        <div className="game-actions-links">
-          <motion.a
-            whileTap={{ scale: 0.96 }}
-            href={gcalUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="cal-btn cal-btn-secondary cal-btn-link"
-            data-confirmed={gcalConfirmed}
-            data-testid={`gcal-btn-${game.id}`}
-            aria-label={`Add ${actionMatchupLabel} to Google Calendar`}
-            title="Open in Google Calendar"
-            onClick={handleGoogleCalendar}
-          >
-            {gcalConfirmed ? (
-              <>
-                <Check size={14} aria-hidden="true" />
-                <span>Opened</span>
-              </>
-            ) : (
-              <>
-                <ExternalLink size={14} aria-hidden="true" />
-                <span>Google</span>
-              </>
-            )}
-          </motion.a>
-
-          <motion.a
-            whileTap={{ scale: 0.96 }}
-            href={outlookUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="cal-btn cal-btn-secondary cal-btn-link"
-            data-confirmed={outlookConfirmed}
-            data-testid={`outlook-btn-${game.id}`}
-            aria-label={`Add ${actionMatchupLabel} to Outlook Web`}
-            title="Open in Outlook Web"
-            onClick={handleOutlookCalendar}
-          >
-            {outlookConfirmed ? (
-              <>
-                <Check size={14} aria-hidden="true" />
-                <span>Opened</span>
-              </>
-            ) : (
-              <>
-                <ExternalLink size={14} aria-hidden="true" />
-                <span>Outlook</span>
-              </>
-            )}
-          </motion.a>
-        </div>
-
-        <motion.button
+        <button
           type="button"
-          whileTap={{ scale: 0.96 }}
-          className="cal-btn cal-btn-secondary cal-btn-copy"
-          data-confirmed={copyState === 'copied'}
-          data-copy-state={copyState}
+          className="copy-game-btn"
+          data-confirmed={copyLabel === 'Copied'}
           data-testid={`copy-game-btn-${game.id}`}
-          aria-label={`Copy schedule snippet for ${actionMatchupLabel}`}
+          aria-label={`Copy details for ${actionMatchupLabel}`}
           onClick={handleCopySnippet}
         >
-          {copyState === 'copied' ? (
-            <>
-              <Check size={14} aria-hidden="true" />
-              <span>Snippet copied</span>
-            </>
-          ) : copyState === 'fallback' ? (
-            <>
-              <Copy size={14} aria-hidden="true" />
-              <span>Copy below</span>
-            </>
+          {copyLabel === 'Copied' ? (
+            <Check size={15} aria-hidden="true" />
           ) : (
-            <>
-              <Copy size={14} aria-hidden="true" />
-              <span>Copy details</span>
-            </>
+            <Copy size={15} aria-hidden="true" />
           )}
-        </motion.button>
+          <span>{copyLabel}</span>
+        </button>
       </div>
     </motion.article>
   );
