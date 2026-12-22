@@ -554,6 +554,15 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(hintMetrics).not.toBeNull();
     expect(hintMetrics!.hintTop).toBeGreaterThanOrEqual(hintMetrics!.axisBottom - 0.5);
     expect(hintMetrics!.hintTop).toBeGreaterThanOrEqual(hintMetrics!.rinkBottom);
+
+    // On phones the hint floats below the axis, so focus still moves nothing.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('body').click({ position: { x: 1, y: 1 } });
+    const phoneBefore = await results.boundingBox();
+    await page.getByTestId('window-sled').focus();
+    await page.keyboard.press('Shift');
+    await expect(page.locator('.rink-keyboard-hint')).toHaveCSS('opacity', '1');
+    expect((await results.boundingBox())!.y).toBe(phoneBefore!.y);
   });
 
   test('360px CalendarPlus icon renders uncrushed (>=14px) and 390px staggered puck labels have 0px vertical overlap', async ({

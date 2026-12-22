@@ -3402,11 +3402,19 @@ a {
   }
 
   .rink-stage-outer:has(.window-sled:focus-visible) .rink-keyboard-hint {
-    position: static;
+    /* Floats below the axis: taking a row here would push the page down on focus. */
+    top: 100%;
+    right: 0;
+    left: 0;
+    z-index: 30;
     width: auto;
     height: auto;
-    margin: 4px 0 0;
-    padding: 0 4px;
+    margin: 0;
+    padding: 4px 8px;
+    background: var(--surface-deck);
+    border: 1px solid var(--border-ink);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-toast);
     overflow: visible;
     clip: auto;
     white-space: normal;
