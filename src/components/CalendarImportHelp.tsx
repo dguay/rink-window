@@ -98,7 +98,7 @@ export function CalendarImportHelpPanel({
       <div className="import-help-header">
         <div>
           <h3 id="calendar-import-help-title" className="import-help-title">
-            Calendar Import Help
+            Calendar import help
           </h3>
           <p className="import-help-subtitle">
             All .ics files use exact UTC puck drop times and convert automatically to your calendar timezone.

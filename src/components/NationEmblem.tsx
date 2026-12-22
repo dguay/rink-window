@@ -29,23 +29,9 @@ export function NationEmblem({ team }: NationEmblemProps) {
   const clipId = useId();
   if (team.isTbd) {
     const displayCode = TBD_CODE_LABELS[team.code] ?? team.code;
-    const isWideCode = displayCode.length > 3;
     return (
-      <span className="nation-emblem" aria-hidden="true">
-        <svg width="26" height="18" viewBox="0 0 26 18" fill="none">
-          <rect x="0.75" y="0.75" width="24.5" height="16.5" rx="3.5" fill="var(--surface-control)" stroke="var(--border-strong)" strokeWidth="1.5" />
-          <text
-            x="13"
-            y={isWideCode ? '11.6' : '12'}
-            textAnchor="middle"
-            fontSize={isWideCode ? '7.2' : '8.5'}
-            fontWeight="700"
-            fontFamily="var(--font-display)"
-            fill="var(--ink-secondary)"
-          >
-            {displayCode}
-          </text>
-        </svg>
+      <span className="nation-emblem nation-emblem-tbd" aria-hidden="true">
+        {displayCode}
       </span>
     );
   }

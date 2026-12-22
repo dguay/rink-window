@@ -1047,6 +1047,11 @@ export function App() {
   };
 
   const handleJumpToCountdownGame = (targetGame: TournamentGame) => {
+    if (matchingGames.some((gv) => gv.game.id === targetGame.id)) {
+      // Already listed: bring its card into view and leave the visitor's window alone.
+      document.getElementById(`game-${targetGame.id}`)?.focus();
+      return;
+    }
     for (const day of days) {
       const match = day.games.find((gv) => gv.game.id === targetGame.id);
       if (!match) continue;
@@ -1256,52 +1261,21 @@ export function App() {
         </a>
         <header className="topbar">
           <div className="brand-lockup">
-            <div className="brand-mark" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 64 64" fill="none">
-                <rect
-                  x="6"
-                  y="14"
-                  width="52"
-                  height="36"
-                  rx="14"
-                  fill="none"
-                  stroke="var(--border-ink)"
-                  strokeWidth="4.5"
-                />
-                <line
-                  x1="22"
-                  y1="15"
-                  x2="22"
-                  y2="49"
-                  stroke="var(--ice-line-blue)"
-                  strokeWidth="3"
-                />
-                <line
-                  x1="42"
-                  y1="15"
-                  x2="42"
-                  y2="49"
-                  stroke="var(--ice-line-blue)"
-                  strokeWidth="3"
-                />
-                <line
-                  x1="32"
-                  y1="15"
-                  x2="32"
-                  y2="49"
-                  stroke="var(--accent-signal)"
-                  strokeWidth="4"
-                />
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="5.5"
-                  fill="var(--accent-signal)"
-                  stroke="var(--border-ink)"
-                  strokeWidth="2.5"
-                />
-              </svg>
-            </div>
+            <svg className="brand-mark" viewBox="3 11 58 42" fill="none" aria-hidden="true">
+              <rect
+                x="5"
+                y="13"
+                width="54"
+                height="38"
+                rx="15"
+                stroke="var(--border-ink)"
+                strokeWidth="4"
+              />
+              <line x1="21" y1="15" x2="21" y2="49" stroke="var(--accent-cobalt)" strokeWidth="3" />
+              <line x1="43" y1="15" x2="43" y2="49" stroke="var(--accent-cobalt)" strokeWidth="3" />
+              <line x1="32" y1="15" x2="32" y2="49" stroke="var(--accent-signal)" strokeWidth="4" />
+              <circle cx="32" cy="32" r="6.5" fill="var(--accent-signal)" />
+            </svg>
             <div>
               <h1 className="brand-title">2027 World Juniors</h1>
               <p className="brand-subtitle">
@@ -1316,21 +1290,6 @@ export function App() {
               detectedTimeZone={detectedTz}
               onChange={handleTimeZoneChange}
             />
-
-            <button
-              type="button"
-              className="clock-btn tabular"
-              data-testid="clock-toggle-btn"
-              aria-label={
-                clockFormat === '24h'
-                  ? 'Switch to 12-hour clock'
-                  : 'Switch to 24-hour clock'
-              }
-              aria-pressed={clockFormat === '24h'}
-              onClick={handleToggleClockFormat}
-            >
-              {clockFormat}
-            </button>
 
             <div
               className="nation-picker"
@@ -1379,6 +1338,21 @@ export function App() {
 
             <button
               type="button"
+              className="clock-btn tabular"
+              data-testid="clock-toggle-btn"
+              aria-label={
+                clockFormat === '24h'
+                  ? 'Switch to 12-hour clock'
+                  : 'Switch to 24-hour clock'
+              }
+              aria-pressed={clockFormat === '24h'}
+              onClick={handleToggleClockFormat}
+            >
+              {clockFormat}
+            </button>
+
+            <button
+              type="button"
               className="theme-btn"
               data-testid="theme-toggle"
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
@@ -1388,34 +1362,31 @@ export function App() {
               }}
             >
               {theme === 'dark' ? (
-                <>
-                  <Sun size={15} aria-hidden="true" />
-                  <span>Light mode</span>
-                </>
+                <Sun size={20} aria-hidden="true" />
               ) : (
-                <>
-                  <Moon size={15} aria-hidden="true" />
-                  <span>Dark mode</span>
-                </>
+                <Moon size={20} aria-hidden="true" />
               )}
             </button>
           </div>
         </header>
 
         <main className="app-main">
-          <NextPuckCountdown
-            timeZone={timeZone}
-            clockFormat={clockFormat}
-            onJumpToGame={handleJumpToCountdownGame}
-          />
+          <div className="schedule-nav">
+            <NextPuckCountdown
+              timeZone={timeZone}
+              clockFormat={clockFormat}
+              gamesInWindow={matchingGames}
+              onJumpToGame={handleJumpToCountdownGame}
+            />
 
-          <DayStrip
-            days={days}
-            activeDayKey={activeDay.dateKey}
-            highlightedNation={selectedNation}
-            highlightedNationName={selectedNationName}
-            onSelectDay={handleSelectDay}
-          />
+            <DayStrip
+              days={days}
+              activeDayKey={activeDay.dateKey}
+              highlightedNation={selectedNation}
+              highlightedNationName={selectedNationName}
+              onSelectDay={handleSelectDay}
+            />
+          </div>
 
           <div
             id="rink-schedule-panel"

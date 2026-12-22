@@ -256,7 +256,7 @@ export function CalendarBuilderModal({
         <div className="builder-header">
           <div className="builder-heading-copy">
             <h2 id="calendar-builder-title" className="builder-title">
-              Custom Calendar Export
+              Custom calendar export
             </h2>
             <p id="calendar-builder-desc" className="builder-subtitle">
               Combine nations, tournament stages, or all 29 games into one spoiler-free .ics bundle.
@@ -300,7 +300,7 @@ export function CalendarBuilderModal({
           <section className="builder-section" aria-labelledby="builder-nations-heading">
             <div className="builder-section-head">
               <h3 id="builder-nations-heading" className="builder-section-title">
-                Participating Nations
+                Participating nations
               </h3>
               <span className="builder-section-hint">
                 4 preliminary games each
@@ -336,7 +336,7 @@ export function CalendarBuilderModal({
           <section className="builder-section" aria-labelledby="builder-stages-heading">
             <div className="builder-section-head">
               <h3 id="builder-stages-heading" className="builder-section-title">
-                Tournament Stages
+                Tournament stages
               </h3>
               <span className="builder-section-hint">
                 Overlapping games deduplicate automatically
@@ -370,7 +370,7 @@ export function CalendarBuilderModal({
             <div className="builder-section-head">
               <h3 id="builder-reminder-heading" className="builder-section-title">
                 <Bell size={14} aria-hidden="true" />
-                <span>Reminder Lead Time</span>
+                <span>Reminder lead time</span>
               </h3>
               <span className="builder-section-hint">
                 Saved for every .ics download

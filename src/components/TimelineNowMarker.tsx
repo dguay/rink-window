@@ -66,7 +66,7 @@ export function TimelineNowMarker({
     >
       <span className="rink-now-badge" data-edge={edgeAlign} aria-hidden="true">
         <span className="rink-now-dot" />
-        <span>NOW</span>
+        <span>Now</span>
       </span>
       <span className="rink-now-line" aria-hidden="true" />
     </div>
