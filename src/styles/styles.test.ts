@@ -108,7 +108,7 @@ describe('dark night-arena ice', () => {
       .map(([c]) => parseColor(c))
       .filter((c) => luminance(c) > 0.5)
       .sort((a, b) => b[3] - a[3])[0];
-  const litSheet = over(brightest('--ice-floodlight'), over(brightest('--ice-zamboni-bands'), sheet));
+  const litSheet = over(brightest('--ice-zamboni-bands'), sheet);
   const veil = (c: Rgba) => over(dark('--ice-frost-veil'), c);
   const windowed = (c: Rgba) => over(dark('--ice-window-fill'), c);
 

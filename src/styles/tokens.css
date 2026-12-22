@@ -123,13 +123,6 @@
     rgba(216, 230, 245, 0.46) 24px,
     rgba(216, 230, 245, 0.46) 48px
   );
-  --ice-floodlight: linear-gradient(
-    112deg,
-    rgba(255, 255, 255, 0.65) 0%,
-    transparent 32%,
-    rgba(255, 255, 255, 0.42) 55%,
-    transparent 76%
-  );
   --ice-frost-veil: rgba(198, 211, 226, 0.56);
   --ice-window-fill: rgba(255, 255, 255, 0.44);
   --ice-window-border: #0d1726;
@@ -203,13 +196,6 @@
     rgba(190, 215, 255, 0.03) 24px,
     rgba(8, 14, 28, 0.06) 24px,
     rgba(8, 14, 28, 0.06) 48px
-  );
-  --ice-floodlight: linear-gradient(
-    112deg,
-    rgba(200, 222, 255, 0.035) 0%,
-    transparent 28%,
-    rgba(200, 222, 255, 0.025) 50%,
-    transparent 74%
   );
   --ice-frost-veil: rgba(12, 18, 30, 0.2);
   --ice-window-fill: rgba(200, 222, 255, 0.08);

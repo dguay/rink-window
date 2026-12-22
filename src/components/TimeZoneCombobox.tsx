@@ -383,14 +383,10 @@ export function TimeZoneCombobox({
           className="tz-listbox-popover"
           data-testid="timezone-popover"
         >
-          <div className="tz-popover-meta">
-            <span>
-              {trimmedQuery
-                ? `${flatOptions.length} ${flatOptions.length === 1 ? 'result' : 'results'}`
-                : `12 pinned presets, ${allOptions.length} total zones`}
-            </span>
-            <span className="tz-popover-hint">Arrow keys and Enter</span>
-          </div>
+          <span className="sr-only" role="status">
+            {trimmedQuery &&
+              `${flatOptions.length} ${flatOptions.length === 1 ? 'result' : 'results'}`}
+          </span>
 
           <div
             ref={listboxRef}
@@ -431,8 +427,10 @@ export function TimeZoneCombobox({
                       const hasDescriptiveLongName =
                         Boolean(opt.longName) && !/^(GMT|UTC)[+-]/.test(opt.longName);
                       const secondaryText = hasDescriptiveLongName
-                        ? `${opt.id} (${opt.longName})`
-                        : opt.id;
+                        ? opt.longName
+                        : opt.isCurated
+                          ? null
+                          : opt.id;
 
                       return (
                         <div
@@ -461,7 +459,9 @@ export function TimeZoneCombobox({
                                 />
                               )}
                             </span>
-                            <span className="tz-option-sub">{secondaryText}</span>
+                            {secondaryText && (
+                              <span className="tz-option-sub">{secondaryText}</span>
+                            )}
                           </span>
                           <span className="tz-option-badges tabular">
                             {showAbbr && (

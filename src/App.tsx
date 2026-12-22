@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleHelp,
-  Copy,
   Moon,
   Printer,
   Sun,
@@ -260,6 +259,11 @@ function getInitialTheme(urlTheme: ThemeMode | null): ThemeMode {
   return 'light';
 }
 
+/** The game a day opens on: the highlighted team's when it plays that day, else the first. */
+function getLeadGame(day: LocalTournamentDay, nationCode: string): LocalGameView | undefined {
+  return day.games.find((gv) => isNationGame(gv, nationCode)) ?? day.games[0];
+}
+
 export function App() {
   const initialParams = useMemo(() => readInitialParams(), []);
   const detectedTz = useMemo(() => detectVisitorTimeZone(), []);
@@ -305,7 +309,7 @@ export function App() {
 
   const initialView = useMemo((): { day: LocalTournamentDay; game?: LocalGameView } => {
     const requested = days.find((d) => d.dateKey === initialParams.day);
-    if (requested) return { day: requested, game: requested.games[0] };
+    if (requested) return { day: requested, game: getLeadGame(requested, initialParams.team) };
     const openingDay = days.find((d) => !d.isRestDay) ?? days[0];
     // A team link or landing page that names no day opens on that team's first game.
     if (
@@ -316,7 +320,7 @@ export function App() {
       const first = findNationGame(days, openingDay.dateKey, initialParams.team);
       if (first) return first;
     }
-    return { day: openingDay, game: openingDay.games[0] };
+    return { day: openingDay, game: getLeadGame(openingDay, initialParams.team) };
   }, [days, initialParams.day, initialParams.rawDay, initialParams.team]);
 
   const initialDurationMin = useMemo(() => {
@@ -452,14 +456,14 @@ export function App() {
 
   const nextPuckLabel = useMemo(() => {
     if (!nextPlayDay) return undefined;
-    return `${nextPlayDay.shortLabel} (${nextPlayDay.games[0].localTimeLabel})`;
+    return nextPlayDay.shortLabel;
   }, [nextPlayDay]);
 
   const nextPlayDaySummary = useMemo(() => {
     if (!nextPlayDay) return undefined;
     const count = nextPlayDay.games.length;
-    return `Play resumes ${nextPlayDay.shortLabel} with ${count} ${count === 1 ? 'game' : 'games'} starting at ${nextPlayDay.games[0].localTimeLabel}.`;
-  }, [nextPlayDay]);
+    return `${count} ${count === 1 ? 'game' : 'games'}, first puck drop ${nextPlayDay.games[0].localTimeLabel} ${tzAbbr}`;
+  }, [nextPlayDay, tzAbbr]);
 
   const selectedNationName = useMemo(() => {
     if (!selectedNation) return '';
@@ -586,32 +590,32 @@ export function App() {
       const only = invalidLabels[0];
       if (only === 'timezone') {
         showToast(
-          'Unknown timezone requested, showing your local timezone instead.',
+          'That link has an unknown timezone. Showing your local time.',
           'warning'
         );
       } else if (only === 'date') {
         showToast(
-          'Requested date is outside the tournament schedule, showing opening day.',
+          'That link has a date outside the tournament. Showing opening day.',
           'warning'
         );
       } else if (only === 'team') {
         showToast(
-          'Unknown team code requested, showing all teams instead.',
+          'That link has an unknown team. Showing all teams.',
           'warning'
         );
       } else if (only === 'start time') {
         showToast(
-          'Requested start time is out of range, centered on the first game instead.',
+          'That link has an invalid start time. Showing the first game.',
           'warning'
         );
       } else if (only === 'window length') {
         showToast(
-          'Requested window length is out of range, using the default 4-hour window.',
+          'That link has an invalid window length. Showing 4 hours.',
           'warning'
         );
       } else {
         showToast(
-          'Unknown clock format requested, using the default clock setting.',
+          'That link has an unknown clock format. Showing your usual one.',
           'warning'
         );
       }
@@ -619,7 +623,7 @@ export function App() {
     }
 
     showToast(
-      `Invalid link parameters (${formatInvalidParamList(invalidLabels)}), showing fallback defaults.`,
+      `Part of that link didn't work (${formatInvalidParamList(invalidLabels)}). Showing the default schedule.`,
       'warning'
     );
   }, [
@@ -680,7 +684,8 @@ export function App() {
     setSnapUndoState(null);
     setActiveDayKey(dateKey);
     const targetDay = days.find((d) => d.dateKey === dateKey);
-    if (targetDay && targetDay.games.length > 0) {
+    const leadGame = targetDay && getLeadGame(targetDay, selectedNation);
+    if (targetDay && leadGame) {
       const fitsExisting = getGamesInWindow(
         targetDay.games,
         windowStartMin,
@@ -688,13 +693,13 @@ export function App() {
       );
       if (fitsExisting.length === 0) {
         const nextStart = centerWindowOnGame(
-          targetDay.games[0].localMinutesFromMidnight,
+          leadGame.localMinutesFromMidnight,
           windowDurationMin,
-          targetDay.games[0].game.durationMinutes
+          leadGame.game.durationMinutes
         );
         setWindowStartMin(nextStart);
         setSnapFeedback({
-          message: `Centered on ${targetDay.games[0].localTimeLabel} (${targetDay.games[0].game.away.code} vs ${targetDay.games[0].game.home.code})`,
+          message: `Showing ${leadGame.localTimeLabel} (${leadGame.game.away.code} vs ${leadGame.game.home.code})`,
           kind: 'info',
         });
       } else {
@@ -741,12 +746,13 @@ export function App() {
         ? sameDay
         : rebuilt.days.find((d) => !d.isRestDay) ?? rebuilt.days[0];
     setActiveDayKey(chosenDay.dateKey);
-    if (chosenDay.games.length > 0) {
+    const leadGame = getLeadGame(chosenDay, selectedNation);
+    if (leadGame) {
       setWindowStartMin(
         centerWindowOnGame(
-          chosenDay.games[0].localMinutesFromMidnight,
+          leadGame.localMinutesFromMidnight,
           windowDurationMin,
-          chosenDay.games[0].game.durationMinutes
+          leadGame.game.durationMinutes
         )
       );
     }
@@ -905,7 +911,7 @@ export function App() {
     setWindowDurationMin(duration);
     setWindowStartMin(nextStart);
     setSnapFeedback({
-      message: `Locked on ${gv.localTimeLabel} (${gv.game.away.code} vs ${gv.game.home.code})`,
+      message: `Showing ${gv.localTimeLabel} (${gv.game.away.code} vs ${gv.game.home.code})`,
       kind: 'info',
     });
   };
@@ -924,10 +930,10 @@ export function App() {
       message:
         snapUndoState.nation === undefined
           ? 'Restored previous window.'
-          : 'Restored previous day and highlight.',
+          : `Restored previous ${snapUndoState.dayKey === activeDay.dateKey ? 'window' : 'day'} and highlight.`,
       kind: 'info',
     });
-  }, [snapUndoState]);
+  }, [snapUndoState, activeDay.dateKey]);
 
   useEffect(() => {
     if (!snapUndoState) return;
@@ -1017,7 +1023,7 @@ export function App() {
       );
       setSnapFeedback({
         message: wrappedToStart
-          ? `End of tournament reached. Wrapped to Opening Day: ${nextDay.shortLabel} at ${firstGame.localTimeLabel} (${firstGame.game.away.code} vs ${firstGame.game.home.code})`
+          ? `Back to opening day: ${nextDay.shortLabel} at ${firstGame.localTimeLabel} (${firstGame.game.away.code} vs ${firstGame.game.home.code})`
           : `Jumped to ${nextDay.shortLabel} at ${firstGame.localTimeLabel} (${firstGame.game.away.code} vs ${firstGame.game.home.code})`,
         kind: 'info',
       });
@@ -1062,11 +1068,17 @@ export function App() {
 
   const handleSelectNation = (nationCode: string) => {
     isDraggingRef.current = false;
+    const gameToday = activeDay.games.find((gv) => isNationGame(gv, nationCode));
     const target =
-      nationCode && !activeDay.games.some((gv) => isNationGame(gv, nationCode))
-        ? findNationGame(days, activeDay.dateKey, nationCode)
-        : null;
-    if (target) {
+      nationCode && !gameToday ? findNationGame(days, activeDay.dateKey, nationCode) : null;
+    if (gameToday && !matchingGames.includes(gameToday)) {
+      jumpToGame(
+        activeDay,
+        gameToday,
+        `Showing ${gameToday.localTimeLabel} (${gameToday.game.away.code} vs ${gameToday.game.home.code})`,
+        selectedNation
+      );
+    } else if (target) {
       jumpToNationGame(target, nationCode, selectedNation);
     } else {
       // A pending Undo may still bring the day back, but must not revert this newer choice.
@@ -1140,7 +1152,7 @@ export function App() {
       return 'copied';
     }
     setFallbackSnippet({ title: `Window link (${activeDay.shortLabel})`, text: shareStr });
-    showToast('Clipboard access unavailable. Copy the link below.', 'warning');
+    showToast('Copying was blocked. Copy the link below.', 'warning');
     return 'fallback';
   };
 
@@ -1169,11 +1181,11 @@ export function App() {
     }
 
     setFallbackSnippet({
-      title: `Watch plan snippet (${activeDay.shortLabel})`,
+      title: `Watch plan (${activeDay.shortLabel})`,
       text: snippet,
     });
     showToast(
-      'Clipboard access unavailable. Copy the formatted schedule below.',
+      'Copying was blocked. Copy the text below.',
       'warning'
     );
     return 'fallback';
@@ -1192,15 +1204,15 @@ export function App() {
     const result = await copyTextToClipboard(snippet);
     if (result === 'copied') {
       setFallbackSnippet(null);
-      showToast(`Schedule snippet copied for ${headline}.`, 'success');
+      showToast(`Copied ${headline}.`, 'success');
       return 'copied';
     }
     setFallbackSnippet({
-      title: `Game snippet (${headline})`,
+      title: `Game details (${headline})`,
       text: snippet,
     });
     showToast(
-      'Clipboard access unavailable. Copy the formatted schedule below.',
+      'Copying was blocked. Copy the text below.',
       'warning'
     );
     return 'fallback';
@@ -1224,9 +1236,9 @@ export function App() {
       { reminderMinutes }
     );
     const reminderNote =
-      reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes}m reminder`;
+      reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes} min reminder`;
     showFileToast(
-      `Calendar file ready for ${matchingGames.length} games (${reminderNote}). Open it to add to your calendar.`
+      `Calendar file ready for ${matchingGames.length} games (${reminderNote}). Open it to finish.`
     );
   };
 
@@ -1239,14 +1251,15 @@ export function App() {
       { reminderMinutes }
     );
     const reminderNote =
-      reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes}m reminder`;
+      reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes} min reminder`;
     showFileToast(
-      `Calendar file ready for all ${nationTournamentGames.length} ${selectedNationName} games (${reminderNote}). Open it to add to your calendar.`
+      `Calendar file ready for all ${nationTournamentGames.length} ${selectedNationName} games (${reminderNote}). Open it to finish.`
     );
   };
 
-  // At most one batch button: a highlighted team's whole schedule, or every game that fits.
-  const batchAction = selectedNation
+  // At most one batch button: the highlighted team's whole schedule while the list shows that
+  // team, otherwise every game that fits.
+  const batchAction = matchingGames.some((gv) => isNationGame(gv, selectedNation))
     ? {
         label: `Add all ${nationTournamentGames.length} ${selectedNationName} games`,
         onClick: handleDownloadNationIcs,
@@ -1258,19 +1271,10 @@ export function App() {
   const toolItems: ActionMenuItem[] = [
     {
       id: 'export',
-      label: 'Custom export & feeds',
+      label: 'Export & Feeds',
       icon: CalendarPlus,
       testId: 'export-feeds-btn',
       onSelect: () => setExportFeedsEntry('download'),
-    },
-    {
-      id: 'copy',
-      label: 'Copy text plan',
-      icon: Copy,
-      hint: matchingGames.length === 0 ? 'No games fit' : undefined,
-      disabled: matchingGames.length === 0,
-      testId: 'copy-window-btn',
-      onSelect: () => void handleCopyTextPlan(),
     },
     {
       id: 'print',
@@ -1447,7 +1451,6 @@ export function App() {
               snapGhost={snapGhost}
               highlightedNation={selectedNation}
               nextPuckLabel={nextPuckLabel}
-              nextPlayDaySummary={nextPlayDaySummary}
               canUndoSnap={snapUndoState !== null}
               onUndoSnap={handleUndoSnap}
               isAtTournamentEnd={isAtTournamentEnd}
@@ -1477,8 +1480,10 @@ export function App() {
                     ? `${matchingGames.length} game${matchingGames.length === 1 ? '' : 's'} fit${matchingGames.length === 1 ? 's' : ''} your window`
                     : 'No games fit this window'}
               </h2>
-              <p className="results-meta tabular">
-                {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
+              <p className="results-meta tabular" data-rest-day={activeDay.isRestDay || undefined}>
+                {activeDay.isRestDay
+                  ? nextPlayDaySummary
+                  : `${activeDay.shortLabel}, ${friendlyTzName} (${tzAbbr})`}
               </p>
 
               {batchAction && (
@@ -1591,7 +1596,7 @@ export function App() {
                       onCopyGameSnippet={handleCopyGameSnippet}
                     />
                   ))
-                ) : (
+                ) : activeDay.isRestDay ? null : (
                   <motion.div
                     key="empty-window-card"
                     layout="position"
@@ -1602,43 +1607,23 @@ export function App() {
                     exit={{ opacity: 0, y: -6, transition: { duration: 0.1 } }}
                     transition={{ type: 'spring', stiffness: 400, damping: 32 }}
                   >
-                    <div className="empty-window-copy">
-                      <h3>
-                        {activeDay.isRestDay
-                          ? nextPlayDay
-                            ? `Play resumes ${nextPlayDay.shortLabel}`
-                            : 'No scheduled puck drops'
-                          : 'Ice is quiet during this slot'}
-                      </h3>
-                      <p>
-                        {activeDay.isRestDay
-                          ? nextPlayDay
-                            ? `${nextPlayDay.games.length} ${nextPlayDay.games.length === 1 ? 'game' : 'games'} scheduled starting at ${nextPlayDay.games[0].localTimeLabel} (${tzAbbr}).`
-                            : `No games are scheduled on ${activeDay.longLabel}.`
-                          : 'No full 2.5h games fit this window. Drag toward a puck on the ice, widen your window, or jump to the next scheduled puck drop.'}
-                      </p>
-                    </div>
-                    {!activeDay.isRestDay && (
-                      <div className="empty-window-actions">
-                        <button
-                          type="button"
-                          className="cal-btn cal-btn-primary"
-                          onClick={handleJumpNextPuck}
-                        >
-                          Jump to next puck drop
-                        </button>
-                        {activeDay.games.length > 0 && (
-                          <button
-                            type="button"
-                            className="cal-btn cal-btn-secondary"
-                            data-testid="empty-show-all-btn"
-                            onClick={() => handleSelectDuration(FULL_DAY_MINUTES)}
-                          >
-                            Show all {activeDay.games.length}{' '}
-                            {activeDay.games.length === 1 ? 'game' : 'games'}
-                          </button>
-                        )}
-                      </div>
+                    <button
+                      type="button"
+                      className="cal-btn cal-btn-primary"
+                      onClick={handleJumpNextPuck}
+                    >
+                      Jump to next puck drop
+                    </button>
+                    {activeDay.games.length > 0 && (
+                      <button
+                        type="button"
+                        className="cal-btn cal-btn-secondary"
+                        data-testid="empty-show-all-btn"
+                        onClick={() => handleSelectDuration(FULL_DAY_MINUTES)}
+                      >
+                        Show all {activeDay.games.length}{' '}
+                        {activeDay.games.length === 1 ? 'game' : 'games'}
+                      </button>
                     )}
                   </motion.div>
                 )}
@@ -1650,7 +1635,7 @@ export function App() {
 
         <footer className="site-footer">
           <span>
-            {TOURNAMENT_META.sourceAttribution} Zero scores, zero spoilers, zero accounts.
+            {TOURNAMENT_META.sourceAttribution} No scores, no spoilers.
           </span>
           <div className="footer-links">
             <a

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Compass, HelpCircle, Magnet, X } from 'lucide-react';
+import { Compass, HelpCircle, X } from 'lucide-react';
 import {
   formatMinutesAsClock,
   formatWindowRange,
@@ -34,7 +34,6 @@ interface RinkTimelineProps {
   snapGhost: SnapGhostState | null;
   highlightedNation?: string;
   nextPuckLabel?: string;
-  nextPlayDaySummary?: string;
   canUndoSnap?: boolean;
   onUndoSnap?: () => void;
   isAtTournamentEnd?: boolean;
@@ -109,7 +108,6 @@ export function RinkTimeline({
   snapGhost,
   highlightedNation = '',
   nextPuckLabel,
-  nextPlayDaySummary,
   canUndoSnap = false,
   onUndoSnap,
   isAtTournamentEnd = false,
@@ -515,10 +513,10 @@ export function RinkTimeline({
     : windowLabel;
 
   const deckSubcopy = activeDay.isRestDay
-    ? nextPlayDaySummary || 'No tournament games are scheduled on this date.'
+    ? null
     : isFullDay
-      ? `All games on ${activeDay.shortLabel}. Pick a shorter window or a puck to focus.`
-      : 'Full 2.5h games only. Drag the window or pull its grips.';
+      ? `Every game on ${activeDay.shortLabel}`
+      : 'Games you can watch start to finish';
 
   const isMagneticSnapFeedback = Boolean(snapMessage && snapKind === 'snap');
   const isInfoFeedback = Boolean(snapMessage && snapKind === 'info');
@@ -539,7 +537,7 @@ export function RinkTimeline({
           <h2 className="rink-heading tabular" data-testid="window-readout">
             {windowHeading}
           </h2>
-          <p className="rink-range-detail">{deckSubcopy}</p>
+          {deckSubcopy && <p className="rink-range-detail">{deckSubcopy}</p>}
         </div>
 
         <div className="duration-bar" role="group" aria-label="Free-time window length">
@@ -587,7 +585,6 @@ export function RinkTimeline({
             onPointerUp={finishPointerInteraction}
             onPointerCancel={cancelPointerInteraction}
           >
-            <div className="rink-floodlight-beams" aria-hidden="true" />
             <div className="rink-ice-texture" aria-hidden="true" />
 
             {/* Authentic circular-geometry IIHF rink markings */}
@@ -615,7 +612,7 @@ export function RinkTimeline({
               <div className="rink-faceoff-dot rink-dot-nbr" />
             </div>
 
-          {/* Celebratory arena-wide crimson goal-light bloom on magnetic snap */}
+          {/* Goal light: marks that the window moved on its own */}
           <AnimatePresence>
             {isSnapBloom && (
               <motion.div
@@ -915,10 +912,7 @@ export function RinkTimeline({
             aria-live="polite"
           >
             {snapMessage ? (
-              <>
-                {isMagneticSnapFeedback && <Magnet size={13} aria-hidden="true" />}
-                <span>{snapMessage}</span>
-              </>
+              <span>{snapMessage}</span>
             ) : null}
           </div>
 
@@ -1004,28 +998,40 @@ export function RinkTimeline({
               <X size={14} aria-hidden="true" />
             </button>
           </div>
+          <ul className="help-legend">
+            <li>
+              <span className="legend-puck" data-kind="fit" aria-hidden="true" />
+              Fits your window
+            </li>
+            <li>
+              <span className="legend-puck" data-kind="miss" aria-hidden="true" />
+              Doesn't fit
+            </li>
+            <li>
+              <span className="legend-puck" data-kind="medal" aria-hidden="true" />
+              Medal game
+            </li>
+            <li>
+              <span className="legend-puck" data-kind="team" aria-hidden="true" />
+              Highlighted team
+            </li>
+          </ul>
           <ul className="help-popover-list">
             <li>
-              <strong>2.5h duration bars:</strong> Every game lasts about 2.5 hours. Solid
-              bars fit your window; dashed bars fall outside.
+              Drag the window to when you're free. The top grip changes the start, the bottom
+              grip changes the end.
             </li>
             <li>
-              <strong>Quiet hours:</strong> On days without an early game, the hatched strip
-              squeezes the empty hours after midnight. The window can still reach them.
+              Drop it where nothing fits and it moves to the next puck drop. Undo puts it back.
             </li>
             <li>
-              <strong>Colors:</strong> Red marks games fitting your window, gold marks medal
-              games, and blue marks your highlighted team.
+              Each bar is 2.5 hours, about one game. The hatched strip shortens the empty hours
+              after midnight.
             </li>
-            <li>
-              <strong>Magnetic snap and Undo:</strong> Dropping an empty window snaps to the
-              next puck drop. Press <code>Undo</code> or <code>z</code> anytime to step back.
-            </li>
-            <li>
-              <strong>Controls:</strong> Drag the window, pull its top grip to change the start
-              or its bottom grip to change the end, tap a puck to focus it, use arrow keys on
-              dates or the window (<code>Shift</code> for 1h, <code>[</code> and <code>]</code>{' '}
-              to resize), or press <code>?</code> for this guide.
+            <li className="help-keys">
+              <kbd>Left</kbd> <kbd>Right</kbd> move 15 min, 1 hour with <kbd>Shift</kbd>.{' '}
+              <kbd>[</kbd> <kbd>]</kbd> resize. <kbd>Z</kbd> undoes. <kbd>?</kbd> opens this
+              guide.
             </li>
           </ul>
         </div>

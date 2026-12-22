@@ -53,7 +53,7 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
     setCalendarLabel('File ready');
     const reminderNote =
       reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes} min reminder`;
-    onFileReady(`Calendar file ready (${reminderNote}). Open it to add to your calendar.`);
+    onFileReady(`Calendar file ready (${reminderNote}). Open it to finish.`);
   };
 
   const handleWebCalendar = (service: string) => {
@@ -92,7 +92,6 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
     setCopyLabel(result === 'copied' ? 'Copied' : 'Copy below');
   };
 
-  const hasTbd = game.away.isTbd || game.home.isTbd;
   const showArenaTimeRef = visitorTimeZone !== TOURNAMENT_META.arenaTimeZone;
   const isTbdKnockout =
     game.round === 'Quarterfinal' || game.round === 'Semifinal';
@@ -102,17 +101,7 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
   const tbdSubtitle =
     game.round === 'Quarterfinal'
       ? 'Teams set after Dec 31 standings'
-      : game.round === 'Semifinal'
-        ? 'Quarterfinal winners (reseeded Jan 2)'
-        : game.away.bracketNote ?? 'Teams set after Dec 31 standings';
-  const cleanedBracketNote = (() => {
-    const rawNote = game.away.bracketNote?.trim();
-    if (!rawNote) return '';
-    const escapedArena = game.venue.arena.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return rawNote
-      .replace(new RegExp(`\\s+at\\s+${escapedArena}\\.?$`, 'i'), '')
-      .trim();
-  })();
+      : 'Quarterfinal winners (reseeded Jan 2)';
 
   return (
     <motion.article
@@ -150,7 +139,6 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
         <div className="matchup-row">
           {isTbdKnockout ? (
             <div className="tbd-matchup">
-              <NationEmblem team={game.away} />
               <div className="tbd-copy">
                 <span className="tbd-headline">{game.stageLabel}</span>
                 <span className="tbd-subtitle">{tbdSubtitle}</span>
@@ -174,13 +162,14 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
         </div>
 
         <div className="game-facts-row">
-          <span className="stage-tag" data-medal={Boolean(game.isMedalGame)}>
-            {isTbdKnockout ? 'Playoff' : game.stageLabel}
-          </span>
+          {!isTbdKnockout && (
+            <span className="stage-tag" data-medal={Boolean(game.isMedalGame)}>
+              {game.stageLabel}
+            </span>
+          )}
           <span>
             {game.venue.arena}, {game.venue.city}
           </span>
-          <span className="game-number-note tabular">Game {game.gameNumber} of 29</span>
           {view.crossesFromArenaDate && (
             <span
               className="crossing-tag"
@@ -211,8 +200,8 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
               <span>Finishes past midnight</span>
             </span>
           )}
-          {hasTbd && !isTbdKnockout && cleanedBracketNote && (
-            <span className="tbd-note">{cleanedBracketNote}</span>
+          {game.round === 'Relegation' && (
+            <span className="tbd-note">Winner stays in Top Division</span>
           )}
         </div>
       </div>
