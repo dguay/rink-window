@@ -10,7 +10,8 @@ Drag a free-time window across the lit ice rink to see which puck drops fit your
 - Automatic visitor timezone detection (`Intl.DateTimeFormat`), searchable full-IANA timezone combobox (pinned presets plus city, country, abbreviation, and UTC-offset search including half-hour zones), 12h/24h clock toggle, and explicit midnight rollover indicators
 - Interactive lit ice rink window drag, side-tab resize, keyboard controls, magnetic snap across gaps and rest days, spoiler-free live next puck-drop countdown, and vertical timeline `Now` marker
 - One **Export & Feeds** dialog with two tabs. `Custom download` builds an `.ics` file from teams, stages, or a preset (`All 29 games`, `Playoffs & Medals`, `Gold & Bronze`), opens with a ready-made selection, and holds the reminder lead time (`None`, `15m`, `30m`, `60m`) saved for every download. `Live calendar feed` offers `Subscribe in Calendar` and `Copy feed link`. Both share one collapsed Apple, Google, and Outlook help disclosure
-- One-tap Google Calendar and Outlook Web compose links on every game card
+- One `Add to Calendar` menu per game: `.ics` download (with `Import steps` in its confirmation), Google Calendar, and Outlook Web
+- One `Tools & export` menu for custom export and feeds, the text plan, printing, reminder lead time, and import help
 - Build-time static subscribable `.ics` / `webcal://` feeds (`/feeds/all.ics` plus per-nation feeds for all 10 teams, each with a fixed 15-minute reminder) and installable offline PWA support (web app manifest, PNG icons, and clean-URL offline service worker)
 - Watch-group sharing and printing: shareable deep-link URLs, one-tap plain-text clipboard snippets for single games or active windows (with manual-copy fallback), and a high-contrast multi-day printable tournament schedule (full 29 games or highlighted nation)
 - Light ("Morning Skate") and Dark ("Carbon Arena") themes, self-hosted fonts, custom SVG favicon, and Open Graph social preview card

@@ -25,7 +25,6 @@ export {
   foldIcsLine,
   formatIcsUtcStamp,
   formatOutlookUtcStamp,
-  formatReminderCue,
   generateIcsContent,
   generateMultiGameIcsContent,
   getDefaultCalendarSelection,

@@ -151,7 +151,6 @@
   --puck-medal-bg: radial-gradient(circle at 35% 32%, #fde047 0%, #f59e0b 58%, #b45309 100%);
   --puck-shadow: 0 2px 5px rgba(13, 23, 38, 0.28), inset 0 1px 1px rgba(255, 255, 255, 0.32);
 
-  --ink-time-sub: #1d4ed8;
   --accent-primary: #0d1726;
   --accent-primary-ink: #ffffff;
   --accent-cobalt: #1d4ed8;
@@ -233,7 +232,6 @@
   --puck-medal-bg: radial-gradient(circle at 35% 32%, #fde047 0%, #f59e0b 58%, #b45309 100%);
   --puck-shadow: 0 3px 6px rgba(0, 0, 0, 0.48), inset 0 1px 1px rgba(255, 255, 255, 0.28);
 
-  --ink-time-sub: #c4c4c9;
   --accent-primary: #f5f5f3;
   --accent-primary-ink: #0c0c0d;
   --accent-cobalt: #6ea8fe;

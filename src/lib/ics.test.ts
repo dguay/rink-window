@@ -15,7 +15,6 @@ import {
   DEFAULT_REMINDER_MINUTES,
   formatIcsUtcStamp,
   formatOutlookUtcStamp,
-  formatReminderCue,
   generateIcsContent,
   generateMultiGameIcsContent,
   getDefaultCalendarSelection,
@@ -268,10 +267,6 @@ describe('RFC 5545 .ics export and Google Calendar URLs for all 29 games', () =>
 
     expect(isValidReminderMinutes(10)).toBe(false);
     expect(isValidReminderMinutes(-15)).toBe(false);
-    expect(formatReminderCue(0)).toBe('No reminder');
-    expect(formatReminderCue(15)).toBe('15m reminder included');
-    expect(formatReminderCue(30)).toBe('30m reminder included');
-    expect(formatReminderCue(60)).toBe('60m reminder included');
   });
 
   it('deduplicates and orders multi-team, stage, and all-29 game selections cleanly', () => {
