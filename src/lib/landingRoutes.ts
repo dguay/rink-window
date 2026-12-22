@@ -2,7 +2,7 @@ import type { TeamSlot } from '../data/schedule';
 import { getParticipatingNations } from './feeds';
 
 /**
- * Clean-URL landing routes (`/canada`, `/usa`, `/calendar`, ...) shared by the app, the build
+ * Clean-URL landing routes (`/canada`, `/usa`, `/calendar`, `/play`, ...) shared by the app, the build
  * plugin (static HTML, sitemap, preview routing) and the generated service worker.
  *
  * The nation list is derived from the schedule (`getParticipatingNations()`), never hand-kept:
@@ -12,6 +12,9 @@ import { getParticipatingNations } from './feeds';
 
 export const CALENDAR_LANDING_SLUG = 'calendar';
 export const CALENDAR_LANDING_PATH = `/${CALENDAR_LANDING_SLUG}`;
+
+export const PLAY_LANDING_SLUG = 'play';
+export const PLAY_LANDING_PATH = `/${PLAY_LANDING_SLUG}`;
 
 /**
  * Searchers type the short form for a few nations. Keyed by IIHF code; every other nation's
@@ -38,7 +41,15 @@ export interface CalendarLandingRoute {
   fileName: string;
 }
 
-export type LandingRoute = NationLandingRoute | CalendarLandingRoute;
+/** The community mini-game: its own lazy-loaded page, not a view of the schedule app. */
+export interface PlayLandingRoute {
+  kind: 'play';
+  slug: string;
+  path: string;
+  fileName: string;
+}
+
+export type LandingRoute = NationLandingRoute | CalendarLandingRoute | PlayLandingRoute;
 
 /** `United States` to `united-states`; strips diacritics and anything outside `[a-z0-9]`. */
 export function slugify(value: string): string {
@@ -70,7 +81,7 @@ export function listNationLandingRoutes(
       const slug = getNationLandingSlug(team);
       return { kind: 'nation' as const, slug, ...toRoutePaths(slug), team };
     });
-  const seen = new Set<string>([CALENDAR_LANDING_SLUG]);
+  const seen = new Set<string>([CALENDAR_LANDING_SLUG, PLAY_LANDING_SLUG]);
   for (const route of routes) {
     if (seen.has(route.slug)) throw new Error(`Duplicate landing slug: ${route.slug}`);
     seen.add(route.slug);
@@ -82,14 +93,18 @@ export function getCalendarLandingRoute(): CalendarLandingRoute {
   return { kind: 'calendar', slug: CALENDAR_LANDING_SLUG, ...toRoutePaths(CALENDAR_LANDING_SLUG) };
 }
 
-/** Every landing route: each nation, then `/calendar`. */
+export function getPlayLandingRoute(): PlayLandingRoute {
+  return { kind: 'play', slug: PLAY_LANDING_SLUG, ...toRoutePaths(PLAY_LANDING_SLUG) };
+}
+
+/** Every landing route: each nation, then `/calendar` and `/play`. */
 export function listLandingRoutes(
   nations: readonly TeamSlot[] = getParticipatingNations()
 ): LandingRoute[] {
-  return [...listNationLandingRoutes(nations), getCalendarLandingRoute()];
+  return [...listNationLandingRoutes(nations), getCalendarLandingRoute(), getPlayLandingRoute()];
 }
 
-/** Clean landing paths (`/canada`, ..., `/calendar`), e.g. for the sitemap and service worker. */
+/** Clean landing paths (`/canada`, ..., `/calendar`, `/play`), e.g. for the sitemap and service worker. */
 export const LANDING_PAGE_PATHS: readonly string[] = listLandingRoutes().map((route) => route.path);
 
 /**

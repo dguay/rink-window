@@ -163,6 +163,7 @@ a {
 /* Borderless utility controls: no frame at rest, a quiet surface on hover and while open */
 .tz-picker,
 .nation-picker,
+.play-link,
 .clock-btn,
 .theme-btn {
   position: relative;
@@ -180,10 +181,24 @@ a {
 @media (hover: hover) {
   .tz-picker:hover,
   .nation-picker:hover,
+  .play-link:hover,
   .clock-btn:hover,
   .theme-btn:hover {
     background: var(--surface-control);
   }
+}
+
+.play-link {
+  gap: 6px;
+  padding: 0 8px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.play-link svg {
+  color: var(--accent-cobalt);
 }
 
 .tz-picker[data-open="true"] {
@@ -3313,19 +3328,43 @@ a {
 
   .tz-picker {
     order: 1;
-    flex: 1 1 170px;
+    flex: 1 1 120px;
+    min-width: 0;
     width: auto;
     padding: 0;
   }
 
   .nation-picker {
     order: 1;
-    flex: 0 0 156px;
+    flex: 0 0 auto;
     min-width: 0;
   }
 
-  .nation-select {
-    flex: 1;
+  /* As wide as the chosen team, not the longest one, so the timezone keeps its room */
+  .nation-picker .nation-select {
+    flex: none;
+    field-sizing: content;
+  }
+
+  .nation-picker-field {
+    padding-right: 0;
+  }
+
+  .nation-picker-label {
+    display: none;
+  }
+
+  /* Text alone here: row 2 holds the timezone, the team and this link without truncating */
+  .play-link {
+    order: 1;
+    justify-content: center;
+    margin-right: -8px;
+    color: var(--accent-cobalt);
+  }
+
+  .play-link svg,
+  .topbar-controls:has(.nation-picker[data-active="true"]) .tz-globe {
+    display: none;
   }
 
   .tz-toggle-btn,
@@ -3780,17 +3819,6 @@ a {
   }
 }
 
-/* Narrow phones: the team picker keeps its label only where it has a row of its own */
-@media (min-width: 360px) and (max-width: 375px) {
-  .nation-picker-label {
-    display: none;
-  }
-
-  .nation-picker:not([data-active="true"]) {
-    flex-basis: 136px;
-  }
-}
-
 @media (max-width: 375px) {
   /* Makes room for both clock choices beside the full subtitle */
   .brand-lockup {
@@ -3827,8 +3855,9 @@ a {
     display: none;
   }
 
+  /* The timezone keeps a full row; the team picker shares the next one with the Play link */
   .nation-picker {
-    flex-basis: 100%;
+    flex: 1 1 calc(100% - 52px);
     padding-left: 0;
   }
 

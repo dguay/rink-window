@@ -5,13 +5,17 @@ import {
   getStaticFeedDefinitions,
   type StaticFeedDefinition,
 } from './feeds';
+import { PLAY_COPY } from '../play/copy';
+import { PLAY_DAYS } from '../play/lib/days';
 import {
   getCalendarLandingRoute,
+  getPlayLandingRoute,
   listLandingRoutes,
   listNationLandingRoutes,
   type CalendarLandingRoute,
   type LandingRoute,
   type NationLandingRoute,
+  type PlayLandingRoute,
 } from './landingRoutes';
 import {
   ARENA_TIME_ZONE_LABEL,
@@ -34,7 +38,7 @@ import { buildCanonicalUrl, SITE_ORIGIN } from './site';
 
 /**
  * Build-time clean-URL landing pages: one per participating nation (`/canada`, `/usa`, ...) plus
- * `/calendar`. Each page is the final `index.html` (same hashed bundle) with its own head
+ * `/calendar` and `/play`. Each page is the final `index.html` (same hashed bundle) with its own head
  * metadata, a scoped JSON-LD `@graph`, and a crawlable, spoiler-free overview inside `#root`
  * that React replaces on mount, exactly like the root page from `prerender.ts`.
  *
@@ -55,7 +59,7 @@ export interface LandingPage {
   /** Absolute canonical URL without trailing slash, e.g. `https://worldjuniors.vercel.app/canada`. */
   canonicalUrl: string;
   meta: LandingPageMeta;
-  /** The feed this page offers (the nation's feed, or the all-games feed for `/calendar`). */
+  /** The feed this page offers (the nation's feed, or the all-games feed for `/calendar` and `/play`). */
   feed: StaticFeedDefinition;
   /** Games described by the page's table and JSON-LD. */
   games: readonly TournamentGame[];
@@ -126,7 +130,9 @@ export function buildLandingNavLinks(options: { excludePath?: string; includeHom
       label:
         route.kind === 'nation'
           ? `${route.team.name} schedule and calendar`
-          : 'Calendar feeds for every team',
+          : route.kind === 'calendar'
+            ? 'Calendar feeds for every team'
+            : PLAY_COPY.navLabel,
     }));
   if (options.includeHome) {
     links.push({ href: '/', label: `Full ${TOURNAMENT_META.shortName} schedule` });
@@ -419,15 +425,76 @@ export function buildCalendarLandingPage(
 }
 
 // ---------------------------------------------------------------------------
+// Play page
+// ---------------------------------------------------------------------------
+
+export function buildPlayOverviewHtml(route: PlayLandingRoute = getPlayLandingRoute()): string {
+  return [
+    ...openSection(PLAY_COPY.heading),
+    `<p>${escapeHtml(PLAY_COPY.intro)}</p>`,
+    '<h2>How to play</h2>',
+    '<ol>',
+    ...PLAY_COPY.howTo.map((step) => `<li>${escapeHtml(step)}</li>`),
+    '</ol>',
+    '<h2>Eleven days of play</h2>',
+    '<ul>',
+    ...PLAY_DAYS.map(
+      (day) =>
+        `<li>${escapeHtml(`${day.label}: ${day.isRest ? 'rest day' : pluralGames(day.games.length)}`)}</li>`
+    ),
+    '</ul>',
+    '<p>Turn on JavaScript to play.</p>',
+    buildOverviewLinksHtml(
+      'Schedules',
+      buildLandingNavLinks({ excludePath: route.path, includeHome: true })
+    ),
+    ...closeSection(),
+  ].join('\n');
+}
+
+export function buildPlayStructuredData(
+  route: PlayLandingRoute,
+  meta: LandingPageMeta,
+  origin: string = SITE_ORIGIN
+): JsonLdNode {
+  const canonicalUrl = buildCanonicalUrl(route.path, origin);
+  return {
+    '@context': SCHEMA,
+    '@graph': [
+      buildWebPageNode(canonicalUrl, meta, [buildTournamentId(origin)]),
+      buildTournamentEvent({ origin }),
+    ],
+  };
+}
+
+export function buildPlayLandingPage(
+  route: PlayLandingRoute = getPlayLandingRoute(),
+  origin: string = SITE_ORIGIN
+): LandingPage {
+  const { title, description, socialTitle, socialDescription } = PLAY_COPY;
+  const meta: LandingPageMeta = { title, description, socialTitle, socialDescription };
+  return {
+    route,
+    canonicalUrl: buildCanonicalUrl(route.path, origin),
+    meta,
+    feed: getAllGamesFeed(),
+    games: sortGames(GAMES),
+    overviewHtml: buildPlayOverviewHtml(route),
+    structuredData: buildPlayStructuredData(route, meta, origin),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // All pages and HTML assembly
 // ---------------------------------------------------------------------------
 
 export function buildLandingPages(origin: string = SITE_ORIGIN): LandingPage[] {
-  return listLandingRoutes().map((route) =>
-    route.kind === 'nation'
-      ? buildNationLandingPage(route, origin)
-      : buildCalendarLandingPage(route, origin)
-  );
+  return listLandingRoutes().map((route) => {
+    if (route.kind === 'nation') return buildNationLandingPage(route, origin);
+    return route.kind === 'calendar'
+      ? buildCalendarLandingPage(route, origin)
+      : buildPlayLandingPage(route, origin);
+  });
 }
 
 interface HeadReplacement {

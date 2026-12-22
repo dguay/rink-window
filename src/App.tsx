@@ -6,6 +6,7 @@ import {
   CalendarPlus,
   CheckCircle2,
   ChevronDown,
+  Gamepad2,
   Moon,
   Printer,
   Sun,
@@ -49,7 +50,12 @@ import { ActionMenu, type ActionMenuItem } from './components/ActionMenu';
 import { GameCard } from './components/GameCard';
 import { PrintScheduleSheet } from './components/PrintScheduleSheet';
 import { ExportFeedsModal, type ExportFeedsEntry } from './components/ExportFeedsModal';
-import { reconcileLandingPath, resolveLandingRoute, type LandingRoute } from './lib/landingRoutes';
+import {
+  PLAY_LANDING_PATH,
+  reconcileLandingPath,
+  resolveLandingRoute,
+  type LandingRoute,
+} from './lib/landingRoutes';
 import { TimeZoneCombobox } from './components/TimeZoneCombobox';
 import { NextPuckCountdown } from './components/NextPuckCountdown';
 
@@ -1389,6 +1395,11 @@ export function App() {
                 </button>
               )}
             </div>
+
+            <a className="play-link" href={PLAY_LANDING_PATH} data-testid="play-link">
+              <Gamepad2 size={18} aria-hidden="true" />
+              Play
+            </a>
 
             <button
               type="button"

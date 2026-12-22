@@ -1,0 +1,162 @@
+/* Shared frame of /play. Font sizes come from the --text-* scale (src/play/play.test.ts). */
+.play-shell {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding:
+    max(12px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(32px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+
+.play-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  border-bottom: 2px solid var(--border-ink);
+}
+
+.play-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -12px;
+  color: var(--ink-primary);
+}
+
+.play-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.play-streak {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.play-days {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 6px 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.play-days li {
+  flex: 1 0 68px;
+}
+
+.play-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.play-day:focus-visible {
+  outline-offset: -2px;
+}
+
+.play-day-date {
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.play-day-note {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+.play-day[data-done="true"] .play-day-note {
+  color: var(--accent-ok);
+  font-weight: 600;
+}
+
+.play-day[aria-current] {
+  background: var(--accent-primary);
+  color: var(--accent-primary-ink);
+}
+
+.play-day[aria-current] .play-day-note {
+  color: inherit;
+}
+
+@media (hover: hover) {
+  .play-day:not([aria-current]):hover,
+  .play-back:hover {
+    background: var(--surface-control);
+  }
+}
+
+.play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-deck);
+  color: var(--ink-primary);
+  font-size: var(--text-md);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.play-btn[data-primary="true"] {
+  background: var(--accent-primary);
+  color: var(--accent-primary-ink);
+}
+
+.play-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.play-manual-copy {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.play-manual-copy p {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.play-manual-copy textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-deck);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  resize: vertical;
+}
