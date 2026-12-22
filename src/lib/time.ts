@@ -419,6 +419,28 @@ export function centerWindowOnGame(
   return Math.max(minValidStart, Math.min(maxValidStart, snapped));
 }
 
+/**
+ * The nation's next game after `activeDayKey`, or its nearest earlier one when none follows.
+ * Null when the nation has no game on any other day.
+ */
+export function findNationGame(
+  days: readonly LocalTournamentDay[],
+  activeDayKey: string,
+  nationCode: string
+): { day: LocalTournamentDay; game: LocalGameView; isEarlier: boolean } | null {
+  const idx = days.findIndex((d) => d.dateKey === activeDayKey);
+  const ordered = [...days.slice(idx + 1), ...days.slice(0, Math.max(0, idx)).reverse()];
+  for (const day of ordered) {
+    const game = day.games.find((gv) => isNationGame(gv, nationCode));
+    if (game) return { day, game, isEarlier: day.dateKey < activeDayKey };
+  }
+  return null;
+}
+
+export function isNationGame(gv: LocalGameView, nationCode: string): boolean {
+  return gv.game.away.code === nationCode || gv.game.home.code === nationCode;
+}
+
 export type SnapDirection = 'forward' | 'backward';
 
 /**
@@ -1158,7 +1180,6 @@ export function getNextPuckCountdown(
 export interface TimelineNowInfo {
   dateKey: string;
   minutesFromMidnight: number;
-  percentOfDay: number;
   timeLabel: string;
   tzAbbr: string;
 }
@@ -1188,7 +1209,6 @@ export function getTimelineNowMarker(
   return {
     dateKey: parts.dateKey,
     minutesFromMidnight: parts.minutesFromMidnight,
-    percentOfDay: (parts.minutesFromMidnight / 1440) * 100,
     timeLabel: formatTimeInTz(nowDate, timeZone, clockFormat),
     tzAbbr: getTimeZoneAbbreviation(nowDate, timeZone),
   };

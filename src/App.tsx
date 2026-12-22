@@ -3,10 +3,8 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   AlertTriangle,
   CalendarPlus,
-  Check,
   CheckCircle2,
   ChevronDown,
-  Copy,
   Moon,
   Printer,
   Sun,
@@ -31,14 +29,17 @@ import {
   buildLocalTournamentDays,
   centerWindowOnGame,
   detectVisitorTimeZone,
+  findNationGame,
   formatFriendlyTimeZone,
   getGamesInWindow,
   getTimeZoneAbbreviation,
   isDefault24hTimeZone,
+  isNationGame,
   isValidTimeZone,
   resolveMagneticSnap,
   type ClockFormat,
   type LocalGameView,
+  type LocalTournamentDay,
   type SnapDirection,
 } from './lib/time';
 import { DayStrip } from './components/DayStrip';
@@ -68,6 +69,8 @@ interface SnapUndoState {
   dayKey: string;
   startMin: number;
   durationMin: number;
+  /** Highlight to restore too, set only when changing the highlight caused the jump. */
+  nation?: string;
 }
 
 const FULL_DAY_MINUTES = 1440;
@@ -292,13 +295,21 @@ export function App() {
   );
   const [urlCommitTick, setUrlCommitTick] = useState<number>(0);
 
-  const defaultDayKey = useMemo(() => {
-    if (initialParams.day && days.some((d) => d.dateKey === initialParams.day)) {
-      return initialParams.day;
+  const initialView = useMemo((): { day: LocalTournamentDay; game?: LocalGameView } => {
+    const requested = days.find((d) => d.dateKey === initialParams.day);
+    if (requested) return { day: requested, game: requested.games[0] };
+    const openingDay = days.find((d) => !d.isRestDay) ?? days[0];
+    // A team link or landing page that names no day opens on that team's first game.
+    if (
+      initialParams.team &&
+      initialParams.rawDay === null &&
+      !openingDay.games.some((gv) => isNationGame(gv, initialParams.team))
+    ) {
+      const first = findNationGame(days, openingDay.dateKey, initialParams.team);
+      if (first) return first;
     }
-    const firstGameDay = days.find((d) => !d.isRestDay);
-    return firstGameDay?.dateKey ?? days[0].dateKey;
-  }, [days, initialParams.day]);
+    return { day: openingDay, game: openingDay.games[0] };
+  }, [days, initialParams.day, initialParams.rawDay, initialParams.team]);
 
   const initialDurationMin = useMemo(() => {
     if (
@@ -311,7 +322,7 @@ export function App() {
     return DEFAULT_WINDOW_MINUTES;
   }, [initialParams.duration]);
 
-  const [activeDayKey, setActiveDayKey] = useState<string>(defaultDayKey);
+  const [activeDayKey, setActiveDayKey] = useState<string>(initialView.day.dateKey);
   const [windowDurationMin, setWindowDurationMin] = useState<number>(initialDurationMin);
 
   const [windowStartMin, setWindowStartMin] = useState<number>(() => {
@@ -325,12 +336,11 @@ export function App() {
     ) {
       return Math.min(initialParams.start, FULL_DAY_MINUTES - initialDurationMin);
     }
-    const day = days.find((d) => d.dateKey === defaultDayKey) ?? days[0];
-    if (day.games.length > 0) {
+    if (initialView.game) {
       return centerWindowOnGame(
-        day.games[0].localMinutesFromMidnight,
+        initialView.game.localMinutesFromMidnight,
         initialDurationMin,
-        day.games[0].game.durationMinutes
+        initialView.game.game.durationMinutes
       );
     }
     return Math.min(12 * 60, FULL_DAY_MINUTES - initialDurationMin);
@@ -345,18 +355,8 @@ export function App() {
   const toastHoveredRef = useRef<boolean>(false);
   const toastFocusedRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
-  const [windowCopyState, setWindowCopyState] = useState<'idle' | 'copied' | 'fallback'>('idle');
-  const windowCopyTimerRef = useRef<number | null>(null);
   const [fallbackSnippet, setFallbackSnippet] = useState<{ title: string; text: string } | null>(null);
   const fallbackTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (windowCopyTimerRef.current !== null) {
-        window.clearTimeout(windowCopyTimerRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (!fallbackSnippet) return;
@@ -416,10 +416,7 @@ export function App() {
     const highlighted: LocalGameView[] = [];
     const others: LocalGameView[] = [];
     for (const gv of matchingGames) {
-      if (
-        gv.game.away.code === selectedNation ||
-        gv.game.home.code === selectedNation
-      ) {
+      if (isNationGame(gv, selectedNation)) {
         highlighted.push(gv);
       } else {
         others.push(gv);
@@ -474,11 +471,7 @@ export function App() {
   const hasNationOnActiveDay = useMemo(
     () =>
       Boolean(selectedNation) &&
-      activeDay.games.some(
-        (gv) =>
-          gv.game.away.code === selectedNation ||
-          gv.game.home.code === selectedNation
-      ),
+      activeDay.games.some((gv) => isNationGame(gv, selectedNation)),
     [activeDay.games, selectedNation]
   );
 
@@ -488,22 +481,10 @@ export function App() {
     !isAllTbdDay &&
     !hasNationOnActiveDay;
 
-  const nextNationTarget = useMemo(() => {
-    if (!selectedNation) return null;
-    const idx = days.findIndex((d) => d.dateKey === activeDay.dateKey);
-    const ordered = [...days.slice(idx + 1), ...days.slice(0, idx)];
-    for (const day of ordered) {
-      const matchGame = day.games.find(
-        (gv) =>
-          gv.game.away.code === selectedNation ||
-          gv.game.home.code === selectedNation
-      );
-      if (matchGame) {
-        return { day, game: matchGame };
-      }
-    }
-    return null;
-  }, [days, activeDay.dateKey, selectedNation]);
+  const nextNationTarget = useMemo(
+    () => (selectedNation ? findNationGame(days, activeDay.dateKey, selectedNation) : null),
+    [days, activeDay.dateKey, selectedNation]
+  );
 
   const isAtTournamentEnd = useMemo(() => {
     const lastGameDay = [...days].reverse().find((d) => !d.isRestDay);
@@ -911,10 +892,14 @@ export function App() {
     setActiveDayKey(snapUndoState.dayKey);
     setWindowStartMin(snapUndoState.startMin);
     setWindowDurationMin(snapUndoState.durationMin);
+    if (snapUndoState.nation !== undefined) setSelectedNation(snapUndoState.nation);
     setSnapUndoState(null);
     setSnapGhost(null);
     setSnapFeedback({
-      message: 'Restored previous window.',
+      message:
+        snapUndoState.nation === undefined
+          ? 'Restored previous window.'
+          : 'Restored previous day and highlight.',
       kind: 'info',
     });
   }, [snapUndoState]);
@@ -926,11 +911,12 @@ export function App() {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (e.key !== 'z') return;
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      // Selects stay out of this list: focus is on the team picker right after its jump, and no
+      // option in the app starts with Z.
       const target = e.target as HTMLElement | null;
       if (
         target &&
         (target.tagName === 'INPUT' ||
-          target.tagName === 'SELECT' ||
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable)
       ) {
@@ -1013,33 +999,55 @@ export function App() {
     }
   };
 
-  const handleJumpToNationGame = () => {
-    if (!nextNationTarget) return;
+  /** Shows a game on any day, keeping the window length, and offers Undo back to this view. */
+  const jumpToGame = (
+    day: LocalTournamentDay,
+    gv: LocalGameView,
+    message: string,
+    previousNation?: string
+  ) => {
     isDraggingRef.current = false;
     dragOriginRef.current = null;
     setSnapUndoState({
       dayKey: activeDay.dateKey,
       startMin: windowStartMin,
       durationMin: windowDurationMin,
+      nation: previousNation,
     });
-    const isFullDay = windowDurationMin >= FULL_DAY_MINUTES;
-    const targetDuration = isFullDay ? FULL_DAY_MINUTES : windowDurationMin;
-    const { day, game } = nextNationTarget;
     setActiveDayKey(day.dateKey);
-    setWindowDurationMin(targetDuration);
     setWindowStartMin(
-      isFullDay
-        ? 0
-        : centerWindowOnGame(
-            game.localMinutesFromMidnight,
-            targetDuration,
-            game.game.durationMinutes
-          )
+      centerWindowOnGame(gv.localMinutesFromMidnight, windowDurationMin, gv.game.durationMinutes)
     );
-    setSnapFeedback({
-      message: `Jumped to ${day.shortLabel} at ${game.localTimeLabel} (${game.game.away.code} vs ${game.game.home.code})`,
-      kind: 'info',
-    });
+    setSnapFeedback({ message, kind: 'info' });
+  };
+
+  const jumpToNationGame = (
+    { day, game, isEarlier }: NonNullable<ReturnType<typeof findNationGame>>,
+    nationCode: string,
+    previousNation?: string
+  ) => {
+    const name = PARTICIPATING_NATIONS.find((n) => n.code === nationCode)?.name ?? nationCode;
+    jumpToGame(
+      day,
+      game,
+      `Jumped ${isEarlier ? 'back to the last' : 'to the next'} ${name} game: ${day.shortLabel} at ${game.localTimeLabel} (${game.game.away.code} vs ${game.game.home.code})`,
+      previousNation
+    );
+  };
+
+  const handleSelectNation = (nationCode: string) => {
+    isDraggingRef.current = false;
+    const target =
+      nationCode && !activeDay.games.some((gv) => isNationGame(gv, nationCode))
+        ? findNationGame(days, activeDay.dateKey, nationCode)
+        : null;
+    if (target) {
+      jumpToNationGame(target, nationCode, selectedNation);
+    } else {
+      // A pending Undo may still bring the day back, but must not revert this newer choice.
+      setSnapUndoState((prev) => prev && { ...prev, nation: undefined });
+    }
+    setSelectedNation(nationCode);
   };
 
   const handleJumpToCountdownGame = (targetGame: TournamentGame) => {
@@ -1051,30 +1059,11 @@ export function App() {
     for (const day of days) {
       const match = day.games.find((gv) => gv.game.id === targetGame.id);
       if (!match) continue;
-      isDraggingRef.current = false;
-      dragOriginRef.current = null;
-      setSnapUndoState({
-        dayKey: activeDay.dateKey,
-        startMin: windowStartMin,
-        durationMin: windowDurationMin,
-      });
-      const isFullDay = windowDurationMin >= FULL_DAY_MINUTES;
-      const targetDuration = isFullDay ? FULL_DAY_MINUTES : windowDurationMin;
-      setActiveDayKey(day.dateKey);
-      setWindowDurationMin(targetDuration);
-      setWindowStartMin(
-        isFullDay
-          ? 0
-          : centerWindowOnGame(
-              match.localMinutesFromMidnight,
-              targetDuration,
-              match.game.durationMinutes
-            )
+      jumpToGame(
+        day,
+        match,
+        `Jumped to ${day.shortLabel} at ${match.localTimeLabel} (${match.game.away.code} vs ${match.game.home.code})`
       );
-      setSnapFeedback({
-        message: `Jumped to ${day.shortLabel} at ${match.localTimeLabel} (${match.game.away.code} vs ${match.game.home.code})`,
-        kind: 'info',
-      });
       return;
     }
   };
@@ -1111,7 +1100,7 @@ export function App() {
     clockFormat,
   ]);
 
-  const handleShareView = async (): Promise<'copied' | 'fallback'> => {
+  const handleCopyLink = async (): Promise<'copied' | 'fallback'> => {
     const url = buildShareViewUrl();
     const shareStr = url.toString();
     try {
@@ -1121,19 +1110,16 @@ export function App() {
     }
     const result = await copyTextToClipboard(shareStr);
     if (result === 'copied') {
+      setFallbackSnippet(null);
       showToast('Shareable window link copied.', 'success');
       return 'copied';
     }
-    showToast('Link updated in address bar to copy.', 'warning');
+    setFallbackSnippet({ title: `Window link (${activeDay.shortLabel})`, text: shareStr });
+    showToast('Clipboard access unavailable. Copy the link below.', 'warning');
     return 'fallback';
   };
 
-  const handleCopyWindowSnippet = async () => {
-    if (activeDay.isRestDay || orderedMatchingGames.length === 0) return;
-    if (windowCopyTimerRef.current !== null) {
-      window.clearTimeout(windowCopyTimerRef.current);
-      windowCopyTimerRef.current = null;
-    }
+  const handleCopyTextPlan = async (): Promise<'copied' | 'fallback'> => {
     const shareUrl = buildShareViewUrl().toString();
     const snippet = formatWindowSnippet({
       day: activeDay,
@@ -1148,19 +1134,13 @@ export function App() {
       highlightedNationName: selectedNationName || undefined,
     });
     const result = await copyTextToClipboard(snippet);
-    setWindowCopyState(result);
-    windowCopyTimerRef.current = window.setTimeout(() => {
-      windowCopyTimerRef.current = null;
-      setWindowCopyState('idle');
-    }, 2400);
-
     if (result === 'copied') {
       setFallbackSnippet(null);
       showToast(
         `Watch plan copied for ${orderedMatchingGames.length} ${orderedMatchingGames.length === 1 ? 'game' : 'games'}.`,
         'success'
       );
-      return;
+      return 'copied';
     }
 
     setFallbackSnippet({
@@ -1171,6 +1151,7 @@ export function App() {
       'Clipboard access unavailable. Copy the formatted schedule below.',
       'warning'
     );
+    return 'fallback';
   };
 
   const handleCopyGameSnippet = async (
@@ -1292,10 +1273,7 @@ export function App() {
                   data-testid="nation-select"
                   aria-label="Highlight team"
                   value={selectedNation}
-                  onChange={(e) => {
-                    isDraggingRef.current = false;
-                    setSelectedNation(e.target.value);
-                  }}
+                  onChange={(e) => handleSelectNation(e.target.value)}
                 >
                   <option value="">All teams</option>
                   {NATION_GROUPS.map((group) => (
@@ -1316,10 +1294,7 @@ export function App() {
                   className="nation-clear-btn"
                   data-testid="nation-clear-btn"
                   aria-label="Clear team highlight"
-                  onClick={() => {
-                    isDraggingRef.current = false;
-                    setSelectedNation('');
-                  }}
+                  onClick={() => handleSelectNation('')}
                 >
                   <X size={13} aria-hidden="true" />
                 </button>
@@ -1408,7 +1383,8 @@ export function App() {
               onSelectDuration={handleSelectDuration}
               onSelectPuck={handleSelectPuck}
               onJumpNextPuck={handleJumpNextPuck}
-              onShareView={handleShareView}
+              onCopyLink={handleCopyLink}
+              onCopyPlan={handleCopyTextPlan}
             />
 
           <section
@@ -1462,36 +1438,6 @@ export function App() {
                   <span>Export &amp; Feeds</span>
                 </button>
 
-                {!activeDay.isRestDay && orderedMatchingGames.length > 0 && (
-                  <button
-                    type="button"
-                    className="ghost-action-btn copy-window-btn"
-                    data-testid="copy-window-btn"
-                    data-copy-state={windowCopyState}
-                    aria-label="Copy formatted watch plan snippet for active window"
-                    onClick={handleCopyWindowSnippet}
-                  >
-                    {windowCopyState === 'copied' ? (
-                      <>
-                        <Check size={14} aria-hidden="true" />
-                        <span className="action-label-full">Plan copied</span>
-                        <span className="action-label-compact">Copied</span>
-                      </>
-                    ) : windowCopyState === 'fallback' ? (
-                      <>
-                        <Copy size={14} aria-hidden="true" />
-                        <span className="action-label-full">Copy below</span>
-                        <span className="action-label-compact">Below</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={14} aria-hidden="true" />
-                        <span className="action-label-full">Copy window</span>
-                        <span className="action-label-compact">Copy</span>
-                      </>
-                    )}
-                  </button>
-                )}
                 {nationTournamentGames.length > 0 && (
                   <button
                     type="button"
@@ -1576,7 +1522,7 @@ export function App() {
                   ref={fallbackTextareaRef}
                   className="snippet-fallback-textarea"
                   data-testid="snippet-fallback-textarea"
-                  aria-label="Formatted schedule snippet"
+                  aria-labelledby="snippet-fallback-title"
                   readOnly
                   rows={Math.min(14, Math.max(5, fallbackSnippet.text.split('\n').length))}
                   value={fallbackSnippet.text}
@@ -1594,7 +1540,7 @@ export function App() {
                     type="button"
                     className="nation-jump-btn"
                     data-testid="nation-jump-btn"
-                    onClick={handleJumpToNationGame}
+                    onClick={() => jumpToNationGame(nextNationTarget, selectedNation)}
                   >
                     Jump to {nextNationTarget.day.shortLabel}
                   </button>
