@@ -6,7 +6,7 @@
   "cleanUrls": true,
   "rewrites": [
     {
-      "source": "/((?!feeds/|assets/|fonts/|icons/|sw\\.js$|manifest\\.webmanifest$|favicon\\.svg$|og-card\\.png$|.*\\.ics$).*)",
+      "source": "/((?!_vercel/|feeds/|assets/|fonts/|icons/|sw\\.js$|manifest\\.webmanifest$|favicon\\.svg$|og-card\\.png$|.*\\.ics$).*)",
       "destination": "/index.html"
     }
   ],
