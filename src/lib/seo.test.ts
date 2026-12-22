@@ -171,8 +171,9 @@ describe('index.html canonical, search, and social metadata', () => {
       expect(copy).toMatch(/Red Deer/);
       expect(copy).toMatch(/local timezone/i);
       expect(copy).toMatch(/auto-converted|automatically/i);
-      expect(copy).toContain('.ics');
-      expect(copy).toMatch(/webcal/);
+      expect(copy).toMatch(/calendar/);
+      expect(copy).toMatch(/live (calendar )?feed/);
+      expect(copy).not.toMatch(/webcal|RFC 5545/i);
       expect(copy).not.toContain('\u2014');
       expect(copy).not.toContain('\u00b7');
       expect(copy).not.toMatch(/\b(score|scores|wins|won|beat|final result)\b/i);

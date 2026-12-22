@@ -2,16 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   AlertTriangle,
-  Bell,
   CalendarPlus,
   Check,
   CheckCircle2,
   ChevronDown,
   Copy,
-  HelpCircle,
   Moon,
   Printer,
-  SlidersHorizontal,
   Sun,
   X,
 } from 'lucide-react';
@@ -22,7 +19,6 @@ import {
   downloadMultiGameIcs,
   formatReminderCue,
   isValidReminderMinutes,
-  REMINDER_OPTIONS,
   type ReminderMinutes,
 } from './lib/ics';
 import {
@@ -49,10 +45,8 @@ import { DayStrip } from './components/DayStrip';
 import { RinkTimeline, type SnapGhostState } from './components/RinkTimeline';
 import { GameCard } from './components/GameCard';
 import { PrintScheduleSheet } from './components/PrintScheduleSheet';
-import { SubscribeFeeds } from './components/SubscribeFeeds';
-import { CalendarBuilderModal } from './components/CalendarBuilderModal';
+import { ExportFeedsModal, type ExportFeedsEntry } from './components/ExportFeedsModal';
 import { reconcileLandingPath, resolveLandingRoute, type LandingRoute } from './lib/landingRoutes';
-import { CalendarImportHelpPanel } from './components/CalendarImportHelp';
 import { TimeZoneCombobox } from './components/TimeZoneCombobox';
 import { NextPuckCountdown } from './components/NextPuckCountdown';
 
@@ -273,9 +267,11 @@ export function App() {
   const [reminderMinutes, setReminderMinutes] = useState<ReminderMinutes>(() =>
     getStoredReminderMinutes()
   );
-  const [builderOpen, setBuilderOpen] = useState<boolean>(false);
-  const [importHelpOpen, setImportHelpOpen] = useState<boolean>(false);
-  const importHelpBtnRef = useRef<HTMLButtonElement | null>(null);
+  // The /calendar landing page opens straight on the live feed.
+  const [exportFeedsEntry, setExportFeedsEntry] = useState<ExportFeedsEntry | null>(
+    initialParams.landingKind === 'calendar' ? 'feed' : null
+  );
+  const exportFeedsBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const { days } = useMemo(
     () => buildLocalTournamentDays(timeZone, clockFormat),
@@ -1102,6 +1098,8 @@ export function App() {
     } else {
       url.searchParams.delete('clock');
     }
+    // A shared window opens on the schedule, not on the /calendar feed dialog.
+    if (resolveLandingRoute(url.pathname)?.kind === 'calendar') url.pathname = '/';
     return reconcileLandingPath(url, selectedNation);
   }, [
     timeZone,
@@ -1213,14 +1211,6 @@ export function App() {
     } catch {
       // Ignore private browsing restrictions
     }
-  }, []);
-
-  const handleCloseBuilder = useCallback(() => {
-    setBuilderOpen(false);
-  }, []);
-
-  const handleCloseImportHelp = useCallback(() => {
-    setImportHelpOpen(false);
   }, []);
 
   const handleDownloadAllIcs = () => {
@@ -1447,66 +1437,29 @@ export function App() {
                 <span className="results-meta tabular">
                   {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
                 </span>
-                <span className="results-reminder-note" data-testid="reminder-cue">
+                <button
+                  type="button"
+                  className="results-reminder-note"
+                  data-testid="reminder-cue"
+                  aria-haspopup="dialog"
+                  aria-label={`${formatReminderCue(reminderMinutes)}, change reminder`}
+                  onClick={() => setExportFeedsEntry('reminder')}
+                >
                   {formatReminderCue(reminderMinutes)}
-                </span>
+                </button>
               </div>
 
               <div className="results-actions">
-                <label className="reminder-picker">
-                  <Bell size={13} className="reminder-picker-icon" aria-hidden="true" />
-                  <span className="reminder-picker-label">Reminder</span>
-                  <select
-                    className="reminder-select tabular"
-                    data-testid="reminder-select"
-                    aria-label="Calendar reminder lead time"
-                    value={String(reminderMinutes)}
-                    onChange={(e) => {
-                      const parsed = Number(e.target.value);
-                      if (isValidReminderMinutes(parsed)) {
-                        handleReminderChange(parsed);
-                      }
-                    }}
-                  >
-                    {REMINDER_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={String(opt.value)}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    size={13}
-                    className="reminder-picker-chevron"
-                    aria-hidden="true"
-                  />
-                </label>
-
                 <button
+                  ref={exportFeedsBtnRef}
                   type="button"
-                  className="ghost-action-btn calendar-builder-btn"
-                  data-testid="open-calendar-builder-btn"
-                  onClick={() => {
-                    setImportHelpOpen(false);
-                    setBuilderOpen(true);
-                  }}
+                  className="ghost-action-btn export-feeds-btn"
+                  data-testid="export-feeds-btn"
+                  aria-haspopup="dialog"
+                  onClick={() => setExportFeedsEntry('download')}
                 >
-                  <SlidersHorizontal size={14} aria-hidden="true" />
-                  <span className="action-label-full">Custom calendar</span>
-                  <span className="action-label-compact">Custom</span>
-                </button>
-
-                <button
-                  ref={importHelpBtnRef}
-                  type="button"
-                  className="ghost-action-btn import-help-btn"
-                  data-testid="import-help-btn"
-                  aria-expanded={importHelpOpen}
-                  aria-controls={importHelpOpen ? 'calendar-import-help' : undefined}
-                  onClick={() => setImportHelpOpen((prev) => !prev)}
-                >
-                  <HelpCircle size={14} aria-hidden="true" />
-                  <span className="action-label-full">Import help</span>
-                  <span className="action-label-compact">Help</span>
+                  <CalendarPlus size={14} aria-hidden="true" />
+                  <span>Export &amp; Feeds</span>
                 </button>
 
                 {!activeDay.isRestDay && orderedMatchingGames.length > 0 && (
@@ -1584,15 +1537,6 @@ export function App() {
                 </button>
               </div>
             </div>
-
-            <AnimatePresence>
-              {importHelpOpen && (
-                <CalendarImportHelpPanel
-                  onClose={handleCloseImportHelp}
-                  restoreFocusTo={importHelpBtnRef.current}
-                />
-              )}
-            </AnimatePresence>
 
             {fallbackSnippet && (
               <div
@@ -1733,13 +1677,6 @@ export function App() {
             </div>
           </section>
           </div>
-
-          <SubscribeFeeds
-            selectedNation={selectedNation}
-            nationGroups={NATION_GROUPS}
-            onNotify={showToast}
-            focusOnMount={initialParams.landingKind === 'calendar'}
-          />
         </main>
 
         <footer className="site-footer">
@@ -1775,14 +1712,15 @@ export function App() {
         />
 
         <AnimatePresence>
-          {builderOpen && (
-            <CalendarBuilderModal
+          {exportFeedsEntry && (
+            <ExportFeedsModal
+              entry={exportFeedsEntry}
               nationGroups={NATION_GROUPS}
-              initialNation={selectedNation}
+              highlightedNation={selectedNation}
               reminderMinutes={reminderMinutes}
               onChangeReminder={handleReminderChange}
-              onClose={handleCloseBuilder}
-              onCalendarConfirmed={showToast}
+              onClose={() => setExportFeedsEntry(null)}
+              fallbackFocusRef={exportFeedsBtnRef}
             />
           )}
         </AnimatePresence>

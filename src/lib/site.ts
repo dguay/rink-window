@@ -19,10 +19,10 @@ export const SITE_OG_IMAGE_URL = `${SITE_ORIGIN}/og-card.png`;
  */
 export const SITE_TITLE = '2027 World Juniors Schedule in Your Timezone: Edmonton, Red Deer';
 export const SITE_DESCRIPTION =
-  'All 29 games of the 2027 World Juniors in Edmonton and Red Deer, auto-converted to your local timezone, with one-tap .ics and webcal calendar export.';
+  'All 29 games of the 2027 World Juniors in Edmonton and Red Deer, auto-converted to your local timezone, with one-tap .ics downloads and live calendar feeds.';
 export const SITE_SOCIAL_TITLE = '2027 World Juniors Schedule in Your Timezone';
 export const SITE_SOCIAL_DESCRIPTION =
-  'Every 2027 World Juniors puck drop in Edmonton and Red Deer, converted to your local timezone automatically. Add games to your calendar with one-tap .ics or webcal.';
+  'Every 2027 World Juniors puck drop in Edmonton and Red Deer, converted to your local timezone automatically. Add games to your calendar or follow a live feed.';
 
 /**
  * Builds an absolute canonical URL for a site path on `origin` (default `SITE_ORIGIN`).

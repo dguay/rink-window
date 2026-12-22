@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { parseIcsEvent, parseIcsEvents } from '../src/lib/ics';
+import { buildGameEventUid, parseIcsEvent, parseIcsEvents } from '../src/lib/ics';
 import {
   buildRobotsTxt,
   buildSitemapXml,
@@ -1416,7 +1416,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     }
   });
 
-  test('web app manifest metadata, PNG icons, and Subscribe UI controls work across desktop and mobile without em dashes or overflow', async ({
+  test('web app manifest metadata, PNG icons, and the live calendar feed tab work across desktop and mobile without em dashes or overflow', async ({
     browser,
     request,
   }) => {
@@ -1460,44 +1460,49 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
       '/icons/apple-touch-icon.png'
     );
 
-    const subscribe = page.getByTestId('subscribe-section');
-    await expect(subscribe).toBeVisible();
-    await expect(page.getByTestId('feed-https-input')).toHaveValue(
-      'https://worldjuniors.vercel.app/feeds/all.ics'
-    );
-    await expect(page.getByTestId('feed-webcal-link')).toHaveAttribute(
+    const openFeedTab = async () => {
+      await page.getByTestId('export-feeds-btn').click();
+      await page.getByRole('tab', { name: 'Live calendar feed' }).click();
+    };
+    const feedPanel = page.getByRole('tabpanel', { name: 'Live calendar feed' });
+    const subscribeLink = page.getByRole('link', { name: 'Subscribe in Calendar' });
+    await openFeedTab();
+    await expect(feedPanel).toBeVisible();
+    await expect(subscribeLink).toHaveAttribute(
       'href',
       'webcal://worldjuniors.vercel.app/feeds/all.ics'
     );
     await expect(page.getByTestId('feed-game-count')).toHaveText('29 games');
 
-    // Switch scope directly in Subscribe card to Canada
+    // Switch the feed directly in the dialog to Canada
     await page.getByTestId('feed-scope-select').selectOption('can');
-    await expect(page.getByTestId('feed-https-input')).toHaveValue(
-      'https://worldjuniors.vercel.app/feeds/can.ics'
-    );
-    await expect(page.getByTestId('feed-webcal-link')).toHaveAttribute(
+    await expect(subscribeLink).toHaveAttribute(
       'href',
       'webcal://worldjuniors.vercel.app/feeds/can.ics'
     );
     await expect(page.getByTestId('feed-game-count')).toHaveText('4 games');
 
-    // Topbar team highlight syncs the Subscribe card scope
+    // The topbar team highlight picks the feed the dialog opens on
+    await page.keyboard.press('Escape');
     await page.getByTestId('nation-select').selectOption('SWE');
+    await openFeedTab();
     await expect(page.getByTestId('feed-scope-select')).toHaveValue('swe');
-    await expect(page.getByTestId('feed-https-input')).toHaveValue(
-      'https://worldjuniors.vercel.app/feeds/swe.ics'
+    await expect(subscribeLink).toHaveAttribute(
+      'href',
+      'webcal://worldjuniors.vercel.app/feeds/swe.ics'
     );
 
-    // One-tap HTTPS URL copy updates clipboard, button state, and toast feedback
+    // One-tap copy updates the clipboard, the button, and the status line, and keeps the link hidden
     await page.getByTestId('feed-copy-btn').click();
-    await expect(page.getByTestId('feed-copy-btn')).toContainText('URL copied');
-    await expect(page.getByTestId('calendar-toast')).toContainText('Feed URL copied for Sweden');
+    await expect(page.getByTestId('feed-copy-btn')).toHaveText('Link copied');
+    await expect(page.getByTestId('feed-status')).toContainText('Link copied');
+    await expect(page.getByTestId('feed-link-input')).toHaveCount(0);
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toBe('https://worldjuniors.vercel.app/feeds/swe.ics');
 
     // Spoiler-free client notes and zero forbidden punctuation
-    const subscribeText = await subscribe.innerText();
+    await page.getByTestId('calendar-help').locator('summary').click();
+    const subscribeText = await feedPanel.innerText();
     expect(subscribeText).toMatch(/Apple Calendar/i);
     expect(subscribeText).toMatch(/Google Calendar/i);
     expect(subscribeText).toMatch(/Outlook/i);
@@ -1507,7 +1512,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     // Mobile 390px dark mode has zero horizontal overflow
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=dark');
-    await expect(page.getByTestId('subscribe-section')).toBeVisible();
+    await openFeedTab();
+    await expect(feedPanel).toBeVisible();
     const mobileOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth
     );
@@ -1612,7 +1618,10 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
     await expect(page.getByTestId('results-heading')).toHaveText('1 game fits your window');
     await expect(page.getByTestId('game-card-g01')).toBeVisible();
-    await expect(page.getByTestId('subscribe-section')).toBeVisible();
+    await page.getByTestId('export-feeds-btn').click();
+    await expect(page.getByTestId('export-feeds-modal')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('export-feeds-modal')).toHaveCount(0);
 
     // Timezone switching works offline
     const combobox = page.getByTestId('timezone-combobox');
@@ -1726,18 +1735,27 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&duration=1440&team=SWE&theme=light');
 
-    const reminderSelect = page.getByTestId('reminder-select');
     const reminderCue = page.getByTestId('reminder-cue');
+    const modal = page.getByTestId('export-feeds-modal');
+    // The cue opens the dialog on its reminder choice, with the current value focused.
+    const changeReminder = async (from: number, to: number) => {
+      await reminderCue.click();
+      const current = page.getByTestId(`builder-reminder-${from}`);
+      await expect(current).toHaveAttribute('aria-pressed', 'true');
+      await expect(current).toBeFocused();
+      await page.getByTestId(`builder-reminder-${to}`).click();
+      await page.keyboard.press('Escape');
+      await expect(modal).toHaveCount(0);
+      await expect(reminderCue).toBeFocused();
+    };
 
-    await expect(reminderSelect).toHaveValue('15');
     await expect(reminderCue).toHaveText('15m reminder included');
 
     // Switch to 30m, reload, and verify persistence + VALARM in single, batch, and team exports
-    await reminderSelect.selectOption('30');
+    await changeReminder(15, 30);
     await expect(reminderCue).toHaveText('30m reminder included');
 
     await page.reload();
-    await expect(reminderSelect).toHaveValue('30');
     await expect(reminderCue).toHaveText('30m reminder included');
 
     const single30Promise = page.waitForEvent('download');
@@ -1760,11 +1778,10 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(team30Events.every((ev) => ev.alarmTrigger === '-PT30M')).toBe(true);
 
     // Switch to None (0), reload, and verify VALARM is cleanly omitted in every download
-    await reminderSelect.selectOption('0');
+    await changeReminder(30, 0);
     await expect(reminderCue).toHaveText('No reminder');
 
     await page.reload();
-    await expect(reminderSelect).toHaveValue('0');
     await expect(reminderCue).toHaveText('No reminder');
 
     const singleNonePromise = page.waitForEvent('download');
@@ -1785,45 +1802,46 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(teamNoneIcs).not.toContain('BEGIN:VALARM');
     expect(parseIcsEvents(teamNoneIcs).every((ev) => ev.alarmTrigger === null)).toBe(true);
 
-    // Change to 60m inside custom builder -> syncs back to page cue and writes -PT60M
-    await page.getByTestId('open-calendar-builder-btn').click();
+    // Change to 60m before a custom download -> syncs back to page cue and writes -PT60M
+    await page.getByTestId('export-feeds-btn').click();
+    await expect(page.getByTestId('builder-reminder-0')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('builder-reminder-60').click();
-    await expect(reminderSelect).toHaveValue('60');
     await expect(reminderCue).toHaveText('60m reminder included');
 
     const custom60Promise = page.waitForEvent('download');
     await page.getByTestId('builder-download-btn').click();
     const custom60Ics = await readFile((await (await custom60Promise).path())!, 'utf8');
     const custom60Events = parseIcsEvents(custom60Ics);
-    expect(custom60Events).toHaveLength(4);
+    expect(custom60Events).toHaveLength(6); // Sweden's 4 games plus bronze and gold
     expect(custom60Events.every((ev) => ev.alarmTrigger === '-PT60M')).toBe(true);
   });
 
-  test('custom calendar builder deduplicates nations and stages, supports All 29 preset, traps keyboard focus, and restores focus on Escape', async ({
+  test('custom download deduplicates nations and stages, supports All 29 preset, traps keyboard focus, and restores focus on Escape', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=dark');
 
-    const openBtn = page.getByTestId('open-calendar-builder-btn');
+    const openBtn = page.getByTestId('export-feeds-btn');
     await openBtn.click();
 
-    const modal = page.getByTestId('calendar-builder-modal');
+    const modal = page.getByTestId('export-feeds-modal');
     await expect(modal).toBeVisible();
     await expect(modal).toHaveAttribute('role', 'dialog');
     await expect(modal).toHaveAttribute('aria-modal', 'true');
 
     // Focus must move inside the modal and stay trapped on Shift+Tab / Tab
-    const closeBtn = page.getByTestId('calendar-builder-close');
+    const closeBtn = page.getByTestId('export-feeds-close');
     await expect(closeBtn).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     const focusStillInsideAfterShiftTab = await page.evaluate(() => {
-      const dialog = document.querySelector('[data-testid="calendar-builder-modal"]');
+      const dialog = document.querySelector('[data-testid="export-feeds-modal"]');
       return Boolean(dialog && document.activeElement && dialog.contains(document.activeElement));
     });
     expect(focusStillInsideAfterShiftTab).toBe(true);
 
-    // Empty initial state disables download
+    // An empty selection disables download
+    await page.getByTestId('builder-clear-btn').click();
     await expect(page.getByTestId('builder-match-count')).toHaveText('0 games selected');
     await expect(page.getByTestId('builder-download-btn')).toBeDisabled();
 
@@ -1862,9 +1880,10 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     const allIcs = await readFile((await allDl.path())!, 'utf8');
     expect(parseIcsEvents(allIcs)).toHaveLength(29);
 
-    // Copy hygiene inside builder (including import help toggle)
-    await page.getByTestId('builder-import-help-toggle').click();
-    await expect(page.getByTestId('builder-import-help-list')).toBeVisible();
+    // Copy hygiene inside builder (including the help steps)
+    const help = page.getByTestId('calendar-help');
+    await help.locator('summary').click();
+    await expect(help.getByRole('listitem')).toHaveCount(3);
     const modalText = await modal.innerText();
     expect(modalText).not.toContain('—');
     expect(modalText).not.toContain('·');
@@ -1875,7 +1894,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(openBtn).toBeFocused();
   });
 
-  test('game cards expose Outlook Web links and calendar import help opens cleanly on demand across desktop and mobile', async ({
+  test('game cards expose Outlook Web links and calendar help opens cleanly on demand across desktop and mobile', async ({
     page,
   }) => {
     for (const vp of VIEWPORTS) {
@@ -1899,16 +1918,16 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
           'https://www.iihf.com/en/events/2027/wm20'
         );
 
-        // Import help is hidden by default to keep default view uncluttered
-        const helpBtn = page.getByTestId('import-help-btn');
-        await expect(page.getByTestId('calendar-import-help')).toHaveCount(0);
-        await expect(helpBtn).toHaveAttribute('aria-expanded', 'false');
-        await expect(helpBtn).not.toHaveAttribute('aria-controls');
+        // The help steps live only in the dialog, collapsed by default
+        const helpPanel = page.getByTestId('calendar-help');
+        await expect(helpPanel).toHaveCount(0);
+        const openBtn = page.getByTestId('export-feeds-btn');
+        await openBtn.click();
+        await expect(helpPanel).toHaveCount(1);
+        await expect(helpPanel.getByRole('list')).toBeHidden();
 
-        await helpBtn.click();
-        const helpPanel = page.getByTestId('calendar-import-help');
-        await expect(helpPanel).toBeVisible();
-        await expect(helpBtn).toHaveAttribute('aria-controls', 'calendar-import-help');
+        await helpPanel.locator('summary').click();
+        await expect(helpPanel.getByRole('list')).toBeVisible();
         await expect(helpPanel).toContainText('Apple Calendar');
         await expect(helpPanel).toContainText('Google Calendar');
         await expect(helpPanel).toContainText('Outlook');
@@ -1924,37 +1943,23 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
         await page.keyboard.press('Escape');
         await expect(helpPanel).toHaveCount(0);
-        await expect(helpBtn).toBeFocused();
+        await expect(openBtn).toBeFocused();
       }
     }
   });
 
-  test('calendar panels keep focus stable across App re-renders and builder download confirmation reverts cleanly', async ({
+  test('Export & Feeds keeps focus stable across App re-renders and its download confirmation reverts cleanly', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
 
-    // 1. Import help panel must NOT steal focus when App re-renders (e.g. changing reminder)
-    const helpBtn = page.getByTestId('import-help-btn');
-    await helpBtn.click();
-    await expect(page.getByTestId('import-help-close')).toBeFocused();
+    // The dialog must NOT steal focus on reminder change or download, and the download button must revert from "File ready"
+    const openBtn = page.getByTestId('export-feeds-btn');
+    await openBtn.click();
+    await expect(page.getByTestId('export-feeds-close')).toBeFocused();
 
-    const reminderSelect = page.getByTestId('reminder-select');
-    await reminderSelect.focus();
-    await reminderSelect.selectOption('30');
-    await expect(reminderSelect).toBeFocused();
-
-    // Closing import help via Escape still restores focus to the trigger
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('calendar-import-help')).toHaveCount(0);
-    await expect(helpBtn).toBeFocused();
-
-    // 2. Builder modal must NOT steal focus on reminder change or download toast, and download button must revert from "File ready"
-    const openBuilderBtn = page.getByTestId('open-calendar-builder-btn');
-    await openBuilderBtn.click();
-    await expect(page.getByTestId('calendar-builder-close')).toBeFocused();
-
+    await page.getByTestId('builder-clear-btn').click();
     await page.getByTestId('builder-team-CAN').click();
     const reminder60Btn = page.getByTestId('builder-reminder-60');
     await reminder60Btn.focus();
@@ -1970,14 +1975,157 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(downloadBtn).toContainText('File ready');
     await expect(downloadBtn).toBeFocused();
 
-    // Download button must revert back from "File ready" after ~2.4s even though App re-rendered for the toast
-    await expect(downloadBtn).toHaveAttribute('data-confirmed', 'false', { timeout: 5000 });
-    await expect(downloadBtn).toContainText('Download 4 games (.ics)');
+    // The next step is announced in place, where a toast would cover the phone footer
+    await expect(page.getByTestId('export-feeds-modal').getByRole('status')).toContainText('Open the file to add them to your calendar');
 
-    // Pressing Escape after multiple App re-renders must still restore focus to the builder trigger
+    // Download button must revert back from "File ready" after ~2.4s
+    await expect(downloadBtn).toHaveAttribute('data-confirmed', 'false', { timeout: 5000 });
+    await expect(downloadBtn).toHaveText('Download 4 games');
+
+    // Pressing Escape after multiple App re-renders must still restore focus to the trigger
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('calendar-builder-modal')).toHaveCount(0);
-    await expect(openBuilderBtn).toBeFocused();
+    await expect(page.getByTestId('export-feeds-modal')).toHaveCount(0);
+    await expect(openBtn).toBeFocused();
+  });
+
+  test('custom download opens ready to use, and presets and Clear drive the count and the .ics content', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+    const count = page.getByTestId('builder-match-count');
+    const downloadBtn = page.getByTestId('builder-download-btn');
+    const preset = (name: string) => page.getByRole('button', { name, exact: true });
+    const downloadGameNumbers = async () => {
+      const promise = page.waitForEvent('download');
+      await downloadBtn.click();
+      const events = parseIcsEvents(await readFile((await (await promise).path())!, 'utf8'));
+      return events.map((ev) => GAMES.find((g) => buildGameEventUid(g.gameNumber) === ev.uid)?.gameNumber);
+    };
+    const playoffs = GAMES.filter((g) => g.isPlayoff).map((g) => g.gameNumber);
+
+    // No highlight: the playoffs are preselected
+    await page.getByTestId('export-feeds-btn').click();
+    await expect(page.getByRole('tab', { name: 'Custom download' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(preset('Playoffs & Medals')).toHaveAttribute('aria-pressed', 'true');
+    await expect(downloadBtn).toHaveText(`Download ${playoffs.length} games`);
+    expect(await downloadGameNumbers()).toEqual(playoffs);
+
+    await preset('Gold & Bronze').click();
+    await expect(count).toHaveText('2 games selected');
+    await expect(preset('Playoffs & Medals')).toHaveAttribute('aria-pressed', 'false');
+    await preset('All 29 games').click();
+    await expect(downloadBtn).toHaveText('Download 29 games');
+
+    await preset('Clear').click();
+    await expect(count).toHaveText('0 games selected');
+    await expect(downloadBtn).toBeDisabled();
+    await page.keyboard.press('Escape');
+
+    // Highlighted nation: its games plus bronze and gold
+    await page.getByTestId('nation-select').selectOption('CAN');
+    await page.getByTestId('export-feeds-btn').click();
+    await expect(page.getByTestId('builder-team-CAN')).toHaveAttribute('aria-pressed', 'true');
+    await expect(downloadBtn).toHaveText('Download 6 games');
+    expect(await downloadGameNumbers()).toEqual([3, 10, 13, 19, 28, 29]);
+
+    // Its group already contains those games: nothing is counted twice
+    await page.getByTestId('builder-stage-group-b').click();
+    await expect(count).toHaveText('12 games selected');
+  });
+
+  test('Export & Feeds tabs follow the arrow keys, keep choices, trap focus, and speak plain hockey-fan language', async ({
+    page,
+  }) => {
+    for (const vp of VIEWPORTS) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('/?tz=America/Edmonton&day=2026-12-26&theme=light');
+      await page.getByTestId('export-feeds-btn').click();
+      const modal = page.getByTestId('export-feeds-modal');
+      const download = page.getByRole('tab', { name: 'Custom download' });
+      const feed = page.getByRole('tab', { name: 'Live calendar feed' });
+      await page.getByTestId('builder-preset-medals').click();
+
+      const checkTab = async () => {
+        const help = modal.locator('details');
+        await expect(help).toHaveCount(1);
+        await help.locator('summary').click();
+        expect(await modal.innerText()).not.toMatch(
+          /RFC 5545|stable event IDs|webcal|HTTPS URL|UTC times|[\u2014\u00b7]/i
+        );
+        expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+        // Focus cycles inside the dialog in both directions, whatever the tab holds.
+        for (const [from, key] of [
+          [modal.locator('.builder-footer-btn').last(), 'Tab'],
+          [page.getByTestId('export-feeds-close'), 'Shift+Tab'],
+        ] as const) {
+          await from.focus();
+          await page.keyboard.press(key);
+          expect(await modal.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+          await expect(from).not.toBeFocused();
+        }
+      };
+
+      await checkTab();
+      await expect(modal.getByRole('group', { name: /Reminder/ })).toHaveCount(1);
+
+      await download.focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(feed).toBeFocused();
+      await expect(feed).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByRole('tabpanel', { name: 'Live calendar feed' })).toContainText(
+        '15-minute reminder'
+      );
+      await checkTab();
+
+      await feed.focus();
+      await page.keyboard.press('Home');
+      await expect(download).toBeFocused();
+      await expect(page.getByTestId('builder-match-count')).toHaveText('2 games selected');
+      await page.keyboard.press('ArrowLeft');
+      await expect(feed).toBeFocused();
+
+      await page.keyboard.press('Escape');
+      await expect(modal).toHaveCount(0);
+
+      // The page itself ends after the games with the attribution footer.
+      expect(
+        await page.evaluate(() => document.querySelector('.app-main')!.lastElementChild!.id)
+      ).toBe('rink-schedule-panel');
+      await expect(page.locator('.site-footer')).toContainText('IIHF');
+    }
+  });
+
+  test('feed link stays hidden until copying fails or the visitor asks for it', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: () => Promise.reject(new Error('blocked')) },
+      });
+    });
+    const linkInput = page.getByTestId('feed-link-input');
+    const expectSelected = async () => {
+      await expect(linkInput).toBeFocused();
+      await expect(linkInput).toHaveValue('https://worldjuniors.vercel.app/feeds/can.ics');
+      expect(
+        await linkInput.evaluate((el: HTMLInputElement) =>
+          el.value.slice(el.selectionStart!, el.selectionEnd!)
+        )
+      ).toBe('https://worldjuniors.vercel.app/feeds/can.ics');
+    };
+
+    for (const trigger of ['feed-copy-btn', 'feed-show-link-btn']) {
+      await page.goto('/calendar?team=CAN');
+      await expect(page.getByTestId('feed-scope-select')).toHaveValue('can');
+      await expect(linkInput).toHaveCount(0);
+      await page.getByTestId(trigger).click();
+      await expectSelected();
+      await expect(page.getByTestId('feed-status')).toContainText('Copy the selected link');
+      await expect(page.getByTestId('feed-copy-btn')).toHaveText('Copy feed link');
+    }
   });
 
   test('searchable IANA timezone combobox supports presets, half-hour zones, WCAG AA keyboard flow, and mobile touch', async ({
@@ -2501,11 +2649,14 @@ test.describe('editorial type scale, night arena and unboxed chrome (#24)', () =
       await page.getByTestId('rink-help-btn').click();
       await check('guide', '.help-drawer');
       await page.keyboard.press('Escape');
-      await page.getByTestId('import-help-btn').click();
-      await check('import help', '.import-help-panel');
-      await page.getByTestId('open-calendar-builder-btn').click();
+      await page.getByTestId('export-feeds-btn').click();
       await page.getByTestId('builder-team-CAN').click();
-      await check('calendar builder', '.calendar-builder-modal');
+      await page.getByTestId('calendar-help').locator('summary').click();
+      await check('custom download', '.export-feeds-modal');
+      await page.getByRole('tab', { name: 'Live calendar feed' }).click();
+      await page.getByTestId('calendar-help').locator('summary').click();
+      await page.getByTestId('feed-show-link-btn').click();
+      await check('live calendar feed', '.export-feeds-modal');
       await page.keyboard.press('Escape');
       await page.getByTestId('timezone-combobox').click();
       await check('timezone list', '.tz-listbox-popover');
@@ -2919,7 +3070,7 @@ test.describe('clean-URL team and calendar landing pages (#21)', () => {
     expect(messages).toEqual([]);
   });
 
-  test('/calendar boots with the calendar feeds surface scrolled into view and focused, without trapping focus', async ({
+  test('/calendar opens the live feed tab, and closing it leaves a usable, reload-safe page', async ({
     page,
   }) => {
     const messages: string[] = [];
@@ -2930,36 +3081,38 @@ test.describe('clean-URL team and calendar landing pages (#21)', () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/calendar');
-    const section = page.getByTestId('subscribe-section');
-    await expect(section).toHaveAttribute('data-landing-focus', 'true');
-    await expect(page.locator('#subscribe-heading')).toBeFocused();
-    await expect(section).toBeInViewport();
+    const modal = page.getByTestId('export-feeds-modal');
+    const feedTab = page.getByRole('tab', { name: 'Live calendar feed' });
+    await expect(modal).toBeInViewport();
+    await expect(feedTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('export-feeds-close')).toBeFocused();
     await expect(page.getByTestId('feed-scope-select')).toHaveValue('all');
     await expect(page.getByTestId('nation-select')).toHaveValue('');
     await expect(page).toHaveURL(/\/calendar\?/);
 
-    // Focus moves on normally from the heading (no trap).
-    await page.keyboard.press('Tab');
-    const focusedInside = await page.evaluate(() => {
-      const active = document.activeElement;
-      return {
-        isHeading: active?.id === 'subscribe-heading',
-        isBody: active === document.body,
-      };
-    });
-    expect(focusedInside).toEqual({ isHeading: false, isBody: false });
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Shift+Tab');
-    await expect(page.locator('#subscribe-heading')).not.toBeFocused();
+    // Closing hands focus to the entry point, frees the page, and keeps the clean address.
+    await page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+    await expect(page.getByTestId('export-feeds-btn')).toBeFocused();
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.locator('#day-tab-2026-12-27').click();
+    await expect(page).toHaveURL(/\/calendar\?.*day=2026-12-27/);
 
-    // The root page does not steal focus into the feeds section.
+    // The address still means "calendar feeds" after a reload.
+    await page.reload();
+    await expect(feedTab).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('export-feeds-close').click();
+    await expect(modal).toHaveCount(0);
+
+    // A shared window opens on the schedule instead.
+    await page.getByRole('button', { name: /share/i }).first().click();
+    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/\?.*day=2026-12-27/);
+
+    // The root page does not open the dialog.
     await page.goto('/');
     await expect(page.getByRole('heading', { name: '2027 World Juniors' })).toBeVisible();
-    await expect(page.getByTestId('subscribe-section')).not.toHaveAttribute(
-      'data-landing-focus',
-      'true'
-    );
-    await expect(page.locator('#subscribe-heading')).not.toBeFocused();
+    await expect(modal).toHaveCount(0);
     expect(messages).toEqual([]);
   });
 
