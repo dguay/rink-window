@@ -1,21 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowDown, ArrowRight } from 'lucide-react';
 import {
   getNextPuckCountdown,
   projectGameToTimeZone,
   type ClockFormat,
+  type LocalGameView,
 } from '../lib/time';
 import type { TournamentGame } from '../data/schedule';
 
 interface NextPuckCountdownProps {
   timeZone: string;
   clockFormat: ClockFormat;
+  /** Games that already fit the active window and are therefore listed below. */
+  gamesInWindow: readonly LocalGameView[];
   onJumpToGame: (game: TournamentGame) => void;
 }
 
 export function NextPuckCountdown({
   timeZone,
   clockFormat,
+  gamesInWindow,
   onJumpToGame,
 }: NextPuckCountdownProps) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -39,45 +43,49 @@ export function NextPuckCountdown({
     return null;
   }
 
+  const alreadyFits = gamesInWindow.some((gv) => gv.game.id === countdown.nextGame.id);
+  const whenLabel = `${localGame.localDayShort}, ${localGame.localTimeLabel} ${localGame.tzAbbr}`;
+  // The accessible name drops the ticking seconds so a focused strip is not re-announced each second.
+  const spokenCountdown = `${countdown.labelPrefix} ${countdown.formattedCountdown.replace(/ \d+s$/, '')}`;
+
   return (
-    <section
-      className="live-countdown-bar"
+    <button
+      type="button"
+      className="live-countdown"
       data-testid="live-countdown"
       data-phase={countdown.phase}
       data-next-game-id={countdown.nextGame.id}
-      aria-label="Next scheduled puck drop countdown"
+      data-fits={alreadyFits ? 'true' : 'false'}
+      aria-label={
+        alreadyFits
+          ? `${spokenCountdown}, in your window. Show game`
+          : `${spokenCountdown}, ${countdown.matchupLabel}, ${whenLabel}. Jump to game`
+      }
+      onClick={() => onJumpToGame(countdown.nextGame)}
     >
-      <div className="live-countdown-main">
-        <span className="live-countdown-dot" aria-hidden="true" />
-        <span className="live-countdown-prefix">{countdown.labelPrefix}</span>
-        <span
-          className="live-countdown-timer tabular"
-          data-testid="live-countdown-timer"
-          role="timer"
-          aria-live="off"
-        >
+      <span>
+        {countdown.labelPrefix}
+        <span className="live-countdown-timer tabular" data-testid="live-countdown-timer">
           {countdown.formattedCountdown}
         </span>
-      </div>
-
-      <div className="live-countdown-meta">
-        <span className="live-countdown-matchup" data-testid="live-countdown-matchup">
-          {countdown.matchupLabel}
-        </span>
-        <span className="live-countdown-when tabular">
-          {localGame.localDayShort}, {localGame.localTimeLabel} {localGame.tzAbbr}
-        </span>
-        <button
-          type="button"
-          className="live-countdown-jump-btn"
-          data-testid="live-countdown-jump-btn"
-          aria-label={`Jump to ${countdown.matchupLabel} on ${localGame.localDayShort} at ${localGame.localTimeLabel}`}
-          onClick={() => onJumpToGame(countdown.nextGame)}
-        >
-          <span>View</span>
-          <ArrowRight size={13} aria-hidden="true" />
-        </button>
-      </div>
-    </section>
+      </span>
+      <span className="live-countdown-target">
+        {alreadyFits ? (
+          <span className="live-countdown-fits">In your window</span>
+        ) : (
+          <>
+            <span className="live-countdown-matchup" data-testid="live-countdown-matchup">
+              {countdown.matchupLabel}
+            </span>
+            <span className="live-countdown-when tabular">{whenLabel}</span>
+          </>
+        )}
+      </span>
+      {alreadyFits ? (
+        <ArrowDown size={16} className="live-countdown-arrow" aria-hidden="true" />
+      ) : (
+        <ArrowRight size={16} className="live-countdown-arrow" aria-hidden="true" />
+      )}
+    </button>
   );
 }

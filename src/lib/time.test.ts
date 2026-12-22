@@ -199,8 +199,12 @@ describe('Full IANA timezone catalog and search', () => {
 describe('Spoiler-free live next puck-drop countdown', () => {
   it('formats countdown durations cleanly across days, hours, minutes, and seconds', () => {
     expect(formatCountdownDuration(2 * 86_400_000 + 3 * 3_600_000 + 5 * 60_000 + 9_000)).toBe(
-      '2d 3h 05m 09s'
+      '2d 3h 05m'
     );
+    // Seconds appear only once 24 hours or less remain.
+    expect(formatCountdownDuration(86_400_000 + 1_000)).toBe('1d 0h 00m');
+    expect(formatCountdownDuration(86_400_000)).toBe('24h 00m 00s');
+    expect(formatCountdownDuration(86_400_000 - 1_000)).toBe('23h 59m 59s');
     expect(formatCountdownDuration(1 * 3_600_000 + 15 * 60_000)).toBe('1h 15m 00s');
     expect(formatCountdownDuration(42 * 60_000 + 7_000)).toBe('42m 07s');
     expect(formatCountdownDuration(45_000)).toBe('45s');
@@ -215,7 +219,7 @@ describe('Spoiler-free live next puck-drop countdown', () => {
     expect(info!.labelPrefix).toBe('Opening puck drop in');
     expect(info!.nextGame.id).toBe('g01');
     expect(info!.matchupLabel).toBe('CZE vs NOR');
-    expect(info!.formattedCountdown).toBe('3d 6h 00m 00s');
+    expect(info!.formattedCountdown).toBe('3d 6h 00m');
   });
 
   it('computes mid-tournament next puck drop without implying live scores or outcomes', () => {

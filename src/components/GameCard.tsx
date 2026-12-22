@@ -149,6 +149,8 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
     <motion.article
       ref={ref}
       layout="position"
+      id={`game-${game.id}`}
+      tabIndex={-1}
       className="game-card"
       data-testid={`game-card-${game.id}`}
       data-medal={Boolean(game.isMedalGame)}
@@ -182,7 +184,7 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
             data-medal={Boolean(game.isMedalGame)}
             data-tbd={hasTbd && !game.isMedalGame}
           >
-            {isTbdKnockout ? 'PLAYOFF' : game.stageLabel}
+            {isTbdKnockout ? 'Playoff' : game.stageLabel}
           </span>
           {view.crossesFromArenaDate && (
             <span

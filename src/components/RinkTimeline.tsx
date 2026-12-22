@@ -83,7 +83,7 @@ function formatCompactClock(totalMinutes: number, clockFormat: ClockFormat): str
 }
 
 function getCompactIcePuckLabel(game: LocalGameView['game']): string {
-  if (game.round === 'Relegation') return 'REL';
+  if (game.round === 'Relegation') return 'Rel';
   if (game.round === 'Quarterfinal') return game.away.code;
   if (game.round === 'Semifinal') return game.away.code;
   if (game.round === 'Bronze Medal') return 'Brz';
@@ -877,7 +877,7 @@ export function RinkTimeline({
                 clockFormat
               );
               const iceLabel = getIcePuckLabel(gv.game);
-              const compactIceLabel = getCompactIcePuckLabel(gv.game);
+              const [compactAway, compactHome] = getCompactIcePuckLabel(gv.game).split('/');
               const edgeAlign = pct < 6 ? 'left' : pct > 86 ? 'right' : undefined;
 
               return (
@@ -910,7 +910,15 @@ export function RinkTimeline({
                   <span className="puck-disc" />
                   <span className="puck-matchup-mini" data-edge={edgeAlign}>
                     <span className="puck-matchup-full">{iceLabel}</span>
-                    <span className="puck-matchup-compact">{compactIceLabel}</span>
+                    <span className="puck-matchup-compact">
+                      {compactAway}
+                      {compactHome && (
+                        <>
+                          /<wbr />
+                          {compactHome}
+                        </>
+                      )}
+                    </span>
                   </span>
                 </button>
               );
