@@ -259,6 +259,11 @@ function getInitialTheme(urlTheme: ThemeMode | null): ThemeMode {
   return 'light';
 }
 
+/** The game a day opens on: the highlighted team's when it plays that day, else the first. */
+function getLeadGame(day: LocalTournamentDay, nationCode: string): LocalGameView | undefined {
+  return day.games.find((gv) => isNationGame(gv, nationCode)) ?? day.games[0];
+}
+
 export function App() {
   const initialParams = useMemo(() => readInitialParams(), []);
   const detectedTz = useMemo(() => detectVisitorTimeZone(), []);
@@ -304,7 +309,7 @@ export function App() {
 
   const initialView = useMemo((): { day: LocalTournamentDay; game?: LocalGameView } => {
     const requested = days.find((d) => d.dateKey === initialParams.day);
-    if (requested) return { day: requested, game: requested.games[0] };
+    if (requested) return { day: requested, game: getLeadGame(requested, initialParams.team) };
     const openingDay = days.find((d) => !d.isRestDay) ?? days[0];
     // A team link or landing page that names no day opens on that team's first game.
     if (
@@ -315,7 +320,7 @@ export function App() {
       const first = findNationGame(days, openingDay.dateKey, initialParams.team);
       if (first) return first;
     }
-    return { day: openingDay, game: openingDay.games[0] };
+    return { day: openingDay, game: getLeadGame(openingDay, initialParams.team) };
   }, [days, initialParams.day, initialParams.rawDay, initialParams.team]);
 
   const initialDurationMin = useMemo(() => {
@@ -679,7 +684,8 @@ export function App() {
     setSnapUndoState(null);
     setActiveDayKey(dateKey);
     const targetDay = days.find((d) => d.dateKey === dateKey);
-    if (targetDay && targetDay.games.length > 0) {
+    const leadGame = targetDay && getLeadGame(targetDay, selectedNation);
+    if (targetDay && leadGame) {
       const fitsExisting = getGamesInWindow(
         targetDay.games,
         windowStartMin,
@@ -687,13 +693,13 @@ export function App() {
       );
       if (fitsExisting.length === 0) {
         const nextStart = centerWindowOnGame(
-          targetDay.games[0].localMinutesFromMidnight,
+          leadGame.localMinutesFromMidnight,
           windowDurationMin,
-          targetDay.games[0].game.durationMinutes
+          leadGame.game.durationMinutes
         );
         setWindowStartMin(nextStart);
         setSnapFeedback({
-          message: `Showing ${targetDay.games[0].localTimeLabel} (${targetDay.games[0].game.away.code} vs ${targetDay.games[0].game.home.code})`,
+          message: `Showing ${leadGame.localTimeLabel} (${leadGame.game.away.code} vs ${leadGame.game.home.code})`,
           kind: 'info',
         });
       } else {
@@ -740,12 +746,13 @@ export function App() {
         ? sameDay
         : rebuilt.days.find((d) => !d.isRestDay) ?? rebuilt.days[0];
     setActiveDayKey(chosenDay.dateKey);
-    if (chosenDay.games.length > 0) {
+    const leadGame = getLeadGame(chosenDay, selectedNation);
+    if (leadGame) {
       setWindowStartMin(
         centerWindowOnGame(
-          chosenDay.games[0].localMinutesFromMidnight,
+          leadGame.localMinutesFromMidnight,
           windowDurationMin,
-          chosenDay.games[0].game.durationMinutes
+          leadGame.game.durationMinutes
         )
       );
     }
@@ -923,10 +930,10 @@ export function App() {
       message:
         snapUndoState.nation === undefined
           ? 'Restored previous window.'
-          : 'Restored previous day and highlight.',
+          : `Restored previous ${snapUndoState.dayKey === activeDay.dateKey ? 'window' : 'day'} and highlight.`,
       kind: 'info',
     });
-  }, [snapUndoState]);
+  }, [snapUndoState, activeDay.dateKey]);
 
   useEffect(() => {
     if (!snapUndoState) return;
@@ -1061,11 +1068,17 @@ export function App() {
 
   const handleSelectNation = (nationCode: string) => {
     isDraggingRef.current = false;
+    const gameToday = activeDay.games.find((gv) => isNationGame(gv, nationCode));
     const target =
-      nationCode && !activeDay.games.some((gv) => isNationGame(gv, nationCode))
-        ? findNationGame(days, activeDay.dateKey, nationCode)
-        : null;
-    if (target) {
+      nationCode && !gameToday ? findNationGame(days, activeDay.dateKey, nationCode) : null;
+    if (gameToday && !matchingGames.includes(gameToday)) {
+      jumpToGame(
+        activeDay,
+        gameToday,
+        `Showing ${gameToday.localTimeLabel} (${gameToday.game.away.code} vs ${gameToday.game.home.code})`,
+        selectedNation
+      );
+    } else if (target) {
       jumpToNationGame(target, nationCode, selectedNation);
     } else {
       // A pending Undo may still bring the day back, but must not revert this newer choice.
@@ -1244,8 +1257,9 @@ export function App() {
     );
   };
 
-  // At most one batch button: a highlighted team's whole schedule, or every game that fits.
-  const batchAction = selectedNation
+  // At most one batch button: the highlighted team's whole schedule while the list shows that
+  // team, otherwise every game that fits.
+  const batchAction = matchingGames.some((gv) => isNationGame(gv, selectedNation))
     ? {
         label: `Add all ${nationTournamentGames.length} ${selectedNationName} games`,
         onClick: handleDownloadNationIcs,

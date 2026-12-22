@@ -2738,7 +2738,7 @@ test.describe('rink framing, rail grips, share menu and nation auto-jump (#25)',
       await expect(page.getByTestId('undo-snap-btn')).toHaveCount(0);
     }
 
-    // A nation that already plays that day never moves the visitor.
+    // A nation whose game already fits the window never moves the visitor.
     const playing = GAMES.find((g) => g.id === 'g09')!.home.code;
     await select.selectOption(playing);
     await expect(select).toHaveValue(playing);
@@ -2758,6 +2758,54 @@ test.describe('rink framing, rail grips, share menu and nation auto-jump (#25)',
     await select.selectOption('SWE');
     await expect(page.getByTestId('snap-feedback')).toContainText('Jumped back to the last Sweden game');
     await expect(page.locator('[data-testid="games-list"] [data-highlighted="true"]')).toHaveCount(1);
+  });
+
+  test('highlighting a team that plays outside the window moves the window to its game, with Undo', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Toronto&day=2026-12-26&start=735&duration=240&theme=light');
+    const select = page.getByTestId('nation-select');
+    const batch = page.getByTestId('batch-ics-btn');
+    const highlighted = page.locator('[data-testid="games-list"] [data-highlighted="true"]');
+    await expect(page.getByTestId('game-card-g01')).toBeVisible();
+
+    await select.selectOption('CAN');
+    await expect(highlighted).toHaveCount(1);
+    await expect(page.getByTestId('snap-feedback')).toContainText('Showing 6:00 PM');
+    await expect(batch).toHaveText('Add all 4 Canada games');
+    await expect.poll(() => windowParams(page)).toBe('2026-12-26 1035 240');
+
+    await page.getByTestId('undo-snap-btn').click();
+    await expect(select).toHaveValue('');
+    await expect(page.getByTestId('snap-feedback')).toContainText(
+      'Restored previous window and highlight.'
+    );
+    await expect.poll(() => windowParams(page)).toBe('2026-12-26 735 240');
+
+    // Moving the window off the team's game takes the team's batch button away with it.
+    await select.selectOption('CAN');
+    await expect(batch).toBeVisible();
+    await page.getByRole('button', { name: /^Center window on Czechia/ }).click();
+    await expect(page.getByTestId('game-card-g01')).toBeVisible();
+    await expect(batch).toHaveCount(0);
+
+    // A link that names no start opens on the team's game; an explicit start is kept.
+    await page.goto('/?tz=America/Toronto&day=2026-12-26&team=CAN');
+    await expect(highlighted).toHaveCount(1);
+    await page.goto('/?tz=America/Toronto&day=2026-12-26&start=735&duration=240&team=CAN');
+    await expect(page.getByTestId('game-card-g01')).toBeVisible();
+    await expect(highlighted).toHaveCount(0);
+    await expect(batch).toHaveCount(0);
+
+    // Picking a day where nothing fits the window, or a new timezone, also leads with the team.
+    await page.goto('/?tz=America/Toronto&day=2026-12-28&start=0&duration=240&team=CAN');
+    await page.locator('[data-day-key="2026-12-26"]').click();
+    await expect(highlighted).toHaveCount(1);
+    await page.goto('/?tz=America/Toronto&day=2026-12-26&start=735&duration=240&team=CAN');
+    await page.getByTestId('timezone-combobox').click();
+    await page.getByRole('option', { name: /Vancouver/ }).first().click();
+    await expect(highlighted).toHaveCount(1);
   });
 
   test('a team link opens on the named day, or on the first game day when it names none', async ({
