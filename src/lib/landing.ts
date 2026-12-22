@@ -139,7 +139,7 @@ function buildSubscribeLinksHtml(feed: StaticFeedDefinition, origin: string, sub
   const webcalUrl = buildFeedWebcalUrl(httpsUrl);
   return [
     '<ul>',
-    `<li><a href="${escapeHtml(webcalUrl)}">${escapeHtml(`Subscribe to ${subject} in your calendar app (webcal)`)}</a></li>`,
+    `<li><a href="${escapeHtml(webcalUrl)}">${escapeHtml(`Subscribe to ${subject} in your calendar app`)}</a></li>`,
     `<li><a href="${escapeHtml(httpsUrl)}" download>${escapeHtml(`Download ${subject} as an .ics file`)}</a></li>`,
     '</ul>',
   ].join('');
@@ -188,9 +188,9 @@ export function buildNationLandingMeta(team: TeamSlot, games: readonly Tournamen
   const count = pluralGames(games.length);
   return {
     title: `${team.name} Schedule: ${TOURNAMENT_META.shortName} in Your Timezone`,
-    description: `All ${games.length} scheduled ${team.name} ${games.length === 1 ? 'game' : 'games'} at the ${TOURNAMENT_META.shortName} in ${cities}, converted to your local timezone, with one-tap .ics and webcal calendar feeds.`,
+    description: `All ${games.length} scheduled ${team.name} ${games.length === 1 ? 'game' : 'games'} at the ${TOURNAMENT_META.shortName} in ${cities}, converted to your local timezone, with .ics downloads and a live calendar feed.`,
     socialTitle: `${team.name} at the ${TOURNAMENT_META.shortName}: Schedule in Your Timezone`,
-    socialDescription: `Puck drops for ${team.name} at the ${TOURNAMENT_META.shortName} in ${cities} (${count}), converted to your local timezone. Subscribe with .ics or webcal.`,
+    socialDescription: `Puck drops for ${team.name} at the ${TOURNAMENT_META.shortName} in ${cities} (${count}), converted to your local timezone. Subscribe in your calendar.`,
   };
 }
 
@@ -311,10 +311,10 @@ export function buildNationLandingPage(
 
 export function buildCalendarLandingMeta(games: readonly TournamentGame[] = GAMES): LandingPageMeta {
   return {
-    title: `${TOURNAMENT_META.shortName} Calendar: Subscribe with .ics or webcal`,
-    description: `Subscribe to all ${games.length} games of the ${TOURNAMENT_META.shortName}, or just your team, with spoiler-free .ics and webcal calendar feeds for Apple, Google and Outlook.`,
+    title: `${TOURNAMENT_META.shortName} Calendar: Subscribe to Every Game or One Team`,
+    description: `Subscribe to all ${games.length} games of the ${TOURNAMENT_META.shortName}, or just your team, with spoiler-free live calendar feeds for Apple, Google and Outlook.`,
     socialTitle: `${TOURNAMENT_META.shortName} Calendar Feeds for Every Team`,
-    socialDescription: `Add every ${TOURNAMENT_META.shortName} puck drop, or just your team's games, to Apple, Google or Outlook calendar with spoiler-free .ics and webcal feeds.`,
+    socialDescription: `Add every ${TOURNAMENT_META.shortName} puck drop, or just your team's games, to Apple, Google or Outlook calendar with spoiler-free live feeds.`,
   };
 }
 
@@ -340,7 +340,7 @@ export function buildCalendarOverviewHtml(
       `<tr id="${escapeHtml(`feed-${feed.id}`)}">`,
       `<th scope="row">${escapeHtml(name)}</th>`,
       `<td>${feed.games.length}</td>`,
-      `<td><a href="${escapeHtml(webcalUrl)}">${escapeHtml(`Subscribe to ${name} (webcal)`)}</a></td>`,
+      `<td><a href="${escapeHtml(webcalUrl)}">${escapeHtml(`Subscribe to ${name}`)}</a></td>`,
       `<td><a href="${escapeHtml(httpsUrl)}" download>${escapeHtml(`Download ${name} (.ics)`)}</a></td>`,
       `<td>${pageLink}</td>`,
       '</tr>',
@@ -362,7 +362,7 @@ export function buildCalendarOverviewHtml(
     '</ul>',
     `<h2>${escapeHtml(`Every feed (${feeds.length})`)}</h2>`,
     '<table>',
-    `<caption>${escapeHtml(`${TOURNAMENT_META.shortName} calendar feeds: webcal subscription and .ics download links`)}</caption>`,
+    `<caption>${escapeHtml(`${TOURNAMENT_META.shortName} calendar feeds: subscribe or download`)}</caption>`,
     '<thead><tr>',
     '<th scope="col">Feed</th>',
     '<th scope="col">Games</th>',
@@ -374,9 +374,9 @@ export function buildCalendarOverviewHtml(
     '</table>',
     '<h2>How to subscribe</h2>',
     '<ul>',
-    `<li>${escapeHtml('Apple Calendar: open a webcal link above and confirm the subscription.')}</li>`,
-    `<li>${escapeHtml('Google Calendar: copy an .ics link, then choose Other calendars, From URL, and paste it.')}</li>`,
-    `<li>${escapeHtml('Outlook: copy an .ics link, then choose Add calendar, Subscribe from web, and paste it.')}</li>`,
+    `<li>${escapeHtml('Apple Calendar: open a Subscribe link above and confirm.')}</li>`,
+    `<li>${escapeHtml('Google Calendar: copy a Download link, then choose Other calendars, From URL, and paste it.')}</li>`,
+    `<li>${escapeHtml('Outlook: copy a Download link, then choose Add calendar, Subscribe from web, and paste it.')}</li>`,
     '</ul>',
     buildOverviewLinksHtml(
       'Team schedules',
