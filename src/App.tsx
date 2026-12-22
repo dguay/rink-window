@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   AlertTriangle,
+  Bell,
   CalendarPlus,
   CheckCircle2,
   ChevronDown,
@@ -14,6 +15,7 @@ import { GAMES, TOURNAMENT_META, type TournamentGame } from './data/schedule';
 import {
   buildTeamIcsFilename,
   DEFAULT_REMINDER_MINUTES,
+  REMINDER_OPTIONS,
   downloadMultiGameIcs,
   isValidReminderMinutes,
   type ReminderMinutes,
@@ -1288,7 +1290,6 @@ export function App() {
       id: 'export',
       label: 'Export & Feeds',
       icon: CalendarPlus,
-      hint: reminderMinutes === 0 ? 'No reminder' : `${reminderMinutes} min reminder`,
       testId: 'export-feeds-btn',
       onSelect: () => setExportFeedsEntry('download'),
     },
@@ -1301,6 +1302,14 @@ export function App() {
         : `All ${GAMES.length} games`,
       testId: 'print-schedule-btn',
       onSelect: () => window.print(),
+    },
+    {
+      id: 'reminder',
+      label: 'Reminder lead time',
+      icon: Bell,
+      hint: REMINDER_OPTIONS.find((opt) => opt.value === reminderMinutes)?.label,
+      testId: 'reminder-tool',
+      onSelect: () => setExportFeedsEntry('reminder'),
     },
   ];
 

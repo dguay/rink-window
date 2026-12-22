@@ -1809,27 +1809,29 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     const nation = page.getByTestId('nation-select');
     const expectReminder = async (label: string) => {
       await toolsBtn.click();
-      await expect(page.getByTestId('export-feeds-btn')).toHaveText(`Export & Feeds${label}`);
+      await expect(page.getByTestId('reminder-tool')).toHaveText(`Reminder lead time${label}`);
       await page.keyboard.press('Escape');
     };
+    // The tool opens the dialog on its reminder choice, with the current value focused.
     const changeReminder = async (from: number, to: number) => {
-      await useTool(page, 'export-feeds-btn');
+      await useTool(page, 'reminder-tool');
       const current = page.getByTestId(`builder-reminder-${from}`);
       await expect(current).toHaveAttribute('aria-pressed', 'true');
+      await expect(current).toBeFocused();
       await page.getByTestId(`builder-reminder-${to}`).click();
       await page.keyboard.press('Escape');
       await expect(modal).toHaveCount(0);
       await expect(toolsBtn).toBeFocused();
     };
 
-    await expectReminder('15 min reminder');
+    await expectReminder('15 min');
 
     // Switch to 30m, reload, and verify persistence + VALARM in single, batch, and team exports
     await changeReminder(15, 30);
-    await expectReminder('30 min reminder');
+    await expectReminder('30 min');
 
     await page.reload();
-    await expectReminder('30 min reminder');
+    await expectReminder('30 min');
 
     const single30Promise = page.waitForEvent('download');
     await addIcs(page, 'g01');
@@ -1854,10 +1856,10 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     // Switch to None (0), reload, and verify VALARM is cleanly omitted in every download
     await changeReminder(30, 0);
-    await expectReminder('No reminder');
+    await expectReminder('None');
 
     await page.reload();
-    await expectReminder('No reminder');
+    await expectReminder('None');
 
     const singleNonePromise = page.waitForEvent('download');
     await addIcs(page, 'g01');
@@ -1891,7 +1893,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(custom60Events).toHaveLength(6); // Sweden's 4 games plus bronze and gold
     expect(custom60Events.every((ev) => ev.alarmTrigger === '-PT60M')).toBe(true);
     await page.keyboard.press('Escape');
-    await expectReminder('60 min reminder');
+    await expectReminder('60 min');
   });
 
   test('custom download deduplicates nations and stages, supports All 29 preset, traps keyboard focus, and restores focus on Escape', async ({
@@ -3261,8 +3263,9 @@ test.describe('ruled schedule ledger, menus and touch targets (#27)', () => {
     await page.getByTestId('tools-menu-btn').click();
     await expect(page.getByRole('menu', { name: 'Tools & export' })).toBeVisible();
     await expect(page.getByRole('menuitem')).toHaveText([
-      'Export & Feeds15 min reminder',
+      'Export & Feeds',
       /^Print schedule/,
+      'Reminder lead time15 min',
     ]);
     await page.keyboard.press('Escape');
 
@@ -3323,7 +3326,7 @@ test.describe('ruled schedule ledger, menus and touch targets (#27)', () => {
 
     for (const [testId, name, count] of [
       ['add-btn-g01', 'Add to Calendar: Czechia vs Norway', 3],
-      ['tools-menu-btn', 'Tools & export', 2],
+      ['tools-menu-btn', 'Tools & export', 3],
     ] as const) {
       const trigger = page.getByTestId(testId);
       const menu = page.getByRole('menu', { name });
