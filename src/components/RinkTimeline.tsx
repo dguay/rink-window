@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Compass, HelpCircle, Magnet, Share2, X } from 'lucide-react';
+import { Compass, HelpCircle, Magnet, X } from 'lucide-react';
 import {
   formatMinutesAsClock,
   formatWindowRange,
@@ -11,6 +11,8 @@ import {
   type LocalTournamentDay,
   type SnapDirection,
 } from '../lib/time';
+import { getAxisHours, getDayTimelineScale } from '../lib/timelineScale';
+import { ShareMenu } from './ShareMenu';
 import { TimelineNowMarker } from './TimelineNowMarker';
 
 export interface SnapGhostState {
@@ -43,7 +45,8 @@ interface RinkTimelineProps {
   onSelectDuration: (durationMin: number) => void;
   onSelectPuck: (game: LocalGameView) => void;
   onJumpNextPuck: () => void;
-  onShareView: () => Promise<'copied' | 'fallback'>;
+  onCopyLink: () => Promise<'copied' | 'fallback'>;
+  onCopyPlan: () => Promise<'copied' | 'fallback'>;
 }
 
 const FULL_DAY_MINUTES = 1440;
@@ -51,14 +54,16 @@ const DEFAULT_WINDOW_MINUTES = 240;
 const MIN_DURATION = 150;
 
 const DURATION_PRESETS = [
-  { label: '2.5h', minutes: 150 },
   { label: '3h', minutes: 180 },
   { label: '4h', minutes: 240 },
   { label: '6h', minutes: 360 },
 ] as const;
 
-const DESKTOP_AXIS_HOURS = [0, 4, 8, 12, 16, 20, 24] as const;
-const COMPACT_AXIS_HOURS = [0, 6, 12, 18, 24] as const;
+/** Smallest label spacing, as a share of the sheet, that keeps hour labels apart. */
+const AXES = [
+  { name: 'desktop', minGapPercent: 9 },
+  { name: 'compact', minGapPercent: 17 },
+] as const;
 
 function formatAxisHour(hour: number, clockFormat: ClockFormat): string {
   if (clockFormat === '24h') {
@@ -83,7 +88,7 @@ function formatCompactClock(totalMinutes: number, clockFormat: ClockFormat): str
 }
 
 function getCompactIcePuckLabel(game: LocalGameView['game']): string {
-  if (game.round === 'Relegation') return 'REL';
+  if (game.round === 'Relegation') return 'Rel';
   if (game.round === 'Quarterfinal') return game.away.code;
   if (game.round === 'Semifinal') return game.away.code;
   if (game.round === 'Bronze Medal') return 'Brz';
@@ -115,22 +120,23 @@ export function RinkTimeline({
   onSelectDuration,
   onSelectPuck,
   onJumpNextPuck,
-  onShareView,
+  onCopyLink,
+  onCopyPlan,
 }: RinkTimelineProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const helpDrawerRef = useRef<HTMLDivElement | null>(null);
   const helpBtnRef = useRef<HTMLButtonElement | null>(null);
   const helpCloseRef = useRef<HTMLButtonElement | null>(null);
-  const shareResetTimerRef = useRef<number | null>(null);
   const [liveDrag, setLiveDrag] = useState<{ start: number; duration: number } | null>(null);
   const [activeDragMode, setActiveDragMode] = useState<
     'move' | 'resize-left' | 'resize-right' | 'scrub' | 'puck-or-move' | null
   >(null);
   const [isSnapBloom, setIsSnapBloom] = useState(false);
-  const [shareState, setShareState] = useState<'idle' | 'copied' | 'fallback'>('idle');
+  const [isKeyAdjusting, setIsKeyAdjusting] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
   const isFullDay = windowDurationMin >= FULL_DAY_MINUTES;
+  const scale = useMemo(() => getDayTimelineScale(activeDay), [activeDay]);
 
   const dragStateRef = useRef<{
     mode: 'move' | 'resize-left' | 'resize-right' | 'scrub' | 'puck-or-move';
@@ -138,6 +144,8 @@ export function RinkTimeline({
     pointerType: string;
     originClientX: number;
     originClientY: number;
+    /** Minutes between the window start and the point the pointer holds. */
+    grabOffset: number;
     initialStart: number;
     initialDuration: number;
     latestRawStart: number;
@@ -147,14 +155,6 @@ export function RinkTimeline({
     hasActivatedDrag: boolean;
     puckGame?: LocalGameView;
   } | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (shareResetTimerRef.current !== null) {
-        window.clearTimeout(shareResetTimerRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (!helpOpen) return;
@@ -229,21 +229,12 @@ export function RinkTimeline({
     return () => window.clearTimeout(timer);
   }, [snapCounter]);
 
-  const pxToMinutes = useCallback((deltaPx: number): number => {
-    const el = trackRef.current;
-    if (!el) return 0;
-    const width = el.getBoundingClientRect().width;
-    if (width <= 0) return 0;
-    return (deltaPx / width) * 1440;
-  }, []);
-
-  const clientXToMinutes = useCallback((clientX: number): number => {
-    const el = trackRef.current;
-    if (!el) return 0;
-    const rect = el.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    return ratio * 1440;
-  }, []);
+  const clientXToPercent = (clientX: number): number => {
+    const rect = trackRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return 0;
+    return ((clientX - rect.left) / rect.width) * 100;
+  };
+  const clientXToMinutes = (clientX: number) => scale.toMinutes(clientXToPercent(clientX));
 
   const quantize5 = (raw: number, duration: number) =>
     Math.max(0, Math.min(1440 - duration, Math.round(raw / 5) * 5));
@@ -268,12 +259,12 @@ export function RinkTimeline({
       }
     }
 
+    const grabMin = clientXToMinutes(e.clientX);
     let initialStart = windowStartMin;
     const initialDuration = windowDurationMin;
 
     if (mode === 'scrub') {
-      const clickMin = clientXToMinutes(e.clientX);
-      initialStart = Math.max(0, Math.min(1440 - initialDuration, clickMin - initialDuration / 2));
+      initialStart = Math.max(0, Math.min(1440 - initialDuration, grabMin - initialDuration / 2));
       // For mouse/pen, update immediately; for touch, wait until tap-up or horizontal intent
       // so vertical page scrolls over the rink never hijack or shift the window.
       if (!isTouch) {
@@ -287,6 +278,7 @@ export function RinkTimeline({
       pointerType: e.pointerType,
       originClientX: e.clientX,
       originClientY: e.clientY,
+      grabOffset: grabMin - initialStart,
       initialStart,
       initialDuration,
       latestRawStart: initialStart,
@@ -341,20 +333,29 @@ export function RinkTimeline({
     drag.hasActivatedDrag = true;
     setActiveDragMode(drag.mode);
 
-    const deltaMin = pxToMinutes(deltaPx);
+    // Resizing carries the edge itself, not the point held: the grip is wider than the edge.
+    const dragEdge = (edgeMin: number) =>
+      scale.toMinutes(
+        scale.toPercent(edgeMin) +
+          clientXToPercent(e.clientX) -
+          clientXToPercent(drag.originClientX)
+      );
     let rawStart = drag.initialStart;
     let rawDuration = drag.initialDuration;
 
     if (drag.mode === 'move' || drag.mode === 'scrub' || drag.mode === 'puck-or-move') {
-      rawStart = Math.max(0, Math.min(1440 - drag.initialDuration, drag.initialStart + deltaMin));
+      rawStart = Math.max(
+        0,
+        Math.min(1440 - drag.initialDuration, clientXToMinutes(e.clientX) - drag.grabOffset)
+      );
     } else if (drag.mode === 'resize-left') {
       const fixedEnd = drag.initialStart + drag.initialDuration;
-      rawStart = Math.max(0, Math.min(fixedEnd - MIN_DURATION, drag.initialStart + deltaMin));
+      rawStart = Math.max(0, Math.min(fixedEnd - MIN_DURATION, dragEdge(drag.initialStart)));
       rawDuration = Math.max(MIN_DURATION, fixedEnd - rawStart);
     } else if (drag.mode === 'resize-right') {
       const rawEnd = Math.max(
         drag.initialStart + MIN_DURATION,
-        Math.min(1440, drag.initialStart + drag.initialDuration + deltaMin)
+        Math.min(1440, dragEdge(drag.initialStart + drag.initialDuration))
       );
       rawDuration = Math.max(MIN_DURATION, rawEnd - drag.initialStart);
     }
@@ -416,6 +417,7 @@ export function RinkTimeline({
   };
 
   const handleSledKeyDown = (e: React.KeyboardEvent) => {
+    if (['ArrowLeft', 'ArrowRight', '[', ']'].includes(e.key)) setIsKeyAdjusting(true);
     if (isFullDay && !activeDay.isRestDay) {
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === '[') {
         e.preventDefault();
@@ -464,25 +466,13 @@ export function RinkTimeline({
     }
   };
 
-  const handleShareClick = async () => {
-    if (shareResetTimerRef.current !== null) {
-      window.clearTimeout(shareResetTimerRef.current);
-      shareResetTimerRef.current = null;
-    }
-    const result = await onShareView();
-    setShareState(result);
-    shareResetTimerRef.current = window.setTimeout(() => {
-      shareResetTimerRef.current = null;
-      setShareState('idle');
-    }, 2200);
-  };
-
   const visualStartMin = liveDrag ? liveDrag.start : windowStartMin;
   const visualDurationMin = liveDrag ? liveDrag.duration : windowDurationMin;
 
-  const leftPct = (visualStartMin / 1440) * 100;
-  const widthPct = (visualDurationMin / 1440) * 100;
-  const rightEdgePct = leftPct + widthPct;
+  const leftPct = scale.toPercent(visualStartMin);
+  const rightEdgePct = scale.toPercent(visualStartMin + visualDurationMin);
+  const widthPct = rightEdgePct - leftPct;
+  const showEdgeTimes = activeDragMode !== null || isKeyAdjusting;
 
   const matchingGames = getGamesInWindow(
     activeDay.games,
@@ -493,6 +483,8 @@ export function RinkTimeline({
   const matchingCount = matchingGames.length;
   const totalGames = activeDay.games.length;
 
+  // Pucks closer than this share too little width for their labels and 44px targets on phones,
+  // so they alternate between two lanes there (see --lane in app.css).
   const puckStaggers: (0 | 1)[] = [];
   for (let i = 0; i < activeDay.games.length; i += 1) {
     const current = activeDay.games[i];
@@ -506,6 +498,10 @@ export function RinkTimeline({
       puckStaggers.push(0);
     }
   }
+
+  const isStaggered = puckStaggers.includes(1);
+  const getLane = (index: number) =>
+    isStaggered ? (puckStaggers[index] === 0 ? 'upper' : 'lower') : undefined;
 
   const windowLabel = formatWindowRange(
     windowStartMin,
@@ -521,8 +517,8 @@ export function RinkTimeline({
   const deckSubcopy = activeDay.isRestDay
     ? nextPlayDaySummary || 'No tournament games are scheduled on this date.'
     : isFullDay
-      ? `Showing all games on ${activeDay.shortLabel}. Pick a shorter window or click any puck to focus.`
-      : `Drag the lit ice window across ${activeDay.shortLabel} or resize its side tabs`;
+      ? `All games on ${activeDay.shortLabel}. Pick a shorter window or a puck to focus.`
+      : 'Full 2.5h games only. Drag the window or pull its grips.';
 
   const isMagneticSnapFeedback = Boolean(snapMessage && snapKind === 'snap');
   const isInfoFeedback = Boolean(snapMessage && snapKind === 'info');
@@ -540,32 +536,10 @@ export function RinkTimeline({
     <section className="rink-deck" aria-label="Interactive ice rink free-time window">
       <div className="rink-deck-header">
         <div className="rink-window-readout">
-          <div className="rink-heading-row">
-            <h2 className="rink-heading tabular" data-testid="window-readout">
-              {windowHeading}
-            </h2>
-            <div className="help-anchor">
-              <button
-                ref={helpBtnRef}
-                type="button"
-                className="help-btn"
-                data-testid="rink-help-btn"
-                aria-expanded={helpOpen}
-                aria-controls={helpOpen ? 'rink-help-popover' : undefined}
-                aria-label="How the schedule works"
-                onClick={() => setHelpOpen((prev) => !prev)}
-              >
-                <HelpCircle size={14} aria-hidden="true" />
-                <span>Guide</span>
-              </button>
-            </div>
-          </div>
-          <div className="rink-deck-sub">
-            <p className="rink-range-detail">{deckSubcopy}</p>
-            {!activeDay.isRestDay && !isFullDay && (
-              <span className="rink-fit-cue">Full 2.5h games only</span>
-            )}
-          </div>
+          <h2 className="rink-heading tabular" data-testid="window-readout">
+            {windowHeading}
+          </h2>
+          <p className="rink-range-detail">{deckSubcopy}</p>
         </div>
 
         <div className="duration-bar" role="group" aria-label="Free-time window length">
@@ -598,55 +572,6 @@ export function RinkTimeline({
           </button>
         </div>
       </div>
-
-      {helpOpen && (
-        <div
-          ref={helpDrawerRef}
-          id="rink-help-popover"
-          className="help-drawer"
-          data-testid="rink-help-popover"
-          role="region"
-          aria-labelledby="rink-help-title"
-        >
-          <div className="help-popover-header">
-            <span id="rink-help-title" className="help-popover-title">
-              Schedule guide
-            </span>
-            <button
-              ref={helpCloseRef}
-              type="button"
-              className="help-close-btn"
-              aria-label="Close guide"
-              onClick={() => {
-                setHelpOpen(false);
-                helpBtnRef.current?.focus();
-              }}
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          </div>
-          <ul className="help-popover-list">
-            <li>
-              <strong>2.5h duration bars:</strong> Every game lasts about 2.5 hours. Solid
-              bars fit your window; dashed bars fall outside.
-            </li>
-            <li>
-              <strong>Colors:</strong> Red marks games fitting your window, gold marks medal
-              games, and blue marks your highlighted team.
-            </li>
-            <li>
-              <strong>Magnetic snap and Undo:</strong> Dropping an empty window snaps to the
-              next puck drop. Press <code>Undo</code> or <code>z</code> anytime to step back.
-            </li>
-            <li>
-              <strong>Controls:</strong> Drag or resize the window, tap a puck to focus it,
-              use arrow keys on dates or the window (<code>Shift</code> for 1h,{' '}
-              <code>[</code> and <code>]</code> to resize), or press <code>?</code> for this
-              guide.
-            </li>
-          </ul>
-        </div>
-      )}
 
       <div className="rink-stage-outer">
         <div className="rink-boards-shell">
@@ -707,6 +632,19 @@ export function RinkTimeline({
 
           {/* Inset 24h track: prevents midnight/late-night clipping */}
           <div ref={trackRef} className="rink-track">
+            {scale.foldEndMin > 0 && (
+              <div
+                className="rink-fold"
+                data-testid="rink-fold"
+                style={{ width: `calc(var(--rink-track-inset) + ${scale.toPercent(scale.foldEndMin)}%)` }}
+                aria-hidden="true"
+              >
+                <span className="rink-fold-label">
+                  Quiet until <span>{formatAxisHour(scale.foldEndMin / 60, clockFormat)}</span>
+                </span>
+              </div>
+            )}
+
             {!activeDay.isRestDay && (
               <>
                 <motion.div
@@ -731,8 +669,11 @@ export function RinkTimeline({
                       key={snapGhost.id}
                       className="snap-ghost"
                       style={{
-                        left: `${(snapGhost.startMin / 1440) * 100}%`,
-                        width: `${(snapGhost.durationMin / 1440) * 100}%`,
+                        left: `${scale.toPercent(snapGhost.startMin)}%`,
+                        width: `${
+                          scale.toPercent(snapGhost.startMin + snapGhost.durationMin) -
+                          scale.toPercent(snapGhost.startMin)
+                        }%`,
                       }}
                       initial={{ opacity: 0.72 }}
                       animate={{ opacity: 0 }}
@@ -773,52 +714,18 @@ export function RinkTimeline({
                   onPointerUp={finishPointerInteraction}
                   onPointerCancel={cancelPointerInteraction}
                   onKeyDown={handleSledKeyDown}
+                  onBlur={() => setIsKeyAdjusting(false)}
                 />
 
-                {/* Sibling external resize handles at z-index 9 so they ALWAYS hit-test above pucks */}
-                {!isFullDay && (
-                  <>
-                    <motion.div
-                      className="resize-handle resize-handle-left"
-                      data-testid="resize-left"
-                      data-dragging={activeDragMode === 'resize-left' ? 'true' : undefined}
-                      aria-hidden="true"
-                      initial={false}
-                      animate={{ left: `${leftPct}%` }}
-                      transition={sledTransition}
-                      onPointerDown={(e) => startPointerInteraction(e, 'resize-left')}
-                      onPointerMove={handlePointerMove}
-                      onPointerUp={finishPointerInteraction}
-                      onPointerCancel={cancelPointerInteraction}
-                    >
-                      <span className="resize-handle-grip" />
-                    </motion.div>
-                    <motion.div
-                      className="resize-handle resize-handle-right"
-                      data-testid="resize-right"
-                      data-dragging={activeDragMode === 'resize-right' ? 'true' : undefined}
-                      aria-hidden="true"
-                      initial={false}
-                      animate={{ left: `${rightEdgePct}%` }}
-                      transition={sledTransition}
-                      onPointerDown={(e) => startPointerInteraction(e, 'resize-right')}
-                      onPointerMove={handlePointerMove}
-                      onPointerUp={finishPointerInteraction}
-                      onPointerCancel={cancelPointerInteraction}
-                    >
-                      <span className="resize-handle-grip" />
-                    </motion.div>
-                  </>
-                )}
               </>
             )}
 
             {/* Proportional 150-minute duration trails below puck markers */}
-            {activeDay.games.map((gv) => {
-              const startPercent = (gv.localMinutesFromMidnight / 1440) * 100;
-              const rawWidth = (gv.game.durationMinutes / 1440) * 100;
-              const isClamped = startPercent + rawWidth > 100;
-              const clampedWidth = Math.min(rawWidth, Math.max(0, 100 - startPercent));
+            {activeDay.games.map((gv, index) => {
+              const endMin = gv.localMinutesFromMidnight + gv.game.durationMinutes;
+              const startPercent = scale.toPercent(gv.localMinutesFromMidnight);
+              const isClamped = endMin > FULL_DAY_MINUTES;
+              const clampedWidth = scale.toPercent(endMin) - startPercent;
               const fits = matchingIds.has(gv.game.id);
               const isMedal = Boolean(
                 gv.game.isMedalGame ||
@@ -835,6 +742,7 @@ export function RinkTimeline({
                 <div
                   key={`trail-${gv.game.id}`}
                   className="puck-duration-trail"
+                  data-lane={getLane(index)}
                   data-trail-game-id={gv.game.id}
                   data-in-window={fits ? 'true' : 'false'}
                   data-medal={isMedal ? 'true' : 'false'}
@@ -855,11 +763,13 @@ export function RinkTimeline({
               timeZone={timeZone}
               activeDayKey={activeDay.dateKey}
               clockFormat={clockFormat}
+              scale={scale}
+              startGripPercent={isFullDay || activeDay.isRestDay ? null : leftPct}
             />
 
             {/* Puck-drop markers on the ice (tap selects puck; drag slides window) */}
             {activeDay.games.map((gv, index) => {
-              const pct = (gv.localMinutesFromMidnight / 1440) * 100;
+              const pct = scale.toPercent(gv.localMinutesFromMidnight);
               const isActive = matchingIds.has(gv.game.id);
               const isMedal = Boolean(
                 gv.game.isMedalGame ||
@@ -871,14 +781,13 @@ export function RinkTimeline({
                 (gv.game.away.code === highlightedNation ||
                   gv.game.home.code === highlightedNation);
               const isNationDim = Boolean(highlightedNation) && !isNationMatch;
-              const staggerLevel = puckStaggers[index] ?? 0;
               const compactTime = formatCompactClock(
                 gv.localMinutesFromMidnight,
                 clockFormat
               );
               const iceLabel = getIcePuckLabel(gv.game);
-              const compactIceLabel = getCompactIcePuckLabel(gv.game);
-              const edgeAlign = pct < 6 ? 'left' : pct > 86 ? 'right' : undefined;
+              const [compactAway, compactHome] = getCompactIcePuckLabel(gv.game).split('/');
+              const edgeAlign = pct < 4 ? 'left' : pct > 94 ? 'right' : undefined;
 
               return (
                 <button
@@ -887,7 +796,7 @@ export function RinkTimeline({
                   className="puck-marker"
                   data-active={isActive}
                   data-medal={isMedal}
-                  data-stagger={staggerLevel}
+                  data-lane={getLane(index)}
                   data-nation-match={isNationMatch ? 'true' : undefined}
                   data-nation-dim={isNationDim ? 'true' : undefined}
                   data-game-id={gv.game.id}
@@ -910,7 +819,15 @@ export function RinkTimeline({
                   <span className="puck-disc" />
                   <span className="puck-matchup-mini" data-edge={edgeAlign}>
                     <span className="puck-matchup-full">{iceLabel}</span>
-                    <span className="puck-matchup-compact">{compactIceLabel}</span>
+                    <span className="puck-matchup-compact">
+                      {compactAway}
+                      {compactHome && (
+                        <>
+                          /<wbr />
+                          {compactHome}
+                        </>
+                      )}
+                    </span>
                   </span>
                 </button>
               );
@@ -931,36 +848,53 @@ export function RinkTimeline({
             </div>
           )}
           </div>
+
+          {/* Grips ride the rails (start on top, end on the bottom), clear of every puck and label */}
+          {!activeDay.isRestDay && !isFullDay && (
+            <div className="rink-rails" aria-hidden="true">
+              {(
+                [
+                  ['resize-left', leftPct, windowStartMin],
+                  ['resize-right', rightEdgePct, windowStartMin + windowDurationMin],
+                ] as const
+              ).map(([mode, percent, minute]) => (
+                <motion.div
+                  key={mode}
+                  className="resize-grip"
+                  data-testid={mode}
+                  data-dragging={activeDragMode === mode ? 'true' : undefined}
+                  initial={false}
+                  animate={{ left: `${percent}%` }}
+                  transition={sledTransition}
+                  onPointerDown={(e) => startPointerInteraction(e, mode)}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={finishPointerInteraction}
+                  onPointerCancel={cancelPointerInteraction}
+                >
+                  <span className="resize-grip-tab tabular" data-time={showEdgeTimes || undefined}>
+                    {showEdgeTimes && formatMinutesAsClock(minute, clockFormat)}
+                  </span>
+                </motion.div>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Exact percentage-aligned Hour Axis (desktop 4h ticks, compact <=420px 6h ticks) */}
-        <div className="rink-axis rink-axis-desktop tabular" aria-hidden="true">
-          {DESKTOP_AXIS_HOURS.map((hour, idx) => (
-            <span
-              key={`desktop-${hour}`}
-              className="rink-axis-tick"
-              data-first={idx === 0}
-              data-last={idx === DESKTOP_AXIS_HOURS.length - 1}
-              style={{ left: `${(hour / 24) * 100}%` }}
-            >
-              {formatAxisHour(hour, clockFormat)}
-            </span>
-          ))}
-        </div>
-
-        <div className="rink-axis rink-axis-compact tabular" aria-hidden="true">
-          {COMPACT_AXIS_HOURS.map((hour, idx) => (
-            <span
-              key={`compact-${hour}`}
-              className="rink-axis-tick"
-              data-first={idx === 0}
-              data-last={idx === COMPACT_AXIS_HOURS.length - 1}
-              style={{ left: `${(hour / 24) * 100}%` }}
-            >
-              {formatAxisHour(hour, clockFormat)}
-            </span>
-          ))}
-        </div>
+        {/* Hour axis at true mapped positions: denser labels on desktop, fewer below 640px */}
+        {AXES.map(({ name, minGapPercent }) => (
+          <div key={name} className={`rink-axis rink-axis-${name} tabular`} aria-hidden="true">
+            {getAxisHours(scale, minGapPercent).map((hour) => (
+              <span
+                key={hour}
+                className="rink-axis-tick"
+                data-hour={hour}
+                style={{ left: `${scale.toPercent(hour * 60)}%` }}
+              >
+                {formatAxisHour(hour, clockFormat)}
+              </span>
+            ))}
+          </div>
+        ))}
 
         {!activeDay.isRestDay && (
           <p id="rink-keyboard-hint" className="rink-keyboard-hint">
@@ -985,24 +919,7 @@ export function RinkTimeline({
                 {isMagneticSnapFeedback && <Magnet size={13} aria-hidden="true" />}
                 <span>{snapMessage}</span>
               </>
-            ) : activeDay.isRestDay ? null : matchingCount === 0 ? (
-              <span>
-                {liveDrag !== null
-                  ? 'Empty window: release to snap to the next puck drop.'
-                  : `0 of ${totalGames} ${totalGames === 1 ? 'game fits' : 'games fit'}`}
-              </span>
-            ) : matchingCount < totalGames ? (
-              <span>
-                {matchingCount} of {totalGames} {totalGames === 1 ? 'game' : 'games'}{' '}
-                {matchingCount === 1 ? 'fits' : 'fit'} ({totalGames - matchingCount} outside
-                window)
-              </span>
-            ) : (
-              <span>
-                {matchingCount} of {totalGames} {totalGames === 1 ? 'game' : 'games'}{' '}
-                {matchingCount === 1 ? 'fits' : 'fit'}
-              </span>
-            )}
+            ) : null}
           </div>
 
           {canUndoSnap && onUndoSnap && (
@@ -1010,38 +927,28 @@ export function RinkTimeline({
               type="button"
               className="undo-snap-btn"
               data-testid="undo-snap-btn"
+              aria-keyshortcuts="z"
               onClick={onUndoSnap}
             >
               Undo
+              <span className="undo-key">(Z)</span>
             </button>
+          )}
+          {!activeDay.isRestDay && (
+            <span className="sr-only" role="status" data-testid="fit-status">
+              {`${matchingCount} of ${totalGames} ${totalGames === 1 ? 'game' : 'games'} ${
+                matchingCount === 1 ? 'fits' : 'fit'
+              } the window`}
+            </span>
           )}
         </div>
 
         <div className="rink-quick-actions">
-          <button
-            type="button"
-            className="ghost-action-btn"
-            data-testid="share-view-btn"
-            data-share-state={shareState}
-            onClick={handleShareClick}
-          >
-            {shareState === 'copied' ? (
-              <>
-                <Check size={14} aria-hidden="true" />
-                <span>Link copied</span>
-              </>
-            ) : shareState === 'fallback' ? (
-              <>
-                <Share2 size={14} aria-hidden="true" />
-                <span>URL updated</span>
-              </>
-            ) : (
-              <>
-                <Share2 size={14} aria-hidden="true" />
-                <span>Share window</span>
-              </>
-            )}
-          </button>
+          <ShareMenu
+            gameCount={matchingCount}
+            onCopyLink={onCopyLink}
+            onCopyPlan={onCopyPlan}
+          />
 
           {!activeDay.isRestDay && !showEmptyRecoveryCard && (
             <button
@@ -1054,8 +961,75 @@ export function RinkTimeline({
               <span>{isAtTournamentEnd ? 'Back to Opening Day' : 'Next puck drop'}</span>
             </button>
           )}
+
+          <button
+            ref={helpBtnRef}
+            type="button"
+            className="ghost-action-btn"
+            data-testid="rink-help-btn"
+            aria-expanded={helpOpen}
+            aria-controls={helpOpen ? 'rink-help-popover' : undefined}
+            aria-label="Guide: how the schedule works"
+            onClick={() => setHelpOpen((prev) => !prev)}
+          >
+            <HelpCircle size={14} aria-hidden="true" />
+            <span>Guide</span>
+          </button>
         </div>
       </div>
+
+      {helpOpen && (
+        <div
+          ref={helpDrawerRef}
+          id="rink-help-popover"
+          className="help-drawer"
+          data-testid="rink-help-popover"
+          role="region"
+          aria-labelledby="rink-help-title"
+        >
+          <div className="help-popover-header">
+            <span id="rink-help-title" className="help-popover-title">
+              Schedule guide
+            </span>
+            <button
+              ref={helpCloseRef}
+              type="button"
+              className="help-close-btn"
+              aria-label="Close guide"
+              onClick={() => {
+                setHelpOpen(false);
+                helpBtnRef.current?.focus();
+              }}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+          <ul className="help-popover-list">
+            <li>
+              <strong>2.5h duration bars:</strong> Every game lasts about 2.5 hours. Solid
+              bars fit your window; dashed bars fall outside.
+            </li>
+            <li>
+              <strong>Quiet hours:</strong> On days without an early game, the hatched strip
+              squeezes the empty hours after midnight. The window can still reach them.
+            </li>
+            <li>
+              <strong>Colors:</strong> Red marks games fitting your window, gold marks medal
+              games, and blue marks your highlighted team.
+            </li>
+            <li>
+              <strong>Magnetic snap and Undo:</strong> Dropping an empty window snaps to the
+              next puck drop. Press <code>Undo</code> or <code>z</code> anytime to step back.
+            </li>
+            <li>
+              <strong>Controls:</strong> Drag the window, pull its top grip to change the start
+              or its bottom grip to change the end, tap a puck to focus it, use arrow keys on
+              dates or the window (<code>Shift</code> for 1h, <code>[</code> and <code>]</code>{' '}
+              to resize), or press <code>?</code> for this guide.
+            </li>
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

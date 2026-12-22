@@ -4,14 +4,12 @@ import {
   AlertTriangle,
   Bell,
   CalendarPlus,
-  Check,
   CheckCircle2,
   ChevronDown,
+  CircleHelp,
   Copy,
-  HelpCircle,
   Moon,
   Printer,
-  SlidersHorizontal,
   Sun,
   X,
 } from 'lucide-react';
@@ -20,7 +18,6 @@ import {
   buildTeamIcsFilename,
   DEFAULT_REMINDER_MINUTES,
   downloadMultiGameIcs,
-  formatReminderCue,
   isValidReminderMinutes,
   REMINDER_OPTIONS,
   type ReminderMinutes,
@@ -35,24 +32,26 @@ import {
   buildLocalTournamentDays,
   centerWindowOnGame,
   detectVisitorTimeZone,
+  findNationGame,
   formatFriendlyTimeZone,
   getGamesInWindow,
   getTimeZoneAbbreviation,
   isDefault24hTimeZone,
+  isNationGame,
   isValidTimeZone,
   resolveMagneticSnap,
   type ClockFormat,
   type LocalGameView,
+  type LocalTournamentDay,
   type SnapDirection,
 } from './lib/time';
 import { DayStrip } from './components/DayStrip';
 import { RinkTimeline, type SnapGhostState } from './components/RinkTimeline';
+import { ActionMenu, type ActionMenuItem } from './components/ActionMenu';
 import { GameCard } from './components/GameCard';
 import { PrintScheduleSheet } from './components/PrintScheduleSheet';
-import { SubscribeFeeds } from './components/SubscribeFeeds';
-import { CalendarBuilderModal } from './components/CalendarBuilderModal';
+import { ExportFeedsModal, type ExportFeedsEntry } from './components/ExportFeedsModal';
 import { reconcileLandingPath, resolveLandingRoute, type LandingRoute } from './lib/landingRoutes';
-import { CalendarImportHelpPanel } from './components/CalendarImportHelp';
 import { TimeZoneCombobox } from './components/TimeZoneCombobox';
 import { NextPuckCountdown } from './components/NextPuckCountdown';
 
@@ -63,6 +62,8 @@ type SnapFeedbackKind = 'snap' | 'info';
 interface ToastState {
   message: string;
   tone: ToastTone;
+  /** Set for calendar files: offers `Import steps`, and names the control to return focus to. */
+  fileOrigin?: Element | null;
 }
 
 interface SnapFeedbackState {
@@ -74,6 +75,8 @@ interface SnapUndoState {
   dayKey: string;
   startMin: number;
   durationMin: number;
+  /** Highlight to restore too, set only when changing the highlight caused the jump. */
+  nation?: string;
 }
 
 const FULL_DAY_MINUTES = 1440;
@@ -82,6 +85,8 @@ const TZ_STORAGE_KEY = 'rink-window-tz';
 const CLOCK_STORAGE_KEY = 'rink-window-clock';
 const REMINDER_STORAGE_KEY = 'rink-window-reminder';
 const TOAST_DWELL_MS = 4500;
+/** Long enough to read the message and reach its `Import steps` link by keyboard. */
+const FILE_TOAST_DWELL_MS = 15000;
 
 const NATION_GROUPS = (['Group A', 'Group B'] as const).map((groupLabel) => {
   const map = new Map<string, (typeof GAMES)[number]['away']>();
@@ -273,9 +278,11 @@ export function App() {
   const [reminderMinutes, setReminderMinutes] = useState<ReminderMinutes>(() =>
     getStoredReminderMinutes()
   );
-  const [builderOpen, setBuilderOpen] = useState<boolean>(false);
-  const [importHelpOpen, setImportHelpOpen] = useState<boolean>(false);
-  const importHelpBtnRef = useRef<HTMLButtonElement | null>(null);
+  // The /calendar landing page opens straight on the live feed.
+  const [exportFeedsEntry, setExportFeedsEntry] = useState<ExportFeedsEntry | null>(
+    initialParams.landingKind === 'calendar' ? 'feed' : null
+  );
+  const toolsBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const { days } = useMemo(
     () => buildLocalTournamentDays(timeZone, clockFormat),
@@ -296,13 +303,21 @@ export function App() {
   );
   const [urlCommitTick, setUrlCommitTick] = useState<number>(0);
 
-  const defaultDayKey = useMemo(() => {
-    if (initialParams.day && days.some((d) => d.dateKey === initialParams.day)) {
-      return initialParams.day;
+  const initialView = useMemo((): { day: LocalTournamentDay; game?: LocalGameView } => {
+    const requested = days.find((d) => d.dateKey === initialParams.day);
+    if (requested) return { day: requested, game: requested.games[0] };
+    const openingDay = days.find((d) => !d.isRestDay) ?? days[0];
+    // A team link or landing page that names no day opens on that team's first game.
+    if (
+      initialParams.team &&
+      initialParams.rawDay === null &&
+      !openingDay.games.some((gv) => isNationGame(gv, initialParams.team))
+    ) {
+      const first = findNationGame(days, openingDay.dateKey, initialParams.team);
+      if (first) return first;
     }
-    const firstGameDay = days.find((d) => !d.isRestDay);
-    return firstGameDay?.dateKey ?? days[0].dateKey;
-  }, [days, initialParams.day]);
+    return { day: openingDay, game: openingDay.games[0] };
+  }, [days, initialParams.day, initialParams.rawDay, initialParams.team]);
 
   const initialDurationMin = useMemo(() => {
     if (
@@ -315,7 +330,7 @@ export function App() {
     return DEFAULT_WINDOW_MINUTES;
   }, [initialParams.duration]);
 
-  const [activeDayKey, setActiveDayKey] = useState<string>(defaultDayKey);
+  const [activeDayKey, setActiveDayKey] = useState<string>(initialView.day.dateKey);
   const [windowDurationMin, setWindowDurationMin] = useState<number>(initialDurationMin);
 
   const [windowStartMin, setWindowStartMin] = useState<number>(() => {
@@ -329,12 +344,11 @@ export function App() {
     ) {
       return Math.min(initialParams.start, FULL_DAY_MINUTES - initialDurationMin);
     }
-    const day = days.find((d) => d.dateKey === defaultDayKey) ?? days[0];
-    if (day.games.length > 0) {
+    if (initialView.game) {
       return centerWindowOnGame(
-        day.games[0].localMinutesFromMidnight,
+        initialView.game.localMinutesFromMidnight,
         initialDurationMin,
-        day.games[0].game.durationMinutes
+        initialView.game.game.durationMinutes
       );
     }
     return Math.min(12 * 60, FULL_DAY_MINUTES - initialDurationMin);
@@ -349,18 +363,8 @@ export function App() {
   const toastHoveredRef = useRef<boolean>(false);
   const toastFocusedRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
-  const [windowCopyState, setWindowCopyState] = useState<'idle' | 'copied' | 'fallback'>('idle');
-  const windowCopyTimerRef = useRef<number | null>(null);
   const [fallbackSnippet, setFallbackSnippet] = useState<{ title: string; text: string } | null>(null);
   const fallbackTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (windowCopyTimerRef.current !== null) {
-        window.clearTimeout(windowCopyTimerRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (!fallbackSnippet) return;
@@ -420,10 +424,7 @@ export function App() {
     const highlighted: LocalGameView[] = [];
     const others: LocalGameView[] = [];
     for (const gv of matchingGames) {
-      if (
-        gv.game.away.code === selectedNation ||
-        gv.game.home.code === selectedNation
-      ) {
+      if (isNationGame(gv, selectedNation)) {
         highlighted.push(gv);
       } else {
         others.push(gv);
@@ -478,11 +479,7 @@ export function App() {
   const hasNationOnActiveDay = useMemo(
     () =>
       Boolean(selectedNation) &&
-      activeDay.games.some(
-        (gv) =>
-          gv.game.away.code === selectedNation ||
-          gv.game.home.code === selectedNation
-      ),
+      activeDay.games.some((gv) => isNationGame(gv, selectedNation)),
     [activeDay.games, selectedNation]
   );
 
@@ -492,22 +489,10 @@ export function App() {
     !isAllTbdDay &&
     !hasNationOnActiveDay;
 
-  const nextNationTarget = useMemo(() => {
-    if (!selectedNation) return null;
-    const idx = days.findIndex((d) => d.dateKey === activeDay.dateKey);
-    const ordered = [...days.slice(idx + 1), ...days.slice(0, idx)];
-    for (const day of ordered) {
-      const matchGame = day.games.find(
-        (gv) =>
-          gv.game.away.code === selectedNation ||
-          gv.game.home.code === selectedNation
-      );
-      if (matchGame) {
-        return { day, game: matchGame };
-      }
-    }
-    return null;
-  }, [days, activeDay.dateKey, selectedNation]);
+  const nextNationTarget = useMemo(
+    () => (selectedNation ? findNationGame(days, activeDay.dateKey, selectedNation) : null),
+    [days, activeDay.dateKey, selectedNation]
+  );
 
   const isAtTournamentEnd = useMemo(() => {
     const lastGameDay = [...days].reverse().find((d) => !d.isRestDay);
@@ -538,12 +523,29 @@ export function App() {
     setToast(null);
   }, []);
 
-  const showToast = useCallback((message: string, tone: ToastTone = 'success') => {
-    toastHoveredRef.current = false;
-    toastFocusedRef.current = false;
-    setToastPaused(false);
-    setToast({ message, tone });
-  }, []);
+  const showToast = useCallback(
+    (message: string, tone: ToastTone = 'success', fileOrigin?: Element | null) => {
+      toastHoveredRef.current = false;
+      toastFocusedRef.current = false;
+      setToastPaused(false);
+      setToast({ message, tone, fileOrigin });
+    },
+    []
+  );
+
+  const showFileToast = (message: string) =>
+    showToast(message, 'success', document.activeElement);
+
+  const handleOpenImportSteps = () => {
+    // The toast goes away, so the dialog hands focus back to the control that made the file,
+    // or to the tools menu when that game's row has left the page.
+    const origin = toast?.fileOrigin;
+    const returnTarget =
+      origin instanceof HTMLElement && origin.isConnected ? origin : toolsBtnRef.current;
+    returnTarget?.focus({ preventScroll: true });
+    dismissToast();
+    setExportFeedsEntry('help');
+  };
 
   const syncToastPaused = useCallback(() => {
     setToastPaused(toastHoveredRef.current || toastFocusedRef.current);
@@ -560,7 +562,7 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => {
       toastTimerRef.current = null;
       setToast(null);
-    }, TOAST_DWELL_MS);
+    }, toast.fileOrigin === undefined ? TOAST_DWELL_MS : FILE_TOAST_DWELL_MS);
     return () => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
@@ -915,10 +917,14 @@ export function App() {
     setActiveDayKey(snapUndoState.dayKey);
     setWindowStartMin(snapUndoState.startMin);
     setWindowDurationMin(snapUndoState.durationMin);
+    if (snapUndoState.nation !== undefined) setSelectedNation(snapUndoState.nation);
     setSnapUndoState(null);
     setSnapGhost(null);
     setSnapFeedback({
-      message: 'Restored previous window.',
+      message:
+        snapUndoState.nation === undefined
+          ? 'Restored previous window.'
+          : 'Restored previous day and highlight.',
       kind: 'info',
     });
   }, [snapUndoState]);
@@ -930,11 +936,12 @@ export function App() {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (e.key !== 'z') return;
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      // Selects stay out of this list: focus is on the team picker right after its jump, and no
+      // option in the app starts with Z.
       const target = e.target as HTMLElement | null;
       if (
         target &&
         (target.tagName === 'INPUT' ||
-          target.tagName === 'SELECT' ||
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable)
       ) {
@@ -1017,63 +1024,71 @@ export function App() {
     }
   };
 
-  const handleJumpToNationGame = () => {
-    if (!nextNationTarget) return;
+  /** Shows a game on any day, keeping the window length, and offers Undo back to this view. */
+  const jumpToGame = (
+    day: LocalTournamentDay,
+    gv: LocalGameView,
+    message: string,
+    previousNation?: string
+  ) => {
     isDraggingRef.current = false;
     dragOriginRef.current = null;
     setSnapUndoState({
       dayKey: activeDay.dateKey,
       startMin: windowStartMin,
       durationMin: windowDurationMin,
+      nation: previousNation,
     });
-    const isFullDay = windowDurationMin >= FULL_DAY_MINUTES;
-    const targetDuration = isFullDay ? FULL_DAY_MINUTES : windowDurationMin;
-    const { day, game } = nextNationTarget;
     setActiveDayKey(day.dateKey);
-    setWindowDurationMin(targetDuration);
     setWindowStartMin(
-      isFullDay
-        ? 0
-        : centerWindowOnGame(
-            game.localMinutesFromMidnight,
-            targetDuration,
-            game.game.durationMinutes
-          )
+      centerWindowOnGame(gv.localMinutesFromMidnight, windowDurationMin, gv.game.durationMinutes)
     );
-    setSnapFeedback({
-      message: `Jumped to ${day.shortLabel} at ${game.localTimeLabel} (${game.game.away.code} vs ${game.game.home.code})`,
-      kind: 'info',
-    });
+    setSnapFeedback({ message, kind: 'info' });
+  };
+
+  const jumpToNationGame = (
+    { day, game, isEarlier }: NonNullable<ReturnType<typeof findNationGame>>,
+    nationCode: string,
+    previousNation?: string
+  ) => {
+    const name = PARTICIPATING_NATIONS.find((n) => n.code === nationCode)?.name ?? nationCode;
+    jumpToGame(
+      day,
+      game,
+      `Jumped ${isEarlier ? 'back to the last' : 'to the next'} ${name} game: ${day.shortLabel} at ${game.localTimeLabel} (${game.game.away.code} vs ${game.game.home.code})`,
+      previousNation
+    );
+  };
+
+  const handleSelectNation = (nationCode: string) => {
+    isDraggingRef.current = false;
+    const target =
+      nationCode && !activeDay.games.some((gv) => isNationGame(gv, nationCode))
+        ? findNationGame(days, activeDay.dateKey, nationCode)
+        : null;
+    if (target) {
+      jumpToNationGame(target, nationCode, selectedNation);
+    } else {
+      // A pending Undo may still bring the day back, but must not revert this newer choice.
+      setSnapUndoState((prev) => prev && { ...prev, nation: undefined });
+    }
+    setSelectedNation(nationCode);
   };
 
   const handleJumpToCountdownGame = (targetGame: TournamentGame) => {
+    if (matchingGames.some((gv) => gv.game.id === targetGame.id)) {
+      // Already listed: bring its card into view and leave the visitor's window alone.
+      document.getElementById(`game-${targetGame.id}`)?.focus();
+      return;
+    }
     for (const day of days) {
       const match = day.games.find((gv) => gv.game.id === targetGame.id);
       if (!match) continue;
-      isDraggingRef.current = false;
-      dragOriginRef.current = null;
-      setSnapUndoState({
-        dayKey: activeDay.dateKey,
-        startMin: windowStartMin,
-        durationMin: windowDurationMin,
-      });
-      const isFullDay = windowDurationMin >= FULL_DAY_MINUTES;
-      const targetDuration = isFullDay ? FULL_DAY_MINUTES : windowDurationMin;
-      setActiveDayKey(day.dateKey);
-      setWindowDurationMin(targetDuration);
-      setWindowStartMin(
-        isFullDay
-          ? 0
-          : centerWindowOnGame(
-              match.localMinutesFromMidnight,
-              targetDuration,
-              match.game.durationMinutes
-            )
+      jumpToGame(
+        day,
+        match,
+        `Jumped to ${day.shortLabel} at ${match.localTimeLabel} (${match.game.away.code} vs ${match.game.home.code})`
       );
-      setSnapFeedback({
-        message: `Jumped to ${day.shortLabel} at ${match.localTimeLabel} (${match.game.away.code} vs ${match.game.home.code})`,
-        kind: 'info',
-      });
       return;
     }
   };
@@ -1097,6 +1112,8 @@ export function App() {
     } else {
       url.searchParams.delete('clock');
     }
+    // A shared window opens on the schedule, not on the /calendar feed dialog.
+    if (resolveLandingRoute(url.pathname)?.kind === 'calendar') url.pathname = '/';
     return reconcileLandingPath(url, selectedNation);
   }, [
     timeZone,
@@ -1108,7 +1125,7 @@ export function App() {
     clockFormat,
   ]);
 
-  const handleShareView = async (): Promise<'copied' | 'fallback'> => {
+  const handleCopyLink = async (): Promise<'copied' | 'fallback'> => {
     const url = buildShareViewUrl();
     const shareStr = url.toString();
     try {
@@ -1118,19 +1135,16 @@ export function App() {
     }
     const result = await copyTextToClipboard(shareStr);
     if (result === 'copied') {
+      setFallbackSnippet(null);
       showToast('Shareable window link copied.', 'success');
       return 'copied';
     }
-    showToast('Link updated in address bar to copy.', 'warning');
+    setFallbackSnippet({ title: `Window link (${activeDay.shortLabel})`, text: shareStr });
+    showToast('Clipboard access unavailable. Copy the link below.', 'warning');
     return 'fallback';
   };
 
-  const handleCopyWindowSnippet = async () => {
-    if (activeDay.isRestDay || orderedMatchingGames.length === 0) return;
-    if (windowCopyTimerRef.current !== null) {
-      window.clearTimeout(windowCopyTimerRef.current);
-      windowCopyTimerRef.current = null;
-    }
+  const handleCopyTextPlan = async (): Promise<'copied' | 'fallback'> => {
     const shareUrl = buildShareViewUrl().toString();
     const snippet = formatWindowSnippet({
       day: activeDay,
@@ -1145,19 +1159,13 @@ export function App() {
       highlightedNationName: selectedNationName || undefined,
     });
     const result = await copyTextToClipboard(snippet);
-    setWindowCopyState(result);
-    windowCopyTimerRef.current = window.setTimeout(() => {
-      windowCopyTimerRef.current = null;
-      setWindowCopyState('idle');
-    }, 2400);
-
     if (result === 'copied') {
       setFallbackSnippet(null);
       showToast(
         `Watch plan copied for ${orderedMatchingGames.length} ${orderedMatchingGames.length === 1 ? 'game' : 'games'}.`,
         'success'
       );
-      return;
+      return 'copied';
     }
 
     setFallbackSnippet({
@@ -1168,6 +1176,7 @@ export function App() {
       'Clipboard access unavailable. Copy the formatted schedule below.',
       'warning'
     );
+    return 'fallback';
   };
 
   const handleCopyGameSnippet = async (
@@ -1197,10 +1206,6 @@ export function App() {
     return 'fallback';
   };
 
-  const handlePrintSchedule = () => {
-    window.print();
-  };
-
   const handleReminderChange = useCallback((nextMinutes: ReminderMinutes) => {
     setReminderMinutes(nextMinutes);
     try {
@@ -1208,14 +1213,6 @@ export function App() {
     } catch {
       // Ignore private browsing restrictions
     }
-  }, []);
-
-  const handleCloseBuilder = useCallback(() => {
-    setBuilderOpen(false);
-  }, []);
-
-  const handleCloseImportHelp = useCallback(() => {
-    setImportHelpOpen(false);
   }, []);
 
   const handleDownloadAllIcs = () => {
@@ -1228,7 +1225,7 @@ export function App() {
     );
     const reminderNote =
       reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes}m reminder`;
-    showToast(
+    showFileToast(
       `Calendar file ready for ${matchingGames.length} games (${reminderNote}). Open it to add to your calendar.`
     );
   };
@@ -1243,10 +1240,64 @@ export function App() {
     );
     const reminderNote =
       reminderMinutes === 0 ? 'no reminder' : `${reminderMinutes}m reminder`;
-    showToast(
+    showFileToast(
       `Calendar file ready for all ${nationTournamentGames.length} ${selectedNationName} games (${reminderNote}). Open it to add to your calendar.`
     );
   };
+
+  // At most one batch button: a highlighted team's whole schedule, or every game that fits.
+  const batchAction = selectedNation
+    ? {
+        label: `Add all ${nationTournamentGames.length} ${selectedNationName} games`,
+        onClick: handleDownloadNationIcs,
+      }
+    : matchingGames.length > 1
+      ? { label: `Add all ${matchingGames.length} games`, onClick: handleDownloadAllIcs }
+      : null;
+
+  const toolItems: ActionMenuItem[] = [
+    {
+      id: 'export',
+      label: 'Custom export & feeds',
+      icon: CalendarPlus,
+      testId: 'export-feeds-btn',
+      onSelect: () => setExportFeedsEntry('download'),
+    },
+    {
+      id: 'copy',
+      label: 'Copy text plan',
+      icon: Copy,
+      hint: matchingGames.length === 0 ? 'No games fit' : undefined,
+      disabled: matchingGames.length === 0,
+      testId: 'copy-window-btn',
+      onSelect: () => void handleCopyTextPlan(),
+    },
+    {
+      id: 'print',
+      label: 'Print schedule',
+      icon: Printer,
+      hint: selectedNation
+        ? `${nationTournamentGames.length} ${selectedNationName} games`
+        : `All ${GAMES.length} games`,
+      testId: 'print-schedule-btn',
+      onSelect: () => window.print(),
+    },
+    {
+      id: 'reminder',
+      label: 'Reminder lead time',
+      icon: Bell,
+      hint: REMINDER_OPTIONS.find((opt) => opt.value === reminderMinutes)?.label,
+      testId: 'reminder-tool',
+      onSelect: () => setExportFeedsEntry('reminder'),
+    },
+    {
+      id: 'help',
+      label: 'Import help',
+      icon: CircleHelp,
+      testId: 'import-help-tool',
+      onSelect: () => setExportFeedsEntry('help'),
+    },
+  ];
 
   return (
     <MotionConfig reducedMotion="user">
@@ -1256,52 +1307,21 @@ export function App() {
         </a>
         <header className="topbar">
           <div className="brand-lockup">
-            <div className="brand-mark" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 64 64" fill="none">
-                <rect
-                  x="6"
-                  y="14"
-                  width="52"
-                  height="36"
-                  rx="14"
-                  fill="none"
-                  stroke="var(--border-ink)"
-                  strokeWidth="4.5"
-                />
-                <line
-                  x1="22"
-                  y1="15"
-                  x2="22"
-                  y2="49"
-                  stroke="var(--ice-line-blue)"
-                  strokeWidth="3"
-                />
-                <line
-                  x1="42"
-                  y1="15"
-                  x2="42"
-                  y2="49"
-                  stroke="var(--ice-line-blue)"
-                  strokeWidth="3"
-                />
-                <line
-                  x1="32"
-                  y1="15"
-                  x2="32"
-                  y2="49"
-                  stroke="var(--accent-signal)"
-                  strokeWidth="4"
-                />
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="5.5"
-                  fill="var(--accent-signal)"
-                  stroke="var(--border-ink)"
-                  strokeWidth="2.5"
-                />
-              </svg>
-            </div>
+            <svg className="brand-mark" viewBox="3 11 58 42" fill="none" aria-hidden="true">
+              <rect
+                x="5"
+                y="13"
+                width="54"
+                height="38"
+                rx="15"
+                stroke="var(--border-ink)"
+                strokeWidth="4"
+              />
+              <line x1="21" y1="15" x2="21" y2="49" stroke="var(--accent-cobalt)" strokeWidth="3" />
+              <line x1="43" y1="15" x2="43" y2="49" stroke="var(--accent-cobalt)" strokeWidth="3" />
+              <line x1="32" y1="15" x2="32" y2="49" stroke="var(--accent-signal)" strokeWidth="4" />
+              <circle cx="32" cy="32" r="6.5" fill="var(--accent-signal)" />
+            </svg>
             <div>
               <h1 className="brand-title">2027 World Juniors</h1>
               <p className="brand-subtitle">
@@ -1317,21 +1337,6 @@ export function App() {
               onChange={handleTimeZoneChange}
             />
 
-            <button
-              type="button"
-              className="clock-btn tabular"
-              data-testid="clock-toggle-btn"
-              aria-label={
-                clockFormat === '24h'
-                  ? 'Switch to 12-hour clock'
-                  : 'Switch to 24-hour clock'
-              }
-              aria-pressed={clockFormat === '24h'}
-              onClick={handleToggleClockFormat}
-            >
-              {clockFormat}
-            </button>
-
             <div
               className="nation-picker"
               data-active={selectedNation ? 'true' : 'false'}
@@ -1343,10 +1348,7 @@ export function App() {
                   data-testid="nation-select"
                   aria-label="Highlight team"
                   value={selectedNation}
-                  onChange={(e) => {
-                    isDraggingRef.current = false;
-                    setSelectedNation(e.target.value);
-                  }}
+                  onChange={(e) => handleSelectNation(e.target.value)}
                 >
                   <option value="">All teams</option>
                   {NATION_GROUPS.map((group) => (
@@ -1367,15 +1369,27 @@ export function App() {
                   className="nation-clear-btn"
                   data-testid="nation-clear-btn"
                   aria-label="Clear team highlight"
-                  onClick={() => {
-                    isDraggingRef.current = false;
-                    setSelectedNation('');
-                  }}
+                  onClick={() => handleSelectNation('')}
                 >
                   <X size={13} aria-hidden="true" />
                 </button>
               )}
             </div>
+
+            <button
+              type="button"
+              className="clock-btn tabular"
+              data-testid="clock-toggle-btn"
+              aria-label={
+                clockFormat === '24h'
+                  ? 'Switch to 12-hour clock'
+                  : 'Switch to 24-hour clock'
+              }
+              aria-pressed={clockFormat === '24h'}
+              onClick={handleToggleClockFormat}
+            >
+              {clockFormat}
+            </button>
 
             <button
               type="button"
@@ -1388,34 +1402,31 @@ export function App() {
               }}
             >
               {theme === 'dark' ? (
-                <>
-                  <Sun size={15} aria-hidden="true" />
-                  <span>Light mode</span>
-                </>
+                <Sun size={20} aria-hidden="true" />
               ) : (
-                <>
-                  <Moon size={15} aria-hidden="true" />
-                  <span>Dark mode</span>
-                </>
+                <Moon size={20} aria-hidden="true" />
               )}
             </button>
           </div>
         </header>
 
         <main className="app-main">
-          <NextPuckCountdown
-            timeZone={timeZone}
-            clockFormat={clockFormat}
-            onJumpToGame={handleJumpToCountdownGame}
-          />
+          <div className="schedule-nav">
+            <NextPuckCountdown
+              timeZone={timeZone}
+              clockFormat={clockFormat}
+              gamesInWindow={matchingGames}
+              onJumpToGame={handleJumpToCountdownGame}
+            />
 
-          <DayStrip
-            days={days}
-            activeDayKey={activeDay.dateKey}
-            highlightedNation={selectedNation}
-            highlightedNationName={selectedNationName}
-            onSelectDay={handleSelectDay}
-          />
+            <DayStrip
+              days={days}
+              activeDayKey={activeDay.dateKey}
+              highlightedNation={selectedNation}
+              highlightedNationName={selectedNationName}
+              onSelectDay={handleSelectDay}
+            />
+          </div>
 
           <div
             id="rink-schedule-panel"
@@ -1447,7 +1458,8 @@ export function App() {
               onSelectDuration={handleSelectDuration}
               onSelectPuck={handleSelectPuck}
               onJumpNextPuck={handleJumpNextPuck}
-              onShareView={handleShareView}
+              onCopyLink={handleCopyLink}
+              onCopyPlan={handleCopyTextPlan}
             />
 
           <section
@@ -1455,14 +1467,7 @@ export function App() {
             className="results-section"
             aria-label="Matching games"
           >
-            <div
-              className="results-header"
-              data-has-batch={
-                matchingGames.length > 1 || nationTournamentGames.length > 0
-                  ? 'true'
-                  : 'false'
-              }
-            >
+            <div className="results-header">
               <h2 className="results-title" data-testid="results-heading">
                 {activeDay.isRestDay
                   ? nextPlayDay
@@ -1472,156 +1477,34 @@ export function App() {
                     ? `${matchingGames.length} game${matchingGames.length === 1 ? '' : 's'} fit${matchingGames.length === 1 ? 's' : ''} your window`
                     : 'No games fit this window'}
               </h2>
-              <div className="results-cues">
-                <span className="results-meta tabular">
-                  {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
-                </span>
-                <span className="results-reminder-note" data-testid="reminder-cue">
-                  {formatReminderCue(reminderMinutes)}
-                </span>
-              </div>
+              <p className="results-meta tabular">
+                {activeDay.shortLabel}, {friendlyTzName} ({tzAbbr})
+              </p>
 
-              <div className="results-actions">
-                <label className="reminder-picker">
-                  <Bell size={13} className="reminder-picker-icon" aria-hidden="true" />
-                  <span className="reminder-picker-label">Reminder</span>
-                  <select
-                    className="reminder-select tabular"
-                    data-testid="reminder-select"
-                    aria-label="Calendar reminder lead time"
-                    value={String(reminderMinutes)}
-                    onChange={(e) => {
-                      const parsed = Number(e.target.value);
-                      if (isValidReminderMinutes(parsed)) {
-                        handleReminderChange(parsed);
-                      }
-                    }}
-                  >
-                    {REMINDER_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={String(opt.value)}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    size={13}
-                    className="reminder-picker-chevron"
-                    aria-hidden="true"
-                  />
-                </label>
-
+              {batchAction && (
                 <button
                   type="button"
-                  className="ghost-action-btn calendar-builder-btn"
-                  data-testid="open-calendar-builder-btn"
-                  onClick={() => {
-                    setImportHelpOpen(false);
-                    setBuilderOpen(true);
-                  }}
+                  className="ghost-action-btn batch-ics-btn"
+                  data-testid="batch-ics-btn"
+                  onClick={batchAction.onClick}
                 >
-                  <SlidersHorizontal size={14} aria-hidden="true" />
-                  <span className="action-label-full">Custom calendar</span>
-                  <span className="action-label-compact">Custom</span>
+                  <CalendarPlus size={15} aria-hidden="true" />
+                  <span>{batchAction.label}</span>
                 </button>
-
-                <button
-                  ref={importHelpBtnRef}
-                  type="button"
-                  className="ghost-action-btn import-help-btn"
-                  data-testid="import-help-btn"
-                  aria-expanded={importHelpOpen}
-                  aria-controls={importHelpOpen ? 'calendar-import-help' : undefined}
-                  onClick={() => setImportHelpOpen((prev) => !prev)}
-                >
-                  <HelpCircle size={14} aria-hidden="true" />
-                  <span className="action-label-full">Import help</span>
-                  <span className="action-label-compact">Help</span>
-                </button>
-
-                {!activeDay.isRestDay && orderedMatchingGames.length > 0 && (
-                  <button
-                    type="button"
-                    className="ghost-action-btn copy-window-btn"
-                    data-testid="copy-window-btn"
-                    data-copy-state={windowCopyState}
-                    aria-label="Copy formatted watch plan snippet for active window"
-                    onClick={handleCopyWindowSnippet}
-                  >
-                    {windowCopyState === 'copied' ? (
-                      <>
-                        <Check size={14} aria-hidden="true" />
-                        <span className="action-label-full">Plan copied</span>
-                        <span className="action-label-compact">Copied</span>
-                      </>
-                    ) : windowCopyState === 'fallback' ? (
-                      <>
-                        <Copy size={14} aria-hidden="true" />
-                        <span className="action-label-full">Copy below</span>
-                        <span className="action-label-compact">Below</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={14} aria-hidden="true" />
-                        <span className="action-label-full">Copy window</span>
-                        <span className="action-label-compact">Copy</span>
-                      </>
-                    )}
-                  </button>
-                )}
-                {nationTournamentGames.length > 0 && (
-                  <button
-                    type="button"
-                    className="ghost-action-btn nation-ics-btn"
-                    data-testid="nation-ics-btn"
-                    onClick={handleDownloadNationIcs}
-                  >
-                    <CalendarPlus size={14} aria-hidden="true" />
-                    <span>
-                      Add all {nationTournamentGames.length} {selectedNationName} games (.ics)
-                    </span>
-                  </button>
-                )}
-                {matchingGames.length > 1 && (
-                  <button
-                    type="button"
-                    className="ghost-action-btn batch-ics-btn"
-                    data-testid="batch-ics-btn"
-                    onClick={handleDownloadAllIcs}
-                  >
-                    <CalendarPlus size={14} aria-hidden="true" />
-                    <span>Add all {matchingGames.length} games (.ics)</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="ghost-action-btn print-schedule-btn"
-                  data-testid="print-schedule-btn"
-                  aria-label={
-                    selectedNation
-                      ? `Print ${selectedNationName} schedule (${nationTournamentGames.length} games)`
-                      : 'Print full 29-game tournament schedule'
-                  }
-                  onClick={handlePrintSchedule}
-                >
-                  <Printer size={14} aria-hidden="true" />
-                  <span className="action-label-full">
-                    {selectedNation
-                      ? `Print ${selectedNationName} schedule`
-                      : 'Print schedule'}
-                  </span>
-                  <span className="action-label-compact">Print</span>
-                </button>
-              </div>
-            </div>
-
-            <AnimatePresence>
-              {importHelpOpen && (
-                <CalendarImportHelpPanel
-                  onClose={handleCloseImportHelp}
-                  restoreFocusTo={importHelpBtnRef.current}
-                />
               )}
-            </AnimatePresence>
+
+              <ActionMenu
+                name="Tools & export"
+                items={toolItems}
+                className="tools-btn"
+                align="end"
+                testId="tools-menu-btn"
+                triggerRef={toolsBtnRef}
+              >
+                <span>Tools &amp; export</span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </ActionMenu>
+            </div>
 
             {fallbackSnippet && (
               <div
@@ -1661,7 +1544,7 @@ export function App() {
                   ref={fallbackTextareaRef}
                   className="snippet-fallback-textarea"
                   data-testid="snippet-fallback-textarea"
-                  aria-label="Formatted schedule snippet"
+                  aria-labelledby="snippet-fallback-title"
                   readOnly
                   rows={Math.min(14, Math.max(5, fallbackSnippet.text.split('\n').length))}
                   value={fallbackSnippet.text}
@@ -1679,7 +1562,7 @@ export function App() {
                     type="button"
                     className="nation-jump-btn"
                     data-testid="nation-jump-btn"
-                    onClick={handleJumpToNationGame}
+                    onClick={() => jumpToNationGame(nextNationTarget, selectedNation)}
                   >
                     Jump to {nextNationTarget.day.shortLabel}
                   </button>
@@ -1703,7 +1586,8 @@ export function App() {
                         (gv.game.away.code === selectedNation ||
                           gv.game.home.code === selectedNation)
                       }
-                      onCalendarConfirmed={showToast}
+                      onFileReady={showFileToast}
+                      onWebCalendarOpened={showToast}
                       onCopyGameSnippet={handleCopyGameSnippet}
                     />
                   ))
@@ -1762,13 +1646,6 @@ export function App() {
             </div>
           </section>
           </div>
-
-          <SubscribeFeeds
-            selectedNation={selectedNation}
-            nationGroups={NATION_GROUPS}
-            onNotify={showToast}
-            focusOnMount={initialParams.landingKind === 'calendar'}
-          />
         </main>
 
         <footer className="site-footer">
@@ -1804,14 +1681,15 @@ export function App() {
         />
 
         <AnimatePresence>
-          {builderOpen && (
-            <CalendarBuilderModal
+          {exportFeedsEntry && (
+            <ExportFeedsModal
+              entry={exportFeedsEntry}
               nationGroups={NATION_GROUPS}
-              initialNation={selectedNation}
+              highlightedNation={selectedNation}
               reminderMinutes={reminderMinutes}
               onChangeReminder={handleReminderChange}
-              onClose={handleCloseBuilder}
-              onCalendarConfirmed={showToast}
+              onClose={() => setExportFeedsEntry(null)}
+              fallbackFocusRef={toolsBtnRef}
             />
           )}
         </AnimatePresence>
@@ -1854,7 +1732,17 @@ export function App() {
                 ) : (
                   <CheckCircle2 size={17} className="toast-icon" aria-hidden="true" />
                 )}
-                <span>{toast.message}</span>
+                <span className="toast-message">{toast.message}</span>
+                {toast.fileOrigin !== undefined && (
+                  <button
+                    type="button"
+                    className="toast-action-btn"
+                    data-testid="toast-import-steps"
+                    onClick={handleOpenImportSteps}
+                  >
+                    Import steps
+                  </button>
+                )}
                 <button
                   type="button"
                   className="toast-dismiss-btn"

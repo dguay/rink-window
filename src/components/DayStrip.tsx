@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { TEAMS } from '../data/schedule';
 import type { LocalTournamentDay } from '../lib/time';
@@ -16,7 +16,6 @@ export function getStageMarker(day: LocalTournamentDay): string | null {
   const hasBronze = day.games.some((g) => g.game.round === 'Bronze Medal');
   const hasSemi = day.games.some((g) => g.game.round === 'Semifinal');
   const hasQf = day.games.some((g) => g.game.round === 'Quarterfinal');
-  const hasOpening = day.games.some((g) => g.game.gameNumber === 1);
 
   if (hasGold && hasBronze) return 'Medals';
   if (hasGold) return 'Gold';
@@ -24,7 +23,6 @@ export function getStageMarker(day: LocalTournamentDay): string | null {
   if (hasBronze) return 'Bronze';
   if (hasSemi) return 'Semis';
   if (hasQf) return 'QFs';
-  if (hasOpening) return 'Open';
   return null;
 }
 
@@ -61,29 +59,6 @@ export function DayStrip({
     setCanScrollLeft((prev) => (prev === nextLeft ? prev : nextLeft));
     setCanScrollRight((prev) => (prev === nextRight ? prev : nextRight));
   }, []);
-
-  const firstPostPrelimIndex = useMemo(() => {
-    let seenPrelim = false;
-    for (let i = 0; i < days.length; i += 1) {
-      const day = days[i];
-      const hasPrelim = day.games.some((g) => g.game.round === 'Preliminary');
-      const hasPostPrelim = day.games.some(
-        (g) =>
-          g.game.round === 'Relegation' ||
-          g.game.round === 'Quarterfinal' ||
-          g.game.round === 'Semifinal' ||
-          g.game.round === 'Bronze Medal' ||
-          g.game.round === 'Gold Medal'
-      );
-      if (hasPrelim) {
-        seenPrelim = true;
-      }
-      if (seenPrelim && (day.isRestDay || (hasPostPrelim && !hasPrelim))) {
-        return i;
-      }
-    }
-    return -1;
-  }, [days]);
 
   useEffect(() => {
     const container = listRef.current;
@@ -161,7 +136,7 @@ export function DayStrip({
           const isActive = day.dateKey === activeDayKey;
           const stageMarker = getStageMarker(day);
           const medalCount = day.games.filter((g) => isMedalGameEntry(g.game)).length;
-          const hasMedalGame = medalCount > 0;
+          const isMedalDay = day.games.some((g) => g.game.round === 'Gold Medal');
           const isAllTbdDay =
             day.games.length > 0 &&
             day.games.every((g) => g.game.away.isTbd && g.game.home.isTbd);
@@ -198,73 +173,68 @@ export function DayStrip({
           const chipAriaLabel = `${day.longLabel}: ${ariaDetails.join(', ')}`;
 
           return (
-            <Fragment key={day.dateKey}>
-              {index === firstPostPrelimIndex && (
-                <span
-                  className="day-strip-divider"
-                  aria-hidden="true"
-                  title="Playoffs"
+            <button
+              key={day.dateKey}
+              ref={(node) => {
+                if (node) {
+                  tabRefs.current.set(day.dateKey, node);
+                } else {
+                  tabRefs.current.delete(day.dateKey);
+                }
+              }}
+              id={`day-tab-${day.dateKey}`}
+              type="button"
+              role="tab"
+              tabIndex={isActive ? 0 : -1}
+              aria-selected={isActive}
+              aria-controls="rink-schedule-panel"
+              aria-label={chipAriaLabel}
+              data-active={isActive}
+              data-rest={day.isRestDay}
+              data-nation-match={isNationMatch ? 'true' : undefined}
+              data-nation-dim={isNationDim ? 'true' : undefined}
+              data-day-key={day.dateKey}
+              className="day-chip"
+              onClick={() => onSelectDay(day.dateKey)}
+              onKeyDown={(e) => handleTabKeyDown(e, index)}
+            >
+              {isActive && (
+                <motion.span
+                  layoutId="active-day-indicator"
+                  className="day-chip-indicator"
+                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                 />
               )}
-              <button
-                ref={(node) => {
-                  if (node) {
-                    tabRefs.current.set(day.dateKey, node);
-                  } else {
-                    tabRefs.current.delete(day.dateKey);
-                  }
-                }}
-                id={`day-tab-${day.dateKey}`}
-                type="button"
-                role="tab"
-                tabIndex={isActive ? 0 : -1}
-                aria-selected={isActive}
-                aria-controls="rink-schedule-panel"
-                aria-label={chipAriaLabel}
-                data-active={isActive}
-                data-rest={day.isRestDay}
-                data-medal={hasMedalGame ? 'true' : undefined}
-                data-nation-match={isNationMatch ? 'true' : undefined}
-                data-nation-dim={isNationDim ? 'true' : undefined}
-                data-day-key={day.dateKey}
-                className="day-chip"
-                onClick={() => onSelectDay(day.dateKey)}
-                onKeyDown={(e) => handleTabKeyDown(e, index)}
-              >
-                {isActive && (
-                  <motion.span
-                    layoutId="active-day-pill"
-                    className="day-chip-pill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                  />
+              <span className="day-chip-weekday">{day.weekdayShort}</span>
+              <span className="day-chip-date tabular">
+                {day.monthShort} {day.dayNumber}
+              </span>
+              <span className="day-chip-dots" aria-hidden="true">
+                {day.isRestDay ? (
+                  <span className="day-rest-label">Rest</span>
+                ) : (
+                  day.games.map((gv) => {
+                    const dotNationMatch =
+                      Boolean(highlightedNation) &&
+                      (gv.game.away.code === highlightedNation ||
+                        gv.game.home.code === highlightedNation);
+                    return (
+                      <span
+                        key={gv.game.id}
+                        className="day-dot"
+                        data-medal={isMedalGameEntry(gv.game)}
+                        data-nation-match={dotNationMatch ? 'true' : undefined}
+                      />
+                    );
+                  })
                 )}
-                <span className="day-chip-weekday">{day.weekdayShort}</span>
-                <span className="day-chip-date tabular">
-                  {day.monthShort} {day.dayNumber}
+              </span>
+              {stageMarker && (
+                <span className="day-tag" data-medal-day={isMedalDay ? 'true' : undefined}>
+                  {stageMarker}
                 </span>
-                <span className="day-chip-dots" aria-hidden="true">
-                  {day.isRestDay ? (
-                    <span className="day-rest-label">Rest</span>
-                  ) : (
-                    day.games.map((gv) => {
-                      const dotNationMatch =
-                        Boolean(highlightedNation) &&
-                        (gv.game.away.code === highlightedNation ||
-                          gv.game.home.code === highlightedNation);
-                      return (
-                        <span
-                          key={gv.game.id}
-                          className="day-dot"
-                          data-medal={isMedalGameEntry(gv.game)}
-                          data-nation-match={dotNationMatch ? 'true' : undefined}
-                        />
-                      );
-                    })
-                  )}
-                </span>
-                {stageMarker && <span className="day-tag">{stageMarker}</span>}
-              </button>
-            </Fragment>
+              )}
+            </button>
           );
         })}
       </div>

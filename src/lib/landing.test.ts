@@ -239,8 +239,10 @@ describe('landing page head metadata', () => {
     expect(canonicalHrefs(INDEX_HTML)).toEqual([SITE_ROOT_URL]);
   });
 
-  it('follows the copy rules (no em dashes or middle dots) in every page', () => {
+  it('follows the copy rules (no em dashes, middle dots or protocol jargon) in every page', () => {
     for (const file of FILES) {
+      const visible = `${headOf(file.html)} ${htmlText(file.html.slice(file.html.indexOf('<body>')))}`;
+      expect(visible, file.path).not.toMatch(/webcal|RFC 5545|HTTPS URL|UTC times|stable event/i);
       expect(file.html, file.path).not.toContain('\u2014');
       expect(file.html, file.path).not.toContain('\u00b7');
     }

@@ -17,10 +17,6 @@ export function isValidReminderMinutes(value: number): value is ReminderMinutes 
   return value === 0 || value === 15 || value === 30 || value === 60;
 }
 
-export function formatReminderCue(reminderMinutes: ReminderMinutes): string {
-  return reminderMinutes === 0 ? 'No reminder' : `${reminderMinutes}m reminder included`;
-}
-
 export type CalendarStageId =
   | 'group-a'
   | 'group-b'
@@ -49,6 +45,37 @@ export interface CalendarSelection {
   teamCodes?: readonly string[];
   stageIds?: readonly CalendarStageId[];
   allGames?: boolean;
+}
+
+export interface CalendarPreset {
+  id: 'all' | 'playoffs' | 'medals';
+  label: string;
+  stageIds: readonly CalendarStageId[];
+}
+
+const MEDAL_STAGE_IDS: readonly CalendarStageId[] = ['bronze-medal', 'gold-medal'];
+
+/** Every game after the group stage. Relegation counts as a playoff game, as on its game card. */
+const PLAYOFF_STAGE_IDS: readonly CalendarStageId[] = [
+  'relegation',
+  'quarterfinals',
+  'semifinals',
+  ...MEDAL_STAGE_IDS,
+];
+
+export const CALENDAR_PRESETS: readonly CalendarPreset[] = [
+  { id: 'all', label: 'All 29 games', stageIds: CALENDAR_STAGES.map((stage) => stage.id) },
+  { id: 'playoffs', label: 'Playoffs & Medals', stageIds: PLAYOFF_STAGE_IDS },
+  { id: 'medals', label: 'Gold & Bronze', stageIds: MEDAL_STAGE_IDS },
+];
+
+/** What a custom export starts with: the highlighted nation plus the medal games, or the playoffs. */
+export function getDefaultCalendarSelection(
+  nationCode: string
+): Required<Pick<CalendarSelection, 'teamCodes' | 'stageIds'>> {
+  return nationCode
+    ? { teamCodes: [nationCode], stageIds: MEDAL_STAGE_IDS }
+    : { teamCodes: [], stageIds: PLAYOFF_STAGE_IDS };
 }
 
 export function matchesCalendarStage(

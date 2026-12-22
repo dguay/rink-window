@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getTimelineNowMarker, type ClockFormat } from '../lib/time';
+import type { TimelineScale } from '../lib/timelineScale';
 
 interface TimelineNowMarkerProps {
   timeZone: string;
   activeDayKey: string;
   clockFormat: ClockFormat;
+  scale: TimelineScale;
+  /** Where the window's start grip sits on the top rail, or null when it is hidden. */
+  startGripPercent: number | null;
 }
 
 export function TimelineNowMarker({
   timeZone,
   activeDayKey,
   clockFormat,
+  scale,
+  startGripPercent,
 }: TimelineNowMarkerProps) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
@@ -47,12 +53,10 @@ export function TimelineNowMarker({
     return null;
   }
 
-  const edgeAlign =
-    marker.percentOfDay < 8
-      ? 'left'
-      : marker.percentOfDay > 92
-        ? 'right'
-        : undefined;
+  const percent = scale.toPercent(marker.minutesFromMidnight);
+  const edgeAlign = percent < 8 ? 'left' : percent > 92 ? 'right' : undefined;
+  // The badge normally rides the top rail; it drops to the bottom one when the start grip is there.
+  const gripInTheWay = startGripPercent !== null && Math.abs(percent - startGripPercent) < 18;
 
   return (
     <div
@@ -60,13 +64,13 @@ export function TimelineNowMarker({
       data-testid="timeline-now-marker"
       data-minutes={marker.minutesFromMidnight}
       data-time-label={marker.timeLabel}
-      style={{ left: `${marker.percentOfDay}%` }}
+      style={{ left: `${percent}%` }}
       role="img"
       aria-label={`Current local time: ${marker.timeLabel} (${marker.tzAbbr})`}
     >
-      <span className="rink-now-badge" data-edge={edgeAlign} aria-hidden="true">
+      <span className="rink-now-badge" data-edge={edgeAlign} data-rail={gripInTheWay ? 'bottom' : undefined} aria-hidden="true">
         <span className="rink-now-dot" />
-        <span>NOW</span>
+        <span>Now</span>
       </span>
       <span className="rink-now-line" aria-hidden="true" />
     </div>

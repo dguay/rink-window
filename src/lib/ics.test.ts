@@ -10,13 +10,14 @@ import {
   buildMultiGameIcsFilename,
   buildOutlookCalendarUrl,
   buildTeamIcsFilename,
+  CALENDAR_PRESETS,
   CALENDAR_STAGES,
   DEFAULT_REMINDER_MINUTES,
   formatIcsUtcStamp,
   formatOutlookUtcStamp,
-  formatReminderCue,
   generateIcsContent,
   generateMultiGameIcsContent,
+  getDefaultCalendarSelection,
   isValidReminderMinutes,
   parseIcsEvent,
   parseIcsEvents,
@@ -266,10 +267,6 @@ describe('RFC 5545 .ics export and Google Calendar URLs for all 29 games', () =>
 
     expect(isValidReminderMinutes(10)).toBe(false);
     expect(isValidReminderMinutes(-15)).toBe(false);
-    expect(formatReminderCue(0)).toBe('No reminder');
-    expect(formatReminderCue(15)).toBe('15m reminder included');
-    expect(formatReminderCue(30)).toBe('30m reminder included');
-    expect(formatReminderCue(60)).toBe('60m reminder included');
   });
 
   it('deduplicates and orders multi-team, stage, and all-29 game selections cleanly', () => {
@@ -343,6 +340,22 @@ describe('RFC 5545 .ics export and Google Calendar URLs for all 29 games', () =>
     expect(
       buildCustomIcsFilename({ teamCodes: ['CAN'], stageIds: ['gold-medal'] }, 5)
     ).toBe('wjc2027-custom-5-games.ics');
+  });
+
+  it('offers export presets and never starts a custom export empty', () => {
+    const numbers = (selection: Parameters<typeof selectCalendarGames>[1]) =>
+      selectCalendarGames(GAMES, selection).map((g) => g.gameNumber);
+    const playoffs = GAMES.filter((g) => g.isPlayoff).map((g) => g.gameNumber);
+    const medals = [28, 29];
+
+    expect(CALENDAR_PRESETS.map(({ label, stageIds }) => [label, numbers({ stageIds })])).toEqual([
+      ['All 29 games', GAMES.map((g) => g.gameNumber)],
+      ['Playoffs & Medals', playoffs],
+      ['Gold & Bronze', medals],
+    ]);
+
+    expect(numbers(getDefaultCalendarSelection(''))).toEqual(playoffs);
+    expect(numbers(getDefaultCalendarSelection('CAN'))).toEqual([3, 10, 13, 19, ...medals]);
   });
 
   it('generates valid Outlook Web calendar compose URLs with UTC times, summary, arena, and official source for all 29 games', () => {

@@ -419,6 +419,28 @@ export function centerWindowOnGame(
   return Math.max(minValidStart, Math.min(maxValidStart, snapped));
 }
 
+/**
+ * The nation's next game after `activeDayKey`, or its nearest earlier one when none follows.
+ * Null when the nation has no game on any other day.
+ */
+export function findNationGame(
+  days: readonly LocalTournamentDay[],
+  activeDayKey: string,
+  nationCode: string
+): { day: LocalTournamentDay; game: LocalGameView; isEarlier: boolean } | null {
+  const idx = days.findIndex((d) => d.dateKey === activeDayKey);
+  const ordered = [...days.slice(idx + 1), ...days.slice(0, Math.max(0, idx)).reverse()];
+  for (const day of ordered) {
+    const game = day.games.find((gv) => isNationGame(gv, nationCode));
+    if (game) return { day, game, isEarlier: day.dateKey < activeDayKey };
+  }
+  return null;
+}
+
+export function isNationGame(gv: LocalGameView, nationCode: string): boolean {
+  return gv.game.away.code === nationCode || gv.game.home.code === nationCode;
+}
+
 export type SnapDirection = 'forward' | 'backward';
 
 /**
@@ -608,11 +630,11 @@ export function getMatchupShort(game: TournamentGame): string {
 }
 
 export function getIcePuckLabel(game: TournamentGame): string {
-  if (game.round === 'Relegation') return 'REL';
+  if (game.round === 'Relegation') return 'Rel';
   if (game.round === 'Quarterfinal') return game.away.code;
   if (game.round === 'Semifinal') return game.away.code;
-  if (game.round === 'Bronze Medal') return 'BRONZE';
-  if (game.round === 'Gold Medal') return 'GOLD';
+  if (game.round === 'Bronze Medal') return 'Bronze';
+  if (game.round === 'Gold Medal') return 'Gold';
   return `${game.away.code} vs ${game.home.code}`;
 }
 
@@ -1100,17 +1122,18 @@ export interface NextPuckCountdownInfo {
   matchupLabel: string;
 }
 
+/** Seconds only matter on game day: they are omitted while more than 24 hours remain. */
 export function formatCountdownDuration(remainingMs: number): string {
   const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
-  const days = Math.floor(totalSeconds / 86_400);
-  const hours = Math.floor((totalSeconds % 86_400) / 3_600);
+  const isOverOneDay = totalSeconds > 86_400;
+  const hours = Math.floor((isOverOneDay ? totalSeconds % 86_400 : totalSeconds) / 3_600);
   const minutes = Math.floor((totalSeconds % 3_600) / 60);
   const seconds = totalSeconds % 60;
 
   const pad2 = (n: number) => String(n).padStart(2, '0');
 
-  if (days > 0) {
-    return `${days}d ${hours}h ${pad2(minutes)}m ${pad2(seconds)}s`;
+  if (isOverOneDay) {
+    return `${Math.floor(totalSeconds / 86_400)}d ${hours}h ${pad2(minutes)}m`;
   }
   if (hours > 0) {
     return `${hours}h ${pad2(minutes)}m ${pad2(seconds)}s`;
@@ -1157,7 +1180,6 @@ export function getNextPuckCountdown(
 export interface TimelineNowInfo {
   dateKey: string;
   minutesFromMidnight: number;
-  percentOfDay: number;
   timeLabel: string;
   tzAbbr: string;
 }
@@ -1187,7 +1209,6 @@ export function getTimelineNowMarker(
   return {
     dateKey: parts.dateKey,
     minutesFromMidnight: parts.minutesFromMidnight,
-    percentOfDay: (parts.minutesFromMidnight / 1440) * 100,
     timeLabel: formatTimeInTz(nowDate, timeZone, clockFormat),
     tzAbbr: getTimeZoneAbbreviation(nowDate, timeZone),
   };

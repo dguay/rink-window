@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { GAMES } from '../data/schedule';
 import { getTimeZoneCountryCode } from '../data/timezoneMetadata';
 import {
+  buildLocalTournamentDays,
   buildTimeZoneCatalog,
   CURATED_TIMEZONES,
+  findNationGame,
   formatCompactUtcOffset,
   formatCountdownDuration,
   formatUtcOffset,
@@ -199,8 +201,12 @@ describe('Full IANA timezone catalog and search', () => {
 describe('Spoiler-free live next puck-drop countdown', () => {
   it('formats countdown durations cleanly across days, hours, minutes, and seconds', () => {
     expect(formatCountdownDuration(2 * 86_400_000 + 3 * 3_600_000 + 5 * 60_000 + 9_000)).toBe(
-      '2d 3h 05m 09s'
+      '2d 3h 05m'
     );
+    // Seconds appear only once 24 hours or less remain.
+    expect(formatCountdownDuration(86_400_000 + 1_000)).toBe('1d 0h 00m');
+    expect(formatCountdownDuration(86_400_000)).toBe('24h 00m 00s');
+    expect(formatCountdownDuration(86_400_000 - 1_000)).toBe('23h 59m 59s');
     expect(formatCountdownDuration(1 * 3_600_000 + 15 * 60_000)).toBe('1h 15m 00s');
     expect(formatCountdownDuration(42 * 60_000 + 7_000)).toBe('42m 07s');
     expect(formatCountdownDuration(45_000)).toBe('45s');
@@ -215,7 +221,7 @@ describe('Spoiler-free live next puck-drop countdown', () => {
     expect(info!.labelPrefix).toBe('Opening puck drop in');
     expect(info!.nextGame.id).toBe('g01');
     expect(info!.matchupLabel).toBe('CZE vs NOR');
-    expect(info!.formattedCountdown).toBe('3d 6h 00m 00s');
+    expect(info!.formattedCountdown).toBe('3d 6h 00m');
   });
 
   it('computes mid-tournament next puck drop without implying live scores or outcomes', () => {
@@ -244,6 +250,34 @@ describe('Spoiler-free live next puck-drop countdown', () => {
   });
 });
 
+describe('nation jump target', () => {
+  const { days } = buildLocalTournamentDays('America/Edmonton');
+  const target = (from: string, code: string) => {
+    const found = findNationGame(days, from, code);
+    return found && [found.day.dateKey, found.game.game.id, found.isEarlier];
+  };
+
+  it("finds the nation's next game day after the active day, across rest days and never the active day", () => {
+    expect(target('2026-12-28', 'SWE')).toEqual(['2026-12-29', 'g14', false]);
+    const [firstSwe, secondSwe] = days.filter((d) =>
+      d.games.some((gv) => [gv.game.away.code, gv.game.home.code].includes('SWE'))
+    );
+    expect(target(firstSwe.dateKey, 'SWE')![0]).toBe(secondSwe.dateKey);
+  });
+
+  it('falls back to the nearest earlier game day when none follows', () => {
+    const lastSwe = days
+      .filter((d) => d.games.some((gv) => [gv.game.away.code, gv.game.home.code].includes('SWE')))
+      .at(-1)!;
+    expect(target('2027-01-05', 'SWE')!.slice(0, 1)).toEqual([lastSwe.dateKey]);
+    expect(target('2027-01-05', 'SWE')![2]).toBe(true);
+  });
+
+  it('returns null for a nation without games', () => {
+    expect(target('2026-12-28', 'XXX')).toBeNull();
+  });
+});
+
 describe('Timeline current-time ("now") marker', () => {
   it('renders at the exact local-timezone minute when viewing today during the tournament', () => {
     const instantMs = Date.parse('2026-12-26T19:15:00Z');
@@ -252,7 +286,6 @@ describe('Timeline current-time ("now") marker', () => {
     const edm = getTimelineNowMarker(instantMs, 'America/Edmonton', '2026-12-26', '12h');
     expect(edm).not.toBeNull();
     expect(edm!.minutesFromMidnight).toBe(795);
-    expect(edm!.percentOfDay).toBeCloseTo((795 / 1440) * 100, 6);
     expect(edm!.timeLabel).toBe('1:15 PM');
     expect(edm!.tzAbbr).toBe('MDT');
 
@@ -264,7 +297,6 @@ describe('Timeline current-time ("now") marker', () => {
     const nl = getTimelineNowMarker(instantMs, 'America/St_Johns', '2026-12-26', '12h');
     expect(nl).not.toBeNull();
     expect(nl!.minutesFromMidnight).toBe(945);
-    expect(nl!.percentOfDay).toBeCloseTo((945 / 1440) * 100, 6);
     expect(nl!.timeLabel).toBe('3:45 PM');
     expect(nl!.tzAbbr).toBe('NST');
 
