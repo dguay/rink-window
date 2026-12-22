@@ -51,6 +51,7 @@ import { GameCard } from './components/GameCard';
 import { PrintScheduleSheet } from './components/PrintScheduleSheet';
 import { SubscribeFeeds } from './components/SubscribeFeeds';
 import { CalendarBuilderModal } from './components/CalendarBuilderModal';
+import { reconcileLandingPath, resolveLandingRoute, type LandingRoute } from './lib/landingRoutes';
 import { CalendarImportHelpPanel } from './components/CalendarImportHelp';
 import { TimeZoneCombobox } from './components/TimeZoneCombobox';
 import { NextPuckCountdown } from './components/NextPuckCountdown';
@@ -160,6 +161,7 @@ function readInitialParams() {
       invalidTeam: false,
       clock: null as ClockFormat | null,
       invalidClock: false,
+      landingKind: null as LandingRoute['kind'] | null,
     };
   }
   const params = new URLSearchParams(window.location.search);
@@ -200,8 +202,17 @@ function readInitialParams() {
     }
   }
 
+  // Clean-URL landing pages (/canada, /calendar, ...): the path supplies the nation unless an
+  // explicit, valid ?team= query overrides it.
+  const landingRoute = resolveLandingRoute(window.location.pathname);
+  const landingTeam =
+    landingRoute?.kind === 'nation' && PARTICIPATING_NATION_CODES.has(landingRoute.team.code)
+      ? landingRoute.team.code
+      : '';
+
   const normalizedTeam = teamParam?.trim().toUpperCase() ?? '';
-  const team = PARTICIPATING_NATION_CODES.has(normalizedTeam) ? normalizedTeam : '';
+  const queryTeam = PARTICIPATING_NATION_CODES.has(normalizedTeam) ? normalizedTeam : '';
+  const team = queryTeam || landingTeam;
   const invalidTeam = teamParam !== null && team === '';
 
   let clock: ClockFormat | null = null;
@@ -231,6 +242,7 @@ function readInitialParams() {
     invalidTeam,
     clock,
     invalidClock,
+    landingKind: landingRoute?.kind ?? null,
   };
 }
 
@@ -640,6 +652,7 @@ export function App() {
       if (themeTouchedRef.current || url.searchParams.has('theme')) {
         url.searchParams.set('theme', theme);
       }
+      reconcileLandingPath(url, selectedNation);
       const nextRelative = `${url.pathname}${url.search}${url.hash}`;
       const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
       if (nextRelative !== currentRelative) {
@@ -1084,7 +1097,7 @@ export function App() {
     } else {
       url.searchParams.delete('clock');
     }
-    return url;
+    return reconcileLandingPath(url, selectedNation);
   }, [
     timeZone,
     activeDay.dateKey,
@@ -1754,6 +1767,7 @@ export function App() {
             selectedNation={selectedNation}
             nationGroups={NATION_GROUPS}
             onNotify={showToast}
+            focusOnMount={initialParams.landingKind === 'calendar'}
           />
         </main>
 

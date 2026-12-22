@@ -6,7 +6,7 @@
   "cleanUrls": true,
   "rewrites": [
     {
-      "source": "/((?!_vercel/|feeds/|assets/|fonts/|icons/|sw\\.js$|manifest\\.webmanifest$|favicon\\.svg$|og-card\\.png$|.*\\.ics$).*)",
+      "source": "/((?!_vercel/|feeds/|assets/|fonts/|icons/|sw\\.js$|robots\\.txt$|sitemap\\.xml$|manifest\\.webmanifest$|favicon\\.svg$|og-card\\.png$|.*\\.ics$|(?:canada|czechia|finland|germany|latvia|norway|slovakia|sweden|switzerland|usa|calendar)$).*)",
       "destination": "/index.html"
     }
   ],
@@ -42,6 +42,40 @@
         {
           "key": "Service-Worker-Allowed",
           "value": "/"
+        }
+      ]
+    },
+    {
+      "source": "/robots.txt",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, must-revalidate"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    },
+    {
+      "source": "/sitemap.xml",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/xml; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, must-revalidate"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
         }
       ]
     },

@@ -13,6 +13,11 @@ interface SubscribeFeedsProps {
     teams: readonly { code: string; name: string }[];
   }[];
   onNotify: (message: string, tone?: 'success' | 'warning') => void;
+  /**
+   * Scroll this section into view and move focus to its heading once, on mount (the
+   * `/calendar` landing page). Focus is not trapped: Tab and scrolling continue normally.
+   */
+  focusOnMount?: boolean;
 }
 
 const FEED_DEFINITIONS = getStaticFeedDefinitions();
@@ -22,6 +27,7 @@ export function SubscribeFeeds({
   selectedNation,
   nationGroups,
   onNotify,
+  focusOnMount = false,
 }: SubscribeFeedsProps) {
   const [feedScope, setFeedScope] = useState<string>(() =>
     selectedNation ? selectedNation.toLowerCase() : 'all'
@@ -29,6 +35,27 @@ export function SubscribeFeeds({
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'fallback'>('idle');
   const copyTimerRef = useRef<number | null>(null);
   const urlInputRef = useRef<HTMLInputElement | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const focusOnMountRef = useRef<boolean>(focusOnMount);
+
+  useEffect(() => {
+    if (!focusOnMountRef.current) return;
+    // Wait two frames so sibling mount effects (e.g. the day strip centering its active tab)
+    // have settled before this section takes the viewport.
+    let innerId = 0;
+    const outerId = window.requestAnimationFrame(() => {
+      innerId = window.requestAnimationFrame(() => {
+        focusOnMountRef.current = false;
+        sectionRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+        headingRef.current?.focus({ preventScroll: true });
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(outerId);
+      window.cancelAnimationFrame(innerId);
+    };
+  }, []);
 
   useEffect(() => {
     setFeedScope(selectedNation ? selectedNation.toLowerCase() : 'all');
@@ -101,16 +128,23 @@ export function SubscribeFeeds({
 
   return (
     <section
+      ref={sectionRef}
       id="calendar-feeds"
       className="subscribe-section"
       data-testid="subscribe-section"
+      data-landing-focus={focusOnMount ? 'true' : undefined}
       aria-labelledby="subscribe-heading"
     >
       <div className="subscribe-header">
         <div className="subscribe-heading-group">
           <div className="subscribe-title-row">
             <Rss size={16} className="subscribe-title-icon" aria-hidden="true" />
-            <h2 id="subscribe-heading" className="subscribe-title">
+            <h2
+              ref={headingRef}
+              id="subscribe-heading"
+              className="subscribe-title"
+              tabIndex={-1}
+            >
               Subscribe to calendar feeds
             </h2>
           </div>

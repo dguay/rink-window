@@ -3260,6 +3260,7 @@ a {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  scroll-margin-top: 16px;
 }
 
 .subscribe-header {

@@ -23,7 +23,7 @@ Time-window-first schedule discovery rather than a static fixture table or live-
 - Used on desktop and mobile browsers during the holiday period (December 26, 2026 to January 5, 2027) across North American and European timezones, where late Edmonton/Red Deer puck drops frequently cross midnight into the visitor's next calendar day.
 - Integrates into visitors' existing calendar tools via RFC 5545 `.ics` downloads (single game, active window, team, or custom multi-team/stage builder), build-time static subscribable `.ics` / `webcal://` feeds, and one-tap Google Calendar and Outlook Web compose URLs.
 - Shared between friends, family, or watch-group members via query-parameter URLs (`tz`, `day`, `start`, `duration`, `team`, `clock`, `theme`), one-tap plain-text watch-plan clipboard snippets (with manual-copy fallback), and a high-contrast multi-day printable tournament schedule.
-- Deployed as a static, installable offline PWA to Vercel (`https://rink-window.vercel.app/`) with no server runtime, environment variables, or external API calls.
+- Deployed as a static, installable offline PWA to Vercel (`https://worldjuniors.vercel.app/`) with no server runtime, environment variables, or external API calls.
 
 ## Capabilities and Constraints
 
@@ -39,7 +39,8 @@ Time-window-first schedule discovery rather than a static fixture table or live-
 ## Brand Commitments
 
 - **Product name:** 2027 World Juniors.
-- **Canonical URL:** `https://rink-window.vercel.app/`.
+- **Canonical URL:** `https://worldjuniors.vercel.app/` (single source of truth: `SITE_ORIGIN` in `src/lib/site.ts`). The root app declares `<link rel="canonical" href="https://worldjuniors.vercel.app/" />`, so query-parameter share links consolidate onto the root URL; each clean-URL landing page (`/canada` ... `/usa`, `/calendar`) declares its own self-referencing canonical, and the build emits `/robots.txt` and `/sitemap.xml` on that origin.
+- **Search console setup (manual, after each new domain or deploy target):** Verify `https://worldjuniors.vercel.app` and submit `https://worldjuniors.vercel.app/sitemap.xml` in Google Search Console and Bing Webmaster Tools; optionally ping IndexNow. These dashboard steps are not automated by the repository.
 - **Voice:** Direct, utilitarian sports schedule copy; clear time and stage facts without filler, hype, or spoiler-prone commentary.
 - **Existing brand assets:** Custom SVG favicon (`public/favicon.svg`), Open Graph social preview image (`public/og-card.png`), and installable PWA manifest and PNG icon set (`public/manifest.webmanifest`, `public/icons/*`).
 - **Attribution:** Always credit the official IIHF 2027 World Junior Championship and Hockey Canada schedules with direct links (`TOURNAMENT_META` in `src/data/schedule.ts`).
@@ -48,7 +49,10 @@ Time-window-first schedule discovery rather than a static fixture table or live-
 
 - `src/data/schedule.ts`: Verified 29-game official 2027 IIHF World Junior Championship schedule with ISO-8601 UTC timestamps, venues, groups, rounds, and TBD playoff metadata.
 - `src/data/schedule.test.ts`, `src/lib/ics.test.ts`, `src/lib/feeds.test.ts`, `src/lib/share.test.ts`, and `src/lib/time.test.ts`: Automated Vitest verification covering all 29 games, RFC 5545 `.ics` generation and reminder options, static feeds, plain-text watch-group snippets, and full-IANA timezone/countdown/NOW-marker helpers.
-- `vite/staticPublishPlugin.ts` and `vercel.json`: Build-time static `.ics` feed and service worker generation with hosting headers and clean-URL rewrites.
+- `vite/staticPublishPlugin.ts` and `vercel.json`: Build-time static `.ics` feed, `robots.txt`, `sitemap.xml`, and service worker generation with hosting headers and clean-URL rewrites (crawler files bypass the SPA rewrite and the service worker).
+- `src/lib/site.ts` and `src/lib/seo.ts`: Canonical origin, search and social copy, and pure `robots.txt` / `sitemap.xml` generators (`src/lib/seo.test.ts` verifies them alongside `index.html` metadata and `vercel.json`).
+- `src/lib/prerender.ts`: Pure build-time generators for the crawlable, spoiler-free schedule overview injected into `#root` and the schema.org JSON-LD (`WebApplication`, tournament and 29 game `SportsEvent`s) injected into `<head>`; verified by `src/lib/prerender.test.ts` and by Playwright against the raw served HTML.
+- `src/lib/landingRoutes.ts` and `src/lib/landing.ts`: Data-derived clean-URL landing routes (one per nation plus `/calendar`) and their pure page generators (head metadata, scoped JSON-LD, crawlable matchup tables and feed links); verified by `src/lib/landing.test.ts` and Playwright.
 - `e2e/rink-window.spec.ts`: Playwright end-to-end verification suite covering searchable IANA timezone conversion, live countdown and `NOW` marker, dragging, magnetic snap, configurable reminders, custom calendar builder, Outlook links, import help, static feeds, offline PWA reload, watch-group snippets, print schedules, and responsive layouts.
 - `public/favicon.svg`, `public/og-card.png`, `public/manifest.webmanifest`, and `public/icons/*`: Shipped icon, Open Graph preview, and PWA install assets.
 - **Absences not to fabricate:** No TV or streaming broadcast channel listings, no ticket-purchase links or pricing, no live scores or standings feeds, no user testimonials, and no usage or traffic metrics.
