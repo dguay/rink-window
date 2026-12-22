@@ -704,7 +704,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     await clockBtn.click();
     await expect(clockBtn).toHaveAttribute('aria-pressed', 'true');
-    await expect(clockBtn).toHaveText('24h');
+    await expect(clockBtn.locator('[data-selected]')).toHaveText('24h');
     await expect(page).toHaveURL(/clock=24/);
     await expect(page.getByTestId('game-card-g01').locator('.game-puckdrop')).toHaveText('12:00');
     await expect(page.locator('.rink-axis-desktop')).toContainText('00:00');
@@ -1809,29 +1809,27 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     const nation = page.getByTestId('nation-select');
     const expectReminder = async (label: string) => {
       await toolsBtn.click();
-      await expect(page.getByTestId('reminder-tool')).toHaveText(`Reminder lead time${label}`);
+      await expect(page.getByTestId('export-feeds-btn')).toHaveText(`Export & Feeds${label}`);
       await page.keyboard.press('Escape');
     };
-    // The tool opens the dialog on its reminder choice, with the current value focused.
     const changeReminder = async (from: number, to: number) => {
-      await useTool(page, 'reminder-tool');
+      await useTool(page, 'export-feeds-btn');
       const current = page.getByTestId(`builder-reminder-${from}`);
       await expect(current).toHaveAttribute('aria-pressed', 'true');
-      await expect(current).toBeFocused();
       await page.getByTestId(`builder-reminder-${to}`).click();
       await page.keyboard.press('Escape');
       await expect(modal).toHaveCount(0);
       await expect(toolsBtn).toBeFocused();
     };
 
-    await expectReminder('15 min');
+    await expectReminder('15 min reminder');
 
     // Switch to 30m, reload, and verify persistence + VALARM in single, batch, and team exports
     await changeReminder(15, 30);
-    await expectReminder('30 min');
+    await expectReminder('30 min reminder');
 
     await page.reload();
-    await expectReminder('30 min');
+    await expectReminder('30 min reminder');
 
     const single30Promise = page.waitForEvent('download');
     await addIcs(page, 'g01');
@@ -1856,10 +1854,10 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     // Switch to None (0), reload, and verify VALARM is cleanly omitted in every download
     await changeReminder(30, 0);
-    await expectReminder('None');
+    await expectReminder('No reminder');
 
     await page.reload();
-    await expectReminder('None');
+    await expectReminder('No reminder');
 
     const singleNonePromise = page.waitForEvent('download');
     await addIcs(page, 'g01');
@@ -1893,7 +1891,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(custom60Events).toHaveLength(6); // Sweden's 4 games plus bronze and gold
     expect(custom60Events.every((ev) => ev.alarmTrigger === '-PT60M')).toBe(true);
     await page.keyboard.press('Escape');
-    await expectReminder('60 min');
+    await expectReminder('60 min reminder');
   });
 
   test('custom download deduplicates nations and stages, supports All 29 preset, traps keyboard focus, and restores focus on Escape', async ({
@@ -2294,7 +2292,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await combobox.fill('Europe/Stockholm');
     await page.keyboard.press('Enter');
     await expect(combobox).toHaveAttribute('data-value', 'Europe/Stockholm');
-    await expect(page.getByTestId('clock-toggle-btn')).toHaveText('24h');
+    await expect(page.getByTestId('clock-toggle-btn')).toHaveAttribute('aria-pressed', 'true');
 
     // Mobile 390px viewport opens cleanly with zero horizontal overflow
     await page.setViewportSize({ width: 390, height: 844 });
@@ -3263,20 +3261,20 @@ test.describe('ruled schedule ledger, menus and touch targets (#27)', () => {
     await page.getByTestId('tools-menu-btn').click();
     await expect(page.getByRole('menu', { name: 'Tools & export' })).toBeVisible();
     await expect(page.getByRole('menuitem')).toHaveText([
-      'Export & Feeds',
+      'Export & Feeds15 min reminder',
       /^Print schedule/,
-      'Reminder lead time15 min',
-      'Import help',
     ]);
+    await page.keyboard.press('Escape');
 
-    // Import help opens the dialog's own disclosure, already expanded.
-    await page.getByRole('menuitem', { name: 'Import help' }).click();
+    // The file toast's steps open the dialog's own disclosure, already expanded.
+    await addIcs(page, 'g01');
+    await page.getByTestId('toast-import-steps').click();
     const help = page.getByTestId('calendar-help');
     await expect(help).toHaveCount(1);
     await expect(help.getByRole('list')).toBeVisible();
     await expect(help.locator('summary')).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('tools-menu-btn')).toBeFocused();
+    await expect(page.getByTestId('add-btn-g01')).toBeFocused();
   });
 
   test('games are flat hairline rows that lead with puck drop and matchup, with one 44px action row at 390px', async ({
@@ -3325,7 +3323,7 @@ test.describe('ruled schedule ledger, menus and touch targets (#27)', () => {
 
     for (const [testId, name, count] of [
       ['add-btn-g01', 'Add to Calendar: Czechia vs Norway', 3],
-      ['tools-menu-btn', 'Tools & export', 4],
+      ['tools-menu-btn', 'Tools & export', 2],
     ] as const) {
       const trigger = page.getByTestId(testId);
       const menu = page.getByRole('menu', { name });
@@ -3526,7 +3524,7 @@ test.describe('ruled schedule ledger, menus and touch targets (#27)', () => {
     await check('skip link', 'skip-link');
 
     await page.getByTestId('tools-menu-btn').click();
-    await check('tools menu', 'import-help-tool');
+    await check('tools menu', 'export-feeds-btn');
     await page.keyboard.press('Escape');
     await page.getByTestId('add-btn-g01').click();
     await check('calendar menu', 'outlook-btn-g01');
@@ -3543,7 +3541,7 @@ test.describe('ruled schedule ledger, menus and touch targets (#27)', () => {
     await page.getByTestId('next-puck-btn').click();
     await check('undo', 'undo-snap-btn');
 
-    await useTool(page, 'import-help-tool');
+    await useTool(page, 'export-feeds-btn');
     await check('custom download', 'builder-clear-btn', 'builder-download-btn', 'builder-reminder-0');
     await page.getByRole('tab', { name: 'Live calendar feed' }).click();
     await check('live feed', 'feed-show-link-btn', 'feed-copy-btn');
@@ -3574,6 +3572,47 @@ test.describe('ruled schedule ledger, menus and touch targets (#27)', () => {
       );
     });
     expect(hits).toEqual([true, true]);
+  });
+
+  test('on phones the toast stays clear of the row just used, at either end of the screen', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&duration=1440&theme=light');
+    await page.evaluate(() => document.fonts.ready);
+    const toast = page.getByTestId('calendar-toast');
+
+    for (const [block, id] of [
+      ['end', 'g02'],
+      ['start', 'g03'],
+    ] as const) {
+      const row = page.getByTestId(`game-card-${id}`);
+      for (const act of [
+        () => addIcs(page, id),
+        // Safari leaves focus on the page when a button is clicked.
+        async () => {
+          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+          await page.getByTestId(`copy-game-btn-${id}`).evaluate((el) => {
+            el.addEventListener('mousedown', (e) => e.preventDefault(), { once: true });
+          });
+          await page.getByTestId(`copy-game-btn-${id}`).click();
+        },
+      ]) {
+        await row.evaluate((el, at) => el.scrollIntoView({ block: at, behavior: 'instant' }), block);
+        await act();
+        await expect(toast).toBeVisible();
+        await page.waitForTimeout(500); // the toast springs into place
+        const [rowBox, toastBox] = [(await row.boundingBox())!, (await toast.boundingBox())!];
+        expect(toastBox.y, id).toBeGreaterThanOrEqual(0);
+        expect(toastBox.y + toastBox.height, id).toBeLessThanOrEqual(844);
+        expect(
+          toastBox.y + toastBox.height <= rowBox.y || toastBox.y >= rowBox.y + rowBox.height,
+          `${id} at ${block}`
+        ).toBe(true);
+        await page.getByRole('button', { name: 'Dismiss notification' }).click();
+        await expect(toast).toHaveCount(0);
+      }
+    }
   });
 
   test('a single-game page is at most 1000px tall at 390x844 with its primary action in view', async ({
@@ -3933,7 +3972,7 @@ test.describe('clean-URL team and calendar landing pages (#21)', () => {
     await expect(page).toHaveURL(/\/sweden\?.*clock=24/);
     await page.reload();
     await expect(page.getByTestId('nation-select')).toHaveValue('SWE');
-    await expect(page.getByTestId('clock-toggle-btn')).toHaveText('24h');
+    await expect(page.getByTestId('clock-toggle-btn')).toHaveAttribute('aria-pressed', 'true');
 
     // Clearing the highlight lands on a working root URL that stays cleared after reload.
     await page.getByTestId('nation-clear-btn').click();

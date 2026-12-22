@@ -2,11 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   AlertTriangle,
-  Bell,
   CalendarPlus,
   CheckCircle2,
   ChevronDown,
-  CircleHelp,
   Moon,
   Printer,
   Sun,
@@ -18,7 +16,6 @@ import {
   DEFAULT_REMINDER_MINUTES,
   downloadMultiGameIcs,
   isValidReminderMinutes,
-  REMINDER_OPTIONS,
   type ReminderMinutes,
 } from './lib/ics';
 import {
@@ -63,6 +60,8 @@ interface ToastState {
   tone: ToastTone;
   /** Set for calendar files: offers `Import steps`, and names the control to return focus to. */
   fileOrigin?: Element | null;
+  /** Phones only: the screen edge away from the control just used, so its row stays in view. */
+  edge: 'top' | 'bottom';
 }
 
 interface SnapFeedbackState {
@@ -367,6 +366,8 @@ export function App() {
   const toastHoveredRef = useRef<boolean>(false);
   const toastFocusedRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
+  /** Where the last click landed: Safari does not focus a clicked button. */
+  const lastClickYRef = useRef<number>(0);
   const [fallbackSnippet, setFallbackSnippet] = useState<{ title: string; text: string } | null>(null);
   const fallbackTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -516,6 +517,14 @@ export function App() {
     return windowStartMin >= finalGame.localMinutesFromMidnight;
   }, [days, activeDay.dateKey, windowDurationMin, matchingGames, windowStartMin]);
 
+  useEffect(() => {
+    const rememberClick = (e: MouseEvent) => {
+      lastClickYRef.current = e.clientY;
+    };
+    window.addEventListener('click', rememberClick, true);
+    return () => window.removeEventListener('click', rememberClick, true);
+  }, []);
+
   const dismissToast = useCallback(() => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
@@ -532,7 +541,13 @@ export function App() {
       toastHoveredRef.current = false;
       toastFocusedRef.current = false;
       setToastPaused(false);
-      setToast({ message, tone, fileOrigin });
+      const focused = document.activeElement;
+      const usedAtY =
+        focused && focused !== document.body
+          ? focused.getBoundingClientRect().bottom
+          : lastClickYRef.current;
+      const edge = usedAtY > window.innerHeight / 2 ? 'top' : 'bottom';
+      setToast({ message, tone, fileOrigin, edge });
     },
     []
   );
@@ -1273,6 +1288,7 @@ export function App() {
       id: 'export',
       label: 'Export & Feeds',
       icon: CalendarPlus,
+      hint: reminderMinutes === 0 ? 'No reminder' : `${reminderMinutes} min reminder`,
       testId: 'export-feeds-btn',
       onSelect: () => setExportFeedsEntry('download'),
     },
@@ -1285,21 +1301,6 @@ export function App() {
         : `All ${GAMES.length} games`,
       testId: 'print-schedule-btn',
       onSelect: () => window.print(),
-    },
-    {
-      id: 'reminder',
-      label: 'Reminder lead time',
-      icon: Bell,
-      hint: REMINDER_OPTIONS.find((opt) => opt.value === reminderMinutes)?.label,
-      testId: 'reminder-tool',
-      onSelect: () => setExportFeedsEntry('reminder'),
-    },
-    {
-      id: 'help',
-      label: 'Import help',
-      icon: CircleHelp,
-      testId: 'import-help-tool',
-      onSelect: () => setExportFeedsEntry('help'),
     },
   ];
 
@@ -1392,7 +1393,15 @@ export function App() {
               aria-pressed={clockFormat === '24h'}
               onClick={handleToggleClockFormat}
             >
-              {clockFormat}
+              {(['12h', '24h'] as const).map((format) => (
+                <span
+                  key={format}
+                  className="clock-option"
+                  data-selected={clockFormat === format ? 'true' : undefined}
+                >
+                  {format}
+                </span>
+              ))}
             </button>
 
             <button
@@ -1679,7 +1688,7 @@ export function App() {
           )}
         </AnimatePresence>
 
-        <div className="toast-portal">
+        <div className="toast-portal" data-edge={toast?.edge}>
           <AnimatePresence>
             {toast && (
               <motion.div
@@ -1707,9 +1716,9 @@ export function App() {
                     syncToastPaused();
                   }
                 }}
-                initial={{ opacity: 0, y: 16, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 32 }}
               >
                 {toast.tone === 'warning' ? (

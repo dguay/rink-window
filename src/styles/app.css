@@ -199,7 +199,20 @@ a {
 
 .clock-btn {
   font-size: var(--text-sm);
-  font-weight: 700;
+  font-weight: 600;
+}
+
+/* Both choices show, with the current one filled like the window presets */
+.clock-option {
+  padding: 5px 6px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-secondary);
+  line-height: 1.15;
+}
+
+.clock-option[data-selected="true"] {
+  background: var(--border-ink);
+  color: var(--surface-deck);
 }
 
 /* Optically aligns the borderless icon with the right end of the header rule */
@@ -651,6 +664,10 @@ a {
   background: var(--accent-cobalt);
   width: 7px;
   height: 7px;
+}
+
+.day-dot + .day-tag {
+  margin-left: 3px;
 }
 
 .day-rest-label,
@@ -3278,7 +3295,7 @@ a {
   }
 
   .brand-lockup {
-    flex: 1 1 calc(100% - 100px);
+    flex: 1 1 calc(100% - 108px);
     gap: 9px;
   }
 
@@ -3362,23 +3379,29 @@ a {
     gap: 1px;
   }
 
+  /* Dots and a stage name share a line, so these days grow to fit both */
+  .day-chip:has(.day-dot + .day-tag) {
+    flex-basis: auto;
+    padding-inline: 8px;
+  }
+
   .day-chip + .day-chip::before {
     top: 8px;
     bottom: 8px;
   }
 
   .rink-deck {
-    padding: 8px 10px 3px;
-    gap: 4px;
+    padding: 12px 10px 4px;
+    gap: 6px;
   }
 
   .rink-deck-header {
-    gap: 6px;
+    gap: 10px;
   }
 
   .rink-window-readout {
     width: 100%;
-    gap: 3px;
+    gap: 4px;
   }
 
   .rink-heading {
@@ -3725,6 +3748,14 @@ a {
   }
 }
 
+/* The toast spans or crowds a phone screen, so it takes the edge away from the row just used */
+@media (max-width: 760px), (max-height: 500px) {
+  .toast-portal[data-edge="top"] {
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
+
 @media (max-width: 640px) {
   .puck-matchup-mini {
     display: inline-flex;
@@ -3761,6 +3792,24 @@ a {
 }
 
 @media (max-width: 375px) {
+  /* Makes room for both clock choices beside the full subtitle */
+  .brand-lockup {
+    flex-basis: calc(100% - 96px);
+    gap: 6px;
+  }
+
+  .brand-mark {
+    width: 30px;
+  }
+
+  .clock-option {
+    padding-inline: 4px;
+  }
+
+  .theme-btn {
+    margin-left: -4px;
+  }
+
   .puck-matchup-mini {
     padding: 0;
     font-weight: 600;
@@ -3768,6 +3817,10 @@ a {
 }
 
 @media (max-width: 359px) {
+  .clock-option {
+    padding-inline: 3px;
+  }
+
   .brand-mark,
   .live-countdown-matchup,
   .live-countdown-fits {

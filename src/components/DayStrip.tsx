@@ -228,12 +228,12 @@ export function DayStrip({
                     );
                   })
                 )}
+                {stageMarker && (
+                  <span className="day-tag" data-medal-day={isMedalDay ? 'true' : undefined}>
+                    {stageMarker}
+                  </span>
+                )}
               </span>
-              {stageMarker && (
-                <span className="day-tag" data-medal-day={isMedalDay ? 'true' : undefined}>
-                  {stageMarker}
-                </span>
-              )}
             </button>
           );
         })}
