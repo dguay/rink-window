@@ -8,7 +8,13 @@ import {
   type VenueInfo,
 } from '../data/schedule';
 import { getGameMatchupDisplay } from './matchup';
-import { buildCanonicalUrl, SITE_DESCRIPTION, SITE_ORIGIN, SITE_SOCIAL_TITLE } from './site';
+import {
+  buildCanonicalUrl,
+  SITE_DESCRIPTION,
+  SITE_OG_IMAGE_PATH,
+  SITE_ORIGIN,
+  SITE_SOCIAL_TITLE,
+} from './site';
 
 /**
  * Build-time pre-rendered, crawlable schedule content for `index.html`.
@@ -320,6 +326,15 @@ export function buildTeam(slot: TeamSlot, origin: string = SITE_ORIGIN): JsonLdN
   };
 }
 
+/** Official tournament organizer (`Organization`), shared across every `SportsEvent`. */
+export function buildOrganizer(): JsonLdNode {
+  return {
+    '@type': 'Organization',
+    name: TOURNAMENT_META.organizerName,
+    url: TOURNAMENT_META.organizerUrl,
+  };
+}
+
 /** e.g. `Group B Preliminary: Czechia vs Norway, 2027 World Juniors Game 1`. */
 export function buildGameEventName(game: TournamentGame): string {
   const matchup = describeMatchup(game);
@@ -327,7 +342,13 @@ export function buildGameEventName(game: TournamentGame): string {
   return `${withStage}, ${TOURNAMENT_META.shortName} Game ${game.gameNumber}`;
 }
 
-/** One schema.org `SportsEvent` for a single scheduled game. */
+/**
+ * One schema.org `SportsEvent` for a single scheduled game.
+ *
+ * Includes `image`, `organizer` and `performer` (mirroring the `SportsTeam` competitors) for
+ * Google's Event parser; `offers` is intentionally omitted because this schedule companion does
+ * not sell tickets and paid arena games must not be marked up with fabricated prices or `$0`.
+ */
 export function buildGameEvent(game: TournamentGame, origin: string = SITE_ORIGIN): JsonLdNode {
   const description = [
     `${game.stageLabel}, game ${game.gameNumber} of the ${TOURNAMENT_META.name}.`,
@@ -336,6 +357,8 @@ export function buildGameEvent(game: TournamentGame, origin: string = SITE_ORIGI
   ]
     .filter(Boolean)
     .join(' ');
+  const awayTeam = buildTeam(game.away, origin);
+  const homeTeam = buildTeam(game.home, origin);
 
   return {
     '@type': 'SportsEvent',
@@ -343,14 +366,17 @@ export function buildGameEvent(game: TournamentGame, origin: string = SITE_ORIGI
     name: buildGameEventName(game),
     description,
     sport: 'Ice hockey',
+    image: [buildCanonicalUrl(SITE_OG_IMAGE_PATH, origin)],
     startDate: game.utcStart,
     endDate: getGameEndUtc(game),
     duration: `PT${game.durationMinutes}M`,
     eventStatus: `${SCHEMA}/EventScheduled`,
     eventAttendanceMode: `${SCHEMA}/OfflineEventAttendanceMode`,
     location: buildPlace(game.venue, origin),
-    awayTeam: buildTeam(game.away, origin),
-    homeTeam: buildTeam(game.home, origin),
+    organizer: buildOrganizer(),
+    performer: [awayTeam, homeTeam],
+    awayTeam,
+    homeTeam,
     superEvent: { '@id': `${buildCanonicalUrl('/', origin)}${TOURNAMENT_ID_FRAGMENT}` },
   };
 }
@@ -371,6 +397,7 @@ export function buildTournamentEvent(options: StructuredDataOptions = {}): JsonL
   if (games.length === 0) throw new Error('Structured data requires at least one game');
   const nations = listParticipatingNations(games, options.teams ?? TEAMS);
   const venues = listVenues(options.venues ?? VENUES);
+  const competitors = nations.map(({ team }) => buildTeam(team, origin));
 
   const startTimes = games.map((g) => Date.parse(g.utcStart));
   const endTimes = games.map((g) => Date.parse(getGameEndUtc(g)));
@@ -384,12 +411,15 @@ export function buildTournamentEvent(options: StructuredDataOptions = {}): JsonL
     sport: 'Ice hockey',
     url: rootUrl,
     sameAs: TOURNAMENT_META.sourceUrl,
+    image: [buildCanonicalUrl(SITE_OG_IMAGE_PATH, origin)],
     startDate: toIsoUtc(new Date(Math.min(...startTimes))),
     endDate: toIsoUtc(new Date(Math.max(...endTimes))),
     eventStatus: `${SCHEMA}/EventScheduled`,
     eventAttendanceMode: `${SCHEMA}/OfflineEventAttendanceMode`,
     location: venues.map((venue) => buildPlace(venue, origin)),
-    competitor: nations.map(({ team }) => buildTeam(team, origin)),
+    organizer: buildOrganizer(),
+    competitor: competitors,
+    performer: competitors,
     subEvent: games.map((game) => ({ '@id': buildGameEventId(game, origin) })),
   };
 }

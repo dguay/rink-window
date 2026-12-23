@@ -3692,6 +3692,12 @@ test.describe('pre-rendered crawlable schedule and JSON-LD (#20)', () => {
     expect(nodes.filter((n) => n['@type'] === 'WebApplication')).toHaveLength(1);
     const tournament = nodes.find((n) => n['@id'] === 'https://worldjuniors.vercel.app/#tournament');
     expect(tournament?.['@type']).toBe('SportsEvent');
+    expect(tournament?.image).toEqual(['https://worldjuniors.vercel.app/og-card.png']);
+    expect(tournament?.organizer).toMatchObject({
+      '@type': 'Organization',
+      url: 'https://www.iihf.com/',
+    });
+    expect(tournament?.performer).toEqual(tournament?.competitor);
     const games = nodes.filter(
       (n) =>
         n['@type'] === 'SportsEvent' &&
@@ -3706,6 +3712,12 @@ test.describe('pre-rendered crawlable schedule and JSON-LD (#20)', () => {
       expect(Date.parse(String(event?.endDate)) - Date.parse(game.utcStart)).toBe(
         game.durationMinutes * 60_000
       );
+      expect(event?.image).toEqual(['https://worldjuniors.vercel.app/og-card.png']);
+      expect(event?.organizer).toMatchObject({
+        '@type': 'Organization',
+        url: 'https://www.iihf.com/',
+      });
+      expect(event?.performer).toEqual([event?.awayTeam, event?.homeTeam]);
     }
   });
 

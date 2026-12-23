@@ -79,6 +79,8 @@ export const TOURNAMENT_META = {
   sourceAttribution:
     'Schedule from the IIHF and Hockey Canada.',
   sourceUrl: 'https://www.iihf.com/en/events/2027/wm20',
+  organizerName: 'International Ice Hockey Federation (IIHF)',
+  organizerUrl: 'https://www.iihf.com/',
   hockeyCanadaUrl:
     'https://www.hockeycanada.ca/en-ca/team-canada/men/junior/2026-27/world-championship/stats/schedule',
 } as const;

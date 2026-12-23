@@ -19,7 +19,7 @@ import {
   PRERENDER_OVERVIEW_ID,
   serializeJsonLd,
 } from './prerender';
-import { SITE_ORIGIN, SITE_ROOT_URL } from './site';
+import { SITE_OG_IMAGE_PATH, SITE_OG_IMAGE_URL, SITE_ORIGIN, SITE_ROOT_URL } from './site';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const INDEX_HTML = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
@@ -107,6 +107,12 @@ describe('JSON-LD structured data', () => {
       endDate: '2027-01-06T04:00:00Z',
       eventStatus: 'https://schema.org/EventScheduled',
       eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+      image: [SITE_OG_IMAGE_URL],
+      organizer: {
+        '@type': 'Organization',
+        name: TOURNAMENT_META.organizerName,
+        url: TOURNAMENT_META.organizerUrl,
+      },
     });
     const places = t.location as Node[];
     expect(places.map((p) => p.name)).toEqual(['Rogers Place', 'Marchant Crane Centrium']);
@@ -116,7 +122,9 @@ describe('JSON-LD structured data', () => {
     }
     expect(places.map((p) => (p.address as Node).addressLocality)).toEqual(['Edmonton', 'Red Deer']);
     expect((t.competitor as Node[]).map((c) => c.name).sort()).toEqual([...NATION_NAMES].sort());
+    expect(t.performer).toEqual(t.competitor);
     expect((t.subEvent as Node[]).map((s) => s['@id'])).toEqual(GAMES.map((g) => buildGameEventId(g)));
+    expect(t.offers).toBeUndefined();
   });
 
   it('contains exactly 29 game SportsEvents whose start and end times match GAMES', () => {
@@ -136,6 +144,12 @@ describe('JSON-LD structured data', () => {
       expect(event!.endDate).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
       expect(event!.superEvent).toEqual({ '@id': `${SITE_ORIGIN}/#tournament` });
       expect(event!.name).toContain(`Game ${game.gameNumber}`);
+      expect(event!.image).toEqual([SITE_OG_IMAGE_URL]);
+      expect(event!.organizer).toEqual({
+        '@type': 'Organization',
+        name: TOURNAMENT_META.organizerName,
+        url: TOURNAMENT_META.organizerUrl,
+      });
       expect(event!.location).toMatchObject({
         '@type': 'Place',
         name: game.venue.arena,
@@ -154,21 +168,32 @@ describe('JSON-LD structured data', () => {
           expect(NATION_NAMES).toContain(team.name);
         }
       }
+      expect(event!.performer).toEqual([event!.awayTeam, event!.homeTeam]);
+      expect(event!.offers).toBeUndefined();
     }
   });
 
-  it('uses only canonical, schema.org, or official source URLs and invents no prices or images', () => {
+  it('uses only canonical, schema.org, or official IIHF URLs, real shipped images, and invents no ticket offers', () => {
+    expect(fs.existsSync(path.join(REPO_ROOT, 'public', SITE_OG_IMAGE_PATH.replace(/^\/+/, '')))).toBe(
+      true
+    );
     const urls = collectStrings(data).filter((s) => /^https?:\/\//.test(s));
     for (const url of urls) {
       const allowed =
         url.startsWith(`${SITE_ORIGIN}/`) ||
         url.startsWith('https://schema.org/') ||
         url === 'https://schema.org' ||
-        url === TOURNAMENT_META.sourceUrl;
+        url === TOURNAMENT_META.sourceUrl ||
+        url === TOURNAMENT_META.organizerUrl;
       expect(allowed, url).toBe(true);
     }
+    const sportsEvents = graph.filter((n) => n['@type'] === 'SportsEvent');
+    expect(sportsEvents).toHaveLength(30);
+    for (const event of sportsEvents) {
+      expect(event.image).toEqual([SITE_OG_IMAGE_URL]);
+      expect(event.offers).toBeUndefined();
+    }
     const json = JSON.stringify(data);
-    expect(json).not.toMatch(/"image"/);
     expect(json).not.toMatch(/"price":"(?!0")/);
     expect(json).not.toMatch(/rink-window\.vercel\.app/);
     expect(json).not.toContain('\u2014');
@@ -177,7 +202,10 @@ describe('JSON-LD structured data', () => {
 
   it('honours a custom origin for reuse on other pages', () => {
     const custom = graphOf(buildStructuredData({ origin: 'https://example.test/' }));
+    const tournament = custom.find((n) => n['@id'] === 'https://example.test/#tournament');
+    expect(tournament?.image).toEqual(['https://example.test/og-card.png']);
     expect(gameEvents(custom)[0]['@id']).toBe('https://example.test/#game-g01');
+    expect(gameEvents(custom)[0].image).toEqual(['https://example.test/og-card.png']);
   });
 
   it('serializes so that </script> and HTML comments can never break out of the script element', () => {
