@@ -9,8 +9,11 @@ export const SITE_ORIGIN = 'https://worldjuniors.vercel.app';
 /** Canonical root URL (with trailing slash), used for `<link rel="canonical">` and `og:url`. */
 export const SITE_ROOT_URL = `${SITE_ORIGIN}/`;
 
+/** Canonical Open Graph / Twitter card image path on `SITE_ORIGIN`. */
+export const SITE_OG_IMAGE_PATH = '/og-card.png';
+
 /** Absolute Open Graph / Twitter card image URL. */
-export const SITE_OG_IMAGE_URL = `${SITE_ORIGIN}/og-card.png`;
+export const SITE_OG_IMAGE_URL = `${SITE_ORIGIN}${SITE_OG_IMAGE_PATH}`;
 
 /**
  * Search and social copy. `index.html` hard-codes these values (so crawlers see them
