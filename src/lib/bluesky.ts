@@ -1,7 +1,10 @@
 import { GAMES, TOURNAMENT_META, type TournamentGame } from '../data/schedule';
 import { SITE_ORIGIN } from './site';
 
+export const BLUESKY_WINDOW_START_DATE = '2026-12-24';
+export const PICKS_PRE_TOURNAMENT_DATES = ['2026-12-24', '2026-12-25'] as const;
 export const TOURNAMENT_START_DATE = '2026-12-26';
+export const PRELIM_END_DATE = '2026-12-31';
 export const TOURNAMENT_END_DATE = '2027-01-05';
 export const BLUESKY_MAX_GRAPHEMES = 300;
 export const BLUESKY_HASHTAGS = ['WorldJuniors', 'HockeySky'] as const;
@@ -56,9 +59,13 @@ export interface BlueskyPostRecord {
   createdAt: string;
 }
 
+export type BlueskyPostKind = 'picks-preview' | 'game-day';
+
 export interface BlueskyDailyPost {
+  kind: BlueskyPostKind;
   arenaDate: string;
-  scheduleUrl: string;
+  scheduleUrl: string | null;
+  picksUrl: string | null;
   games: readonly TournamentGame[];
   text: string;
   graphemeCount: number;
@@ -128,31 +135,51 @@ export function utf8ByteOffset(text: string, charIndex: number): number {
   return utf8Encoder.encode(text.slice(0, charIndex)).byteLength;
 }
 
+function findWholeTokenCharStart(text: string, token: string): number {
+  let fromIndex = 0;
+  while (fromIndex <= text.length - token.length) {
+    const idx = text.indexOf(token, fromIndex);
+    if (idx === -1) return -1;
+    const before = idx === 0 ? '' : text[idx - 1];
+    const after = idx + token.length >= text.length ? '' : text[idx + token.length];
+    const beforeOk = before === '' || /\s/.test(before);
+    const afterOk = after === '' || /\s/.test(after);
+    if (beforeOk && afterOk) {
+      return idx;
+    }
+    fromIndex = idx + 1;
+  }
+  return -1;
+}
+
 export function computeBlueskyFacets(
   text: string,
-  scheduleUrl: string,
+  links: string | readonly string[],
   hashtags: readonly string[] = BLUESKY_HASHTAGS
 ): BlueskyFacet[] {
   const facets: BlueskyFacet[] = [];
+  const linkList = typeof links === 'string' ? [links] : links;
 
-  const urlCharStart = text.indexOf(scheduleUrl);
-  if (urlCharStart !== -1) {
-    const byteStart = utf8ByteOffset(text, urlCharStart);
-    const byteEnd = byteStart + utf8Encoder.encode(scheduleUrl).byteLength;
-    facets.push({
-      index: { byteStart, byteEnd },
-      features: [
-        {
-          $type: 'app.bsky.richtext.facet#link',
-          uri: scheduleUrl,
-        },
-      ],
-    });
+  for (const url of linkList) {
+    const urlCharStart = findWholeTokenCharStart(text, url);
+    if (urlCharStart !== -1) {
+      const byteStart = utf8ByteOffset(text, urlCharStart);
+      const byteEnd = byteStart + utf8Encoder.encode(url).byteLength;
+      facets.push({
+        index: { byteStart, byteEnd },
+        features: [
+          {
+            $type: 'app.bsky.richtext.facet#link',
+            uri: url,
+          },
+        ],
+      });
+    }
   }
 
   for (const tag of hashtags) {
     const token = `#${tag}`;
-    const tagCharStart = text.indexOf(token);
+    const tagCharStart = findWholeTokenCharStart(text, token);
     if (tagCharStart !== -1) {
       const byteStart = utf8ByteOffset(text, tagCharStart);
       const byteEnd = byteStart + utf8Encoder.encode(token).byteLength;
@@ -229,15 +256,95 @@ export function buildDayScheduleUrl(arenaDate: string, origin: string = SITE_ORI
   return `${cleanOrigin}/?day=${arenaDate}`;
 }
 
+export function buildHomeScheduleUrl(origin: string = SITE_ORIGIN): string {
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  return `${cleanOrigin}/`;
+}
+
+export function buildPicksUrl(origin: string = SITE_ORIGIN): string {
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  return `${cleanOrigin}/picks`;
+}
+
+function isPicksPreviewDate(arenaDate: string): arenaDate is (typeof PICKS_PRE_TOURNAMENT_DATES)[number] {
+  return (PICKS_PRE_TOURNAMENT_DATES as readonly string[]).includes(arenaDate);
+}
+
+function formatPicksPreviewPost(
+  arenaDate: (typeof PICKS_PRE_TOURNAMENT_DATES)[number],
+  origin: string
+): BlueskyDailyPost {
+  const picksUrl = buildPicksUrl(origin);
+  const hashtagLine = BLUESKY_HASHTAGS.map((tag) => `#${tag}`).join(' ');
+
+  let scheduleUrl: string | null = null;
+  let links: string[];
+  let lines: string[];
+
+  if (arenaDate === '2026-12-24') {
+    links = [picksUrl];
+    lines = [
+      `${TOURNAMENT_META.shortName} starts Dec 26 in Edmonton and Red Deer.`,
+      '',
+      'Make your picks in 17 taps: order both groups, pick every playoff game, and share a picture or link to compare with friends. No account needed.',
+      '',
+      picksUrl,
+      hashtagLine,
+    ];
+  } else {
+    scheduleUrl = buildHomeScheduleUrl(origin);
+    links = [picksUrl, scheduleUrl];
+    lines = [
+      `${TOURNAMENT_META.shortName} starts tomorrow (Dec 26). Make your bracket picks before puck drop and send a link for friends to compare side by side.`,
+      '',
+      `Picks: ${picksUrl}`,
+      `Schedule: ${scheduleUrl}`,
+      hashtagLine,
+    ];
+  }
+
+  const text = lines.join('\n');
+  const graphemeCount = countGraphemes(text);
+  if (graphemeCount > BLUESKY_MAX_GRAPHEMES) {
+    throw new Error(
+      `Generated Bluesky post for ${arenaDate} exceeds ${BLUESKY_MAX_GRAPHEMES} graphemes (${graphemeCount}).`
+    );
+  }
+
+  return {
+    kind: 'picks-preview',
+    arenaDate,
+    scheduleUrl,
+    picksUrl,
+    games: [],
+    text,
+    graphemeCount,
+    facets: computeBlueskyFacets(text, links, BLUESKY_HASHTAGS),
+  };
+}
+
 /**
- * Deterministically builds the spoiler-free Bluesky game-day post for an arena date (`YYYY-MM-DD`).
- * Returns `null` on rest days (Jan 1 and Jan 3), dates outside Dec 26, 2026 to Jan 5, 2027,
+ * Deterministically builds the spoiler-free Bluesky post for an arena date (`YYYY-MM-DD`):
+ * - Dec 24 and Dec 25: pre-tournament `/picks` posts ahead of Boxing Day puck drop.
+ * - Dec 26 to Dec 31: preliminary game-day slates with both the schedule link and `/picks`.
+ * - Jan 2, Jan 4, Jan 5: playoff game-day slates with the schedule link.
+ * Returns `null` on rest days (Jan 1 and Jan 3), dates outside Dec 24, 2026 to Jan 5, 2027,
  * or invalid date strings.
  */
 export function formatBlueskyDailyPost(
   arenaDate: string,
   options: FormatBlueskyDailyPostOptions = {}
 ): BlueskyDailyPost | null {
+  if (!isValidIsoDate(arenaDate)) {
+    return null;
+  }
+
+  const origin = options.origin ?? SITE_ORIGIN;
+
+  if (isPicksPreviewDate(arenaDate)) {
+    return formatPicksPreviewPost(arenaDate, origin);
+  }
+
   if (!isWithinTournamentWindow(arenaDate)) {
     return null;
   }
@@ -251,12 +358,15 @@ export function formatBlueskyDailyPost(
     return null;
   }
 
-  const scheduleUrl = buildDayScheduleUrl(arenaDate, options.origin ?? SITE_ORIGIN);
+  const scheduleUrl = buildDayScheduleUrl(arenaDate, origin);
+  const includePicksLink = arenaDate <= PRELIM_END_DATE;
+  const picksUrl = includePicksLink ? buildPicksUrl(origin) : null;
   const header = `${TOURNAMENT_META.shortName}, ${formatArenaDateShort(arenaDate)} (MDT)`;
   const gameLines = dayGames.map(formatGameLine);
   const hashtagLine = BLUESKY_HASHTAGS.map((tag) => `#${tag}`).join(' ');
 
-  const text = [header, ...gameLines, '', scheduleUrl, hashtagLine].join('\n');
+  const linkLines = picksUrl ? [scheduleUrl, `Picks: ${picksUrl}`] : [scheduleUrl];
+  const text = [header, ...gameLines, '', ...linkLines, hashtagLine].join('\n');
   const graphemeCount = countGraphemes(text);
 
   if (graphemeCount > BLUESKY_MAX_GRAPHEMES) {
@@ -265,11 +375,14 @@ export function formatBlueskyDailyPost(
     );
   }
 
-  const facets = computeBlueskyFacets(text, scheduleUrl, BLUESKY_HASHTAGS);
+  const links = picksUrl ? [scheduleUrl, picksUrl] : [scheduleUrl];
+  const facets = computeBlueskyFacets(text, links, BLUESKY_HASHTAGS);
 
   return {
+    kind: 'game-day',
     arenaDate,
     scheduleUrl,
+    picksUrl,
     games: dayGames,
     text,
     graphemeCount,
@@ -502,17 +615,20 @@ export async function runBlueskyDailyCli(options: RunBlueskyCliOptions): Promise
   if (!post) {
     const reason = isWithinTournamentWindow(arenaDate)
       ? 'rest day with no scheduled games'
-      : `outside the ${TOURNAMENT_META.shortName} window (${TOURNAMENT_START_DATE} to ${TOURNAMENT_END_DATE})`;
+      : `outside the ${TOURNAMENT_META.shortName} posting window (${BLUESKY_WINDOW_START_DATE} to ${TOURNAMENT_END_DATE})`;
     stdout(`Skipping Bluesky post for ${arenaDate}: ${reason}.`);
     return 0;
   }
 
   const record = buildBlueskyPostRecord(post, now);
+  const postLabel = post.kind === 'picks-preview' ? 'picks preview post' : 'game-day post';
 
   if (parsed.dryRun) {
-    stdout(
-      `[dry-run] Bluesky game-day post for ${post.arenaDate} (${post.games.length} ${post.games.length === 1 ? 'game' : 'games'}, ${post.graphemeCount}/${BLUESKY_MAX_GRAPHEMES} graphemes):`
-    );
+    const summaryPrefix =
+      post.kind === 'picks-preview'
+        ? `[dry-run] Bluesky ${postLabel} for ${post.arenaDate} (${post.graphemeCount}/${BLUESKY_MAX_GRAPHEMES} graphemes):`
+        : `[dry-run] Bluesky ${postLabel} for ${post.arenaDate} (${post.games.length} ${post.games.length === 1 ? 'game' : 'games'}, ${post.graphemeCount}/${BLUESKY_MAX_GRAPHEMES} graphemes):`;
+    stdout(summaryPrefix);
     stdout('');
     stdout(post.text);
     stdout('');
@@ -556,7 +672,7 @@ export async function runBlueskyDailyCli(options: RunBlueskyCliOptions): Promise
       fetchImpl: options.fetchImpl,
     });
     stdout(
-      `Published Bluesky game-day post for ${post.arenaDate} (${post.graphemeCount}/${BLUESKY_MAX_GRAPHEMES} graphemes): ${result.uri}`
+      `Published Bluesky ${postLabel} for ${post.arenaDate} (${post.graphemeCount}/${BLUESKY_MAX_GRAPHEMES} graphemes): ${result.uri}`
     );
     return 0;
   } catch (error) {
