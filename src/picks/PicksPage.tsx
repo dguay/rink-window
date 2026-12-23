@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Moon, RotateCcw, Sun, Undo2 } from 'lucide-react';
+import { BrandMark } from '../components/BrandMark';
 import './picks.css';
 import { comparisonHeadline } from './components/Comparison';
 import { Picture, usePicture } from './components/Picture';
@@ -63,9 +64,20 @@ export default function PicksPage() {
   return (
     <div className="picks-page" data-picking={isPicking}>
       <header className="picks-bar">
-        <a className="picks-back" href="/" aria-label="Back to the schedule" data-testid="back">
-          <ArrowLeft size={20} aria-hidden="true" />
-          <span>Schedule</span>
+        <a
+          className="picks-brand"
+          href="/"
+          aria-label="2027 World Juniors, back to the schedule"
+          data-testid="back"
+        >
+          <BrandMark className="picks-brand-mark" />
+          <span className="picks-brand-copy">
+            <span className="picks-brand-title">2027 World Juniors</span>
+            <span className="picks-brand-back">
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span>Schedule</span>
+            </span>
+          </span>
         </a>
         <div className="picks-heading">
           <h1 ref={titleRef} tabIndex={-1} data-testid="picks-title">
