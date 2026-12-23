@@ -1,0 +1,59 @@
+name: Daily Bluesky Game-Day Schedule
+
+on:
+  schedule:
+    # 14:00 UTC (9:00 AM EST / 8:00 AM MDT) daily during the 2027 World Juniors window
+    - cron: '0 14 26-31 12 *'
+    - cron: '0 14 1-5 1 *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Arena date (YYYY-MM-DD in America/Edmonton). Leave empty for today.'
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        description: 'Preview post text and AT Protocol facets without publishing'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bluesky-daily-schedule
+  cancel-in-progress: false
+
+jobs:
+  post-daily-schedule:
+    name: Post game-day schedule to Bluesky
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run daily Bluesky poster
+        env:
+          BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+          INPUT_DATE: ${{ inputs.date }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=()
+          if [ -n "${INPUT_DATE:-}" ]; then
+            args+=(--date "$INPUT_DATE")
+          fi
+          if [ "${INPUT_DRY_RUN:-}" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          node scripts/post-bluesky-daily.mjs "${args[@]}"
