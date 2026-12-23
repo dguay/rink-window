@@ -149,8 +149,8 @@ describe('picks code', () => {
   });
 
   it('puts a cleaned name in the link and leaves it out when empty', () => {
-    expect(buildPicksUrl('https://x.test', DONE, ' Zoé  & Co ')).toBe('https://x.test/play?p=2etgdm&by=Zo%C3%A9%20%26%20Co');
-    expect(buildPicksUrl('https://x.test', DONE, '   ')).toBe('https://x.test/play?p=2etgdm');
+    expect(buildPicksUrl('https://x.test', DONE, ' Zoé  & Co ')).toBe('https://x.test/picks?p=2etgdm&by=Zo%C3%A9%20%26%20Co');
+    expect(buildPicksUrl('https://x.test', DONE, '   ')).toBe('https://x.test/picks?p=2etgdm');
     expect(cleanName('A\u202Eb\u0000c\nd')).toBe('Abcd');
     expect([...cleanName('x'.repeat(40))]).toHaveLength(16);
   });
@@ -217,7 +217,7 @@ describe('look', () => {
   });
 
   it('takes every font size from the type scale', () => {
-    const css = readFileSync(new URL('./play.css', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('./picks.css', import.meta.url), 'utf8');
     for (const [, value] of css.matchAll(/font-size:\s*([^;]+);/g)) expect(value).toMatch(/var\(--text-/);
   });
 });

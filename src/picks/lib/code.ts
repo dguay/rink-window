@@ -12,7 +12,7 @@ import {
 
 /**
  * Finished picks as a six-letter code, so the whole prediction fits in a short link:
- * `/play?p=<code>&by=<name>`. Two group orders (5! each) and nine picks fit in 23 bits; the last
+ * `/picks?p=<code>&by=<name>`. Two group orders (5! each) and nine picks fit in 23 bits; the last
  * letter is a checksum, so a mistyped or edited code opens as no picks instead of wrong ones.
  */
 export const PICKS_PARAM = 'p';
@@ -102,7 +102,7 @@ export function cleanName(raw: string): string {
 
 export function buildPicksUrl(origin: string, picks: Picks, name: string): string {
   const by = cleanName(name);
-  return `${origin}/play?${PICKS_PARAM}=${encodePicks(picks)}${by ? `&${NAME_PARAM}=${encodeURIComponent(by)}` : ''}`;
+  return `${origin}/picks?${PICKS_PARAM}=${encodePicks(picks)}${by ? `&${NAME_PARAM}=${encodeURIComponent(by)}` : ''}`;
 }
 
 export const PICKS_STORAGE_KEY = 'rink-window-picks';

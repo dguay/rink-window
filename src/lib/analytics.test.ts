@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { withoutSharedPicks } from './analytics';
 import {
   buildServiceWorkerSource,
   VERCEL_INSIGHTS_SCRIPT_PATH,
@@ -103,6 +104,13 @@ function loadServiceWorker(precacheUrls: readonly string[]) {
 }
 
 describe('cookie-free Vercel Web Analytics wiring', () => {
+  it('reports a shared picks link as the page alone, without the picks or the name', () => {
+    const event = { type: 'pageview' as const, url: `${ORIGIN}/picks?p=2etgdm&by=Sam` };
+    expect(withoutSharedPicks(event)).toEqual({ type: 'pageview', url: `${ORIGIN}/picks` });
+    const other = { type: 'pageview' as const, url: `${ORIGIN}/canada?day=2026-12-26` };
+    expect(withoutSharedPicks(other)).toEqual(other);
+  });
+
   it('excludes /_vercel/* from the SPA catch-all rewrite so analytics scripts and beacons reach Vercel', () => {
     const config = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'vercel.json'), 'utf8')) as {
       rewrites: { source: string; destination: string }[];

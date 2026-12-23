@@ -163,7 +163,7 @@ a {
 /* Borderless utility controls: no frame at rest, a quiet surface on hover and while open */
 .tz-picker,
 .nation-picker,
-.play-link,
+.picks-link,
 .clock-btn,
 .theme-btn {
   position: relative;
@@ -181,14 +181,14 @@ a {
 @media (hover: hover) {
   .tz-picker:hover,
   .nation-picker:hover,
-  .play-link:hover,
+  .picks-link:hover,
   .clock-btn:hover,
   .theme-btn:hover {
     background: var(--surface-control);
   }
 }
 
-.play-link {
+.picks-link {
   gap: 6px;
   padding: 0 8px;
   font-size: var(--text-sm);
@@ -197,7 +197,7 @@ a {
   text-decoration: none;
 }
 
-.play-link svg {
+.picks-link svg {
   color: var(--accent-cobalt);
 }
 
@@ -3355,14 +3355,14 @@ a {
   }
 
   /* Text alone here: row 2 holds the timezone, the team and this link without truncating */
-  .play-link {
+  .picks-link {
     order: 1;
     justify-content: center;
     margin-right: -8px;
     color: var(--accent-cobalt);
   }
 
-  .play-link svg,
+  .picks-link svg,
   .topbar-controls:has(.nation-picker[data-active="true"]) .tz-globe {
     display: none;
   }

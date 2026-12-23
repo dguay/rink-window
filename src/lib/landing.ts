@@ -5,16 +5,16 @@ import {
   getStaticFeedDefinitions,
   type StaticFeedDefinition,
 } from './feeds';
-import { PLAY_COPY } from '../play/copy';
+import { PICKS_COPY } from '../picks/copy';
 import {
   getCalendarLandingRoute,
-  getPlayLandingRoute,
+  getPicksLandingRoute,
   listLandingRoutes,
   listNationLandingRoutes,
   type CalendarLandingRoute,
   type LandingRoute,
   type NationLandingRoute,
-  type PlayLandingRoute,
+  type PicksLandingRoute,
 } from './landingRoutes';
 import {
   ARENA_TIME_ZONE_LABEL,
@@ -37,7 +37,7 @@ import { buildCanonicalUrl, SITE_ORIGIN } from './site';
 
 /**
  * Build-time clean-URL landing pages: one per participating nation (`/canada`, `/usa`, ...) plus
- * `/calendar` and `/play`. Each page is the final `index.html` (same hashed bundle) with its own head
+ * `/calendar` and `/picks`. Each page is the final `index.html` (same hashed bundle) with its own head
  * metadata, a scoped JSON-LD `@graph`, and a crawlable, spoiler-free overview inside `#root`
  * that React replaces on mount, exactly like the root page from `prerender.ts`.
  *
@@ -58,7 +58,7 @@ export interface LandingPage {
   /** Absolute canonical URL without trailing slash, e.g. `https://worldjuniors.vercel.app/canada`. */
   canonicalUrl: string;
   meta: LandingPageMeta;
-  /** The feed this page offers (the nation's feed, or the all-games feed for `/calendar` and `/play`). */
+  /** The feed this page offers (the nation's feed, or the all-games feed for `/calendar` and `/picks`). */
   feed: StaticFeedDefinition;
   /** Games described by the page's table and JSON-LD. */
   games: readonly TournamentGame[];
@@ -131,7 +131,7 @@ export function buildLandingNavLinks(options: { excludePath?: string; includeHom
           ? `${route.team.name} schedule and calendar`
           : route.kind === 'calendar'
             ? 'Calendar feeds for every team'
-            : PLAY_COPY.navLabel,
+            : PICKS_COPY.navLabel,
     }));
   if (options.includeHome) {
     links.push({ href: '/', label: `Full ${TOURNAMENT_META.shortName} schedule` });
@@ -424,16 +424,16 @@ export function buildCalendarLandingPage(
 }
 
 // ---------------------------------------------------------------------------
-// Play page
+// Picks page
 // ---------------------------------------------------------------------------
 
-export function buildPlayOverviewHtml(route: PlayLandingRoute = getPlayLandingRoute()): string {
+export function buildPicksOverviewHtml(route: PicksLandingRoute = getPicksLandingRoute()): string {
   return [
-    ...openSection(PLAY_COPY.heading),
-    `<p>${escapeHtml(PLAY_COPY.intro)}</p>`,
-    '<h2>How to play</h2>',
+    ...openSection(PICKS_COPY.heading),
+    `<p>${escapeHtml(PICKS_COPY.intro)}</p>`,
+    '<h2>How it works</h2>',
     '<ol>',
-    ...PLAY_COPY.howTo.map((step) => `<li>${escapeHtml(step)}</li>`),
+    ...PICKS_COPY.howTo.map((step) => `<li>${escapeHtml(step)}</li>`),
     '</ol>',
     '<h2>The groups</h2>',
     '<ul>',
@@ -453,8 +453,8 @@ export function buildPlayOverviewHtml(route: PlayLandingRoute = getPlayLandingRo
   ].join('\n');
 }
 
-export function buildPlayStructuredData(
-  route: PlayLandingRoute,
+export function buildPicksStructuredData(
+  route: PicksLandingRoute,
   meta: LandingPageMeta,
   origin: string = SITE_ORIGIN
 ): JsonLdNode {
@@ -468,11 +468,11 @@ export function buildPlayStructuredData(
   };
 }
 
-export function buildPlayLandingPage(
-  route: PlayLandingRoute = getPlayLandingRoute(),
+export function buildPicksLandingPage(
+  route: PicksLandingRoute = getPicksLandingRoute(),
   origin: string = SITE_ORIGIN
 ): LandingPage {
-  const { title, description, socialTitle, socialDescription } = PLAY_COPY;
+  const { title, description, socialTitle, socialDescription } = PICKS_COPY;
   const meta: LandingPageMeta = { title, description, socialTitle, socialDescription };
   return {
     route,
@@ -480,8 +480,8 @@ export function buildPlayLandingPage(
     meta,
     feed: getAllGamesFeed(),
     games: sortGames(GAMES),
-    overviewHtml: buildPlayOverviewHtml(route),
-    structuredData: buildPlayStructuredData(route, meta, origin),
+    overviewHtml: buildPicksOverviewHtml(route),
+    structuredData: buildPicksStructuredData(route, meta, origin),
   };
 }
 
@@ -494,7 +494,7 @@ export function buildLandingPages(origin: string = SITE_ORIGIN): LandingPage[] {
     if (route.kind === 'nation') return buildNationLandingPage(route, origin);
     return route.kind === 'calendar'
       ? buildCalendarLandingPage(route, origin)
-      : buildPlayLandingPage(route, origin);
+      : buildPicksLandingPage(route, origin);
   });
 }
 

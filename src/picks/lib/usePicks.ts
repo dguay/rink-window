@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { NO_PICKS, type Picks } from './bracket';
+import { NO_PICKS, undo, type Picks } from './bracket';
 import {
   cleanName,
   decodePicks,
@@ -39,6 +39,8 @@ function readFriend(own: SavedPicks): FriendPicks | null {
 export function usePicks() {
   const [saved, setSaved] = useState(load);
   const [friend] = useState(() => readFriend(saved));
+  /** Picks just reset, kept until the next pick so one tap brings them back. */
+  const [cleared, setCleared] = useState<Picks | null>(null);
   const isFirstRender = useRef(true);
 
   useEffect(() => {
@@ -54,8 +56,10 @@ export function usePicks() {
   }, [saved]);
 
   const setPicks = useCallback(
-    (change: (previous: Picks) => Picks) =>
-      setSaved((previous) => ({ ...previous, picks: change(previous.picks) })),
+    (change: (previous: Picks) => Picks) => {
+      setCleared(null);
+      setSaved((previous) => ({ ...previous, picks: change(previous.picks) }));
+    },
     []
   );
   const setName = useCallback(
@@ -63,15 +67,20 @@ export function usePicks() {
       setSaved((previous) => ({ ...previous, name: [...name].slice(0, MAX_NAME_LENGTH).join('') })),
     []
   );
-  const startOver = useCallback(() => setPicks(() => NO_PICKS), [setPicks]);
+  const { picks } = saved;
+  const reset = useCallback(() => {
+    setPicks(() => NO_PICKS);
+    setCleared(picks);
+  }, [picks, setPicks]);
+  const undoLast = useCallback(() => setPicks((previous) => cleared ?? undo(previous)), [cleared, setPicks]);
 
-  return { picks: saved.picks, name: saved.name, friend, setPicks, setName, startOver };
+  return { picks, name: saved.name, friend, wasReset: cleared !== null, setPicks, setName, reset, undoLast };
 }
 
-export type PlayTheme = 'light' | 'dark';
+export type PicksTheme = 'light' | 'dark';
 
-export function useTheme(): [PlayTheme, () => void] {
-  const [theme, setTheme] = useState<PlayTheme>(() =>
+export function useTheme(): [PicksTheme, () => void] {
+  const [theme, setTheme] = useState<PicksTheme>(() =>
     document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'
   );
   const toggle = useCallback(() => {

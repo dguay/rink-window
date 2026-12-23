@@ -7,11 +7,10 @@ interface CopyButtonProps {
   getText: () => string;
   testId: string;
   icon?: ReactNode;
-  isPrimary?: boolean;
 }
 
 /** Copies text; when the browser refuses, shows the text selected and ready to copy by hand. */
-export function CopyButton({ label, getText, testId, icon, isPrimary = false }: CopyButtonProps) {
+export function CopyButton({ label, getText, testId, icon }: CopyButtonProps) {
   const [state, setState] = useState<{ kind: 'idle' | 'copied' } | { kind: 'manual'; text: string }>({
     kind: 'idle',
   });
@@ -35,8 +34,7 @@ export function CopyButton({ label, getText, testId, icon, isPrimary = false }: 
     <>
       <button
         type="button"
-        className="play-btn"
-        data-primary={isPrimary}
+        className="picks-btn"
         data-testid={testId}
         onClick={copy}
       >
@@ -47,7 +45,7 @@ export function CopyButton({ label, getText, testId, icon, isPrimary = false }: 
         {state.kind === 'copied' ? 'Copied to the clipboard' : ''}
       </span>
       {state.kind === 'manual' && (
-        <div className="play-manual-copy" data-testid={`${testId}-manual`}>
+        <div className="picks-manual-copy" data-testid={`${testId}-manual`}>
           <p id={hintId}>Your browser blocked copying. Select this text and copy it.</p>
           <textarea
             ref={areaRef}
@@ -57,7 +55,7 @@ export function CopyButton({ label, getText, testId, icon, isPrimary = false }: 
             value={state.text}
             onFocus={(event) => event.currentTarget.select()}
           />
-          <button type="button" className="play-btn" onClick={() => setState({ kind: 'idle' })}>
+          <button type="button" className="picks-btn" onClick={() => setState({ kind: 'idle' })}>
             Close
           </button>
         </div>

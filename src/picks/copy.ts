@@ -2,7 +2,7 @@
  * Every word search engines, link previews and the no-JS page need about the picks page. Kept free
  * of React so the build plugin can import it. Limits: title 65, description 165 characters.
  */
-export const PLAY_COPY = {
+export const PICKS_COPY = {
   /** The page's name; it must appear in the title and social title. */
   name: 'My Picks',
   title: 'My Picks: Predict the 2027 World Juniors, Then Share',

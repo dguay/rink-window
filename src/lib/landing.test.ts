@@ -31,7 +31,7 @@ import {
   PRERENDER_OVERVIEW_ID,
   PRERENDER_STYLE,
 } from './prerender';
-import { PLAY_COPY } from '../play/copy';
+import { PICKS_COPY } from '../picks/copy';
 import { buildSeoStaticFiles, buildSitemapXml, SITEMAP_SITE_PATHS } from './seo';
 import { SITE_OG_IMAGE_URL, SITE_ORIGIN, SITE_ROOT_URL } from './site';
 
@@ -132,9 +132,9 @@ describe('landing route slugs', () => {
     }
   });
 
-  it('lists the 10 nations plus /calendar and /play, and slugifies names deterministically', () => {
-    expect(LANDING_PAGE_PATHS).toEqual([...EXPECTED_NATION_SLUGS.map((s) => `/${s}`), '/calendar', '/play']);
-    expect(listLandingRoutes().map((r) => r.kind)).toEqual([...Array(10).fill('nation'), 'calendar', 'play']);
+  it('lists the 10 nations plus /calendar and /picks, and slugifies names deterministically', () => {
+    expect(LANDING_PAGE_PATHS).toEqual([...EXPECTED_NATION_SLUGS.map((s) => `/${s}`), '/calendar', '/picks']);
+    expect(listLandingRoutes().map((r) => r.kind)).toEqual([...Array(10).fill('nation'), 'calendar', 'picks']);
     expect(CALENDAR_LANDING_PATH).toBe('/calendar');
     expect(slugify('United States')).toBe('united-states');
     expect(slugify('Côte d’Ivoire')).toBe('cote-d-ivoire');
@@ -204,7 +204,7 @@ describe('landing page head metadata', () => {
       const title = titleOf(head);
       const [description] = metaContents(head, 'name', 'description');
       expect(metaContents(head, 'name', 'description')).toHaveLength(1);
-      const subject = { nation: route.kind === 'nation' ? route.team.name : '', calendar: 'Calendar', play: PLAY_COPY.name }[route.kind];
+      const subject = { nation: route.kind === 'nation' ? route.team.name : '', calendar: 'Calendar', picks: PICKS_COPY.name }[route.kind];
       expect(title).toContain(subject);
       expect(title).toContain('2027 World Juniors');
       expect(description).toContain('2027 World Juniors');
@@ -232,7 +232,7 @@ describe('landing page head metadata', () => {
       const [ogDescription] = metaContents(head, 'property', 'og:description');
       expect(metaContents(head, 'name', 'twitter:title')).toEqual([ogTitle]);
       expect(metaContents(head, 'name', 'twitter:description')).toEqual([ogDescription]);
-      const subject = { nation: route.kind === 'nation' ? route.team.name : '', calendar: 'Calendar', play: PLAY_COPY.name }[route.kind];
+      const subject = { nation: route.kind === 'nation' ? route.team.name : '', calendar: 'Calendar', picks: PICKS_COPY.name }[route.kind];
       expect(ogTitle).toContain(subject);
       expect(ogDescription).toContain('2027 World Juniors');
     }
@@ -439,7 +439,7 @@ describe('sitemap, hosting and service worker coverage', () => {
     expect(navigationCacheKey('/canada')).toBe('/canada');
     expect(navigationCacheKey('/canada/')).toBe('/canada');
     expect(navigationCacheKey('/calendar')).toBe('/calendar');
-    expect(navigationCacheKey('/play')).toBe('/play');
+    expect(navigationCacheKey('/picks')).toBe('/picks');
     expect(navigationCacheKey('/narnia')).toBe('/');
 
     const navBlock = sw.slice(sw.indexOf("if (request.mode === 'navigate')"));

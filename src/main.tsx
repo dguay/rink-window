@@ -4,14 +4,15 @@ import { Analytics } from '@vercel/analytics/react';
 import './styles/tokens.css';
 import './styles/app.css';
 import App from './App';
+import { withoutSharedPicks } from './lib/analytics';
 import { resolveLandingRoute } from './lib/landingRoutes';
 import { registerServiceWorker } from './lib/pwa';
 
 // The picks page ships as its own chunk, so the schedule never pays for it.
-const PlayPage = lazy(() => import('./play/PlayPage'));
+const PicksPage = lazy(() => import('./picks/PicksPage'));
 
 /** A picks chunk that cannot load (offline before the first visit) says so instead of a blank page. */
-class PlayBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class PicksBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -32,21 +33,21 @@ class PlayBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   }
 }
 
-const isPlay = resolveLandingRoute(window.location.pathname)?.kind === 'play';
+const isPicks = resolveLandingRoute(window.location.pathname)?.kind === 'picks';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isPlay ? (
-      <PlayBoundary>
+    {isPicks ? (
+      <PicksBoundary>
         <Suspense fallback={null}>
-          <PlayPage />
+          <PicksPage />
         </Suspense>
-      </PlayBoundary>
+      </PicksBoundary>
     ) : (
       <App />
     )}
     {/* Cookie-free Vercel Web Analytics: production builds only, so dev stays offline and quiet. */}
-    {import.meta.env.PROD && <Analytics />}
+    {import.meta.env.PROD && <Analytics beforeSend={withoutSharedPicks} />}
   </StrictMode>
 );
 

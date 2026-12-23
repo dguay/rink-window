@@ -160,7 +160,7 @@ export async function drawPicture(picks: Picks, name: string): Promise<Blob> {
   ctx.fillStyle = INK;
   ctx.fillRect(0, PICTURE_HEIGHT - 76, PICTURE_WIDTH, 76);
   write('Make yours', MARGIN, PICTURE_HEIGHT - 27, 34, { color: '#ffffff' });
-  write('worldjuniors.vercel.app/play', PICTURE_WIDTH - MARGIN, PICTURE_HEIGHT - 28, 30, {
+  write('worldjuniors.vercel.app/picks', PICTURE_WIDTH - MARGIN, PICTURE_HEIGHT - 28, 30, {
     color: '#ffffff',
     font: TEXT,
     weight: 600,

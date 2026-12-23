@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Download, Link2, Share2 } from 'lucide-react';
+import { Check, Copy, Download, Link2, RotateCcw, Share2 } from 'lucide-react';
 import type { Picks } from '../lib/bracket';
 import { buildPicksUrl, cleanName, MAX_NAME_LENGTH } from '../lib/code';
 import type { FriendPicks } from '../lib/usePicks';
@@ -13,24 +13,23 @@ interface WrapProps {
   name: string;
   friend: FriendPicks | null;
   onName: (name: string) => void;
-  onStartOver: () => void;
+  onReset: () => void;
 }
 
 const FILE_NAME = 'my-2027-world-juniors-picks.png';
 
 /** The finish: the picture first, then every way to send it. */
-export function Wrap({ picks, name, friend, onName, onStartOver }: WrapProps) {
+export function Wrap({ picks, name, friend, onName, onReset }: WrapProps) {
   const byline = cleanName(name);
   const picture = usePicture(picks, byline);
   const link = () => buildPicksUrl(window.location.origin, picks, byline);
   const [note, setNote] = useState('');
-  const [isClearing, setIsClearing] = useState(false);
-  const clearTimer = useRef(0);
-  useEffect(() => () => window.clearTimeout(clearTimer.current), []);
+  const [isCopied, setIsCopied] = useState(false);
+  const copiedTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
 
   const file = picture && new File([picture.blob], FILE_NAME, { type: 'image/png' });
   const canShare = Boolean(file && navigator.canShare?.({ files: [file] }));
-  const canCopyPicture = typeof ClipboardItem !== 'undefined' && Boolean(navigator.clipboard?.write);
 
   const share = async () => {
     try {
@@ -44,15 +43,13 @@ export function Wrap({ picks, name, friend, onName, onStartOver }: WrapProps) {
   const copyPicture = async () => {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture!.blob })]);
-      setNote('Picture copied. Paste it in your chat.');
+      setNote('Paste it in your chat.');
+      setIsCopied(true);
+      window.clearTimeout(copiedTimer.current);
+      copiedTimer.current = window.setTimeout(() => setIsCopied(false), 2400);
     } catch {
-      setNote('Your browser blocked copying the picture. Save it instead.');
+      setNote('Your browser blocked copying the picture. Press and hold it to copy, or save it.');
     }
-  };
-  const clear = () => {
-    if (isClearing) return onStartOver();
-    setIsClearing(true);
-    clearTimer.current = window.setTimeout(() => setIsClearing(false), 4000);
   };
 
   return (
@@ -73,27 +70,31 @@ export function Wrap({ picks, name, friend, onName, onStartOver }: WrapProps) {
           />
         </label>
         {canShare && (
-          <button type="button" className="play-btn" data-primary="true" data-testid="share-btn" onClick={share}>
+          <button type="button" className="picks-btn" data-primary="true" data-testid="share-btn" onClick={share}>
             <Share2 size={18} aria-hidden="true" />
             {friend ? `Send mine to ${friend.name}` : 'Share my picks'}
           </button>
         )}
-        <CopyButton
-          label="Copy link"
-          icon={<Link2 size={18} aria-hidden="true" />}
-          getText={() => `${shareText(picks)}\n${link()}`}
-          testId="copy-link"
-          isPrimary={!canShare}
-        />
+        <button
+          type="button"
+          className="picks-btn"
+          data-primary={!canShare}
+          data-testid="copy-picture"
+          disabled={!picture}
+          onClick={copyPicture}
+        >
+          {isCopied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
+          {isCopied ? 'Picture copied' : 'Copy picture'}
+        </button>
         <div className="wrap-pair">
-          {canCopyPicture && (
-            <button type="button" className="play-btn" data-testid="copy-picture" disabled={!picture} onClick={copyPicture}>
-              <Copy size={18} aria-hidden="true" />
-              Copy picture
-            </button>
-          )}
+          <CopyButton
+            label="Copy link"
+            icon={<Link2 size={18} aria-hidden="true" />}
+            getText={() => `${shareText(picks)}\n${link()}`}
+            testId="copy-link"
+          />
           <a
-            className="play-btn"
+            className="picks-btn"
             data-testid="save-picture"
             href={picture?.url}
             download={FILE_NAME}
@@ -106,8 +107,9 @@ export function Wrap({ picks, name, friend, onName, onStartOver }: WrapProps) {
         <p className="wrap-note" role="status">
           {note}
         </p>
-        <button type="button" className="play-text-btn" data-testid="start-over" onClick={clear}>
-          {isClearing ? 'Tap again to clear my picks' : 'Start over'}
+        <button type="button" className="picks-btn" data-testid="reset" onClick={onReset}>
+          <RotateCcw size={18} aria-hidden="true" />
+          Reset my picks
         </button>
       </div>
     </div>

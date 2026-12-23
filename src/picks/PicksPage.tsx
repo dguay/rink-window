@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Moon, Sun, Undo2 } from 'lucide-react';
-import './play.css';
+import './picks.css';
 import { comparisonHeadline } from './components/Comparison';
 import { Picture, usePicture } from './components/Picture';
 import { GameStep, GroupStep } from './components/Steps';
 import { Wrap } from './components/Wrap';
-import { currentStep, pickSide, placeTeam, STEP_COUNT, stepsDone, undo } from './lib/bracket';
+import { currentStep, pickSide, placeTeam, STEP_COUNT, stepsDone } from './lib/bracket';
 import { usePicks, useTheme, type FriendPicks } from './lib/usePicks';
 import { gameQuestion, gameTitle, ownerTitle, PLACE_QUESTIONS } from './lib/words';
 
@@ -15,7 +15,7 @@ function FriendView({ friend, hasStarted, onStart }: { friend: FriendPicks; hasS
     <div className="wrap" data-testid="friend-view">
       <Picture picture={picture} picks={friend.picks} name={friend.name} />
       <div className="wrap-actions">
-        <button type="button" className="play-btn" data-primary="true" data-testid="make-mine" onClick={onStart}>
+        <button type="button" className="picks-btn" data-primary="true" data-testid="make-mine" onClick={onStart}>
           {hasStarted ? 'Finish my picks' : 'Make my picks'}
         </button>
         <p className="wrap-note">Takes about a minute. Then you see where you two disagree.</p>
@@ -24,8 +24,8 @@ function FriendView({ friend, hasStarted, onStart }: { friend: FriendPicks; hasS
   );
 }
 
-export default function PlayPage() {
-  const { picks, name, friend, setPicks, setName, startOver } = usePicks();
+export default function PicksPage() {
+  const { picks, name, friend, wasReset, setPicks, setName, reset, undoLast } = usePicks();
   const [theme, toggleTheme] = useTheme();
   const step = currentStep(picks);
   const done = stepsDone(picks);
@@ -39,6 +39,7 @@ export default function PlayPage() {
   } else if (step.kind === 'group') {
     title = `Group ${step.group}`;
     question = PLACE_QUESTIONS[picks.order[step.group].length];
+    if (wasReset) question = `Cleared. ${question}`;
   } else if (step.kind === 'game') {
     title = gameTitle(step.game);
     question = gameQuestion(step.game);
@@ -48,25 +49,26 @@ export default function PlayPage() {
 
   // A new screen takes focus on its title, so keyboard and screen reader users start at the top.
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const shown = useRef(title);
+  const screen = `${title}${wasReset}`;
+  const shown = useRef(screen);
   useEffect(() => {
-    if (shown.current === title) return;
-    shown.current = title;
+    if (shown.current === screen) return;
+    shown.current = screen;
     titleRef.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
-  }, [title]);
+  }, [screen]);
 
   const isPicking = !showsFriend && step.kind !== 'done';
   return (
     <div className="picks-page" data-picking={isPicking}>
       <header className="picks-bar">
-        {hasStarted && !showsFriend ? (
+        {(hasStarted || wasReset) && !showsFriend ? (
           <button
             type="button"
             className="picks-icon-btn"
             data-testid="undo"
-            aria-label="Undo the last pick"
-            onClick={() => setPicks(undo)}
+            aria-label={wasReset ? 'Undo the reset' : 'Undo the last pick'}
+            onClick={undoLast}
           >
             <Undo2 size={22} aria-hidden="true" />
           </button>
@@ -85,15 +87,23 @@ export default function PlayPage() {
             </p>
           )}
         </div>
-        <button
-          type="button"
-          className="picks-icon-btn"
-          data-testid="theme-toggle"
-          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-          onClick={toggleTheme}
-        >
-          {theme === 'dark' ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
-        </button>
+        {!isPicking ? (
+          <button
+            type="button"
+            className="picks-icon-btn"
+            data-testid="theme-toggle"
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            onClick={toggleTheme}
+          >
+            {theme === 'dark' ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+          </button>
+        ) : (
+          hasStarted && (
+            <button type="button" className="picks-icon-btn" data-testid="reset" onClick={reset}>
+              Reset
+            </button>
+          )
+        )}
         {isPicking && (
           <progress className="picks-progress" value={done} max={STEP_COUNT} aria-label="Picks made" />
         )}
@@ -117,7 +127,7 @@ export default function PlayPage() {
             onPick={(side) => setPicks((p) => pickSide(p, side))}
           />
         ) : (
-          <Wrap picks={picks} name={name} friend={friend} onName={setName} onStartOver={startOver} />
+          <Wrap picks={picks} name={name} friend={friend} onName={setName} onReset={reset} />
         )}
       </main>
       {!isPicking && (

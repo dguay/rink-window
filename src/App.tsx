@@ -51,7 +51,7 @@ import { GameCard } from './components/GameCard';
 import { PrintScheduleSheet } from './components/PrintScheduleSheet';
 import { ExportFeedsModal, type ExportFeedsEntry } from './components/ExportFeedsModal';
 import {
-  PLAY_LANDING_PATH,
+  PICKS_LANDING_PATH,
   reconcileLandingPath,
   resolveLandingRoute,
   type LandingRoute,
@@ -1396,7 +1396,7 @@ export function App() {
               )}
             </div>
 
-            <a className="play-link" href={PLAY_LANDING_PATH} data-testid="play-link">
+            <a className="picks-link" href={PICKS_LANDING_PATH} data-testid="picks-link">
               <Trophy size={18} aria-hidden="true" />
               Picks
             </a>
