@@ -186,6 +186,70 @@ a {
   }
 }
 
+/* One row on wide screens: the timezone gives way first, so the picks button never wraps */
+@media (min-width: 1100px) {
+  .topbar {
+    flex-wrap: nowrap;
+  }
+
+  .topbar-controls {
+    flex: 1 1 0;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .topbar-controls .tz-picker {
+    flex: 0 1 226px;
+    min-width: 0;
+  }
+
+  .nation-picker[data-active="true"] .nation-picker-label {
+    display: none;
+  }
+}
+
+/* The one filled control in the masthead: it leaves for the picks page, the rest tune this one */
+.picks-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  margin-left: 8px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-cobalt);
+  color: var(--accent-cobalt-ink);
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: 1.25;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.14s ease;
+}
+
+/* A row of its own below that: the button takes the far end of it */
+@media (min-width: 761px) and (max-width: 1099px) {
+  .topbar-controls {
+    width: 100%;
+  }
+
+  .topbar-controls .theme-btn {
+    margin-right: 0;
+  }
+
+  .picks-link {
+    margin-left: auto;
+  }
+}
+
+@media (hover: hover) {
+  .picks-link:hover {
+    background: color-mix(in srgb, var(--accent-cobalt) 84%, var(--ink-primary));
+  }
+}
+
 .tz-picker[data-open="true"] {
   background: var(--surface-control);
 }
@@ -3284,7 +3348,7 @@ a {
     gap: 6px;
   }
 
-  /* Row 1: masthead, clock, theme. Row 2: timezone and team, so the rink stays high. */
+  /* Row 1: masthead, theme, picks. Row 2: timezone, team and clock, so the rink stays high. */
   .topbar {
     gap: 0 4px;
     padding-bottom: 0;
@@ -3295,7 +3359,7 @@ a {
   }
 
   .brand-lockup {
-    flex: 1 1 calc(100% - 108px);
+    flex: 1 1 calc(100% - 112px);
     gap: 9px;
   }
 
@@ -3313,19 +3377,54 @@ a {
 
   .tz-picker {
     order: 1;
-    flex: 1 1 170px;
+    flex: 1 1 120px;
+    min-width: 0;
     width: auto;
     padding: 0;
   }
 
   .nation-picker {
     order: 1;
-    flex: 0 0 156px;
+    flex: 0 0 auto;
     min-width: 0;
   }
 
-  .nation-select {
-    flex: 1;
+  /* As wide as the chosen team, not the longest one, so the timezone keeps its room */
+  .nation-picker .nation-select {
+    flex: none;
+    field-sizing: content;
+  }
+
+  .nation-picker-field {
+    padding-right: 0;
+  }
+
+  .nation-picker-label {
+    display: none;
+  }
+
+  /* Row 1 has room for one short label next to the title */
+  .picks-link {
+    margin-left: 0;
+    padding: 0 12px;
+  }
+
+  .theme-btn {
+    margin-right: -4px;
+  }
+
+  .picks-link span {
+    text-transform: capitalize;
+  }
+
+  .clock-btn {
+    order: 1;
+  }
+
+  .picks-link-verb,
+  .picks-link svg,
+  .topbar-controls:has(.nation-picker[data-active="true"]) .tz-globe {
+    display: none;
   }
 
   .tz-toggle-btn,
@@ -3780,17 +3879,6 @@ a {
   }
 }
 
-/* Narrow phones: the team picker keeps its label only where it has a row of its own */
-@media (min-width: 360px) and (max-width: 375px) {
-  .nation-picker-label {
-    display: none;
-  }
-
-  .nation-picker:not([data-active="true"]) {
-    flex-basis: 136px;
-  }
-}
-
 @media (max-width: 375px) {
   /* Makes room for both clock choices beside the full subtitle */
   .brand-lockup {
@@ -3806,8 +3894,31 @@ a {
     padding-inline: 4px;
   }
 
+  .brand-lockup {
+    flex-basis: calc(100% - 98px);
+  }
+
+  /* The last letters run under the theme icon's own padding instead of losing the end date */
+  .brand-subtitle {
+    overflow: visible;
+  }
+
   .theme-btn {
+    margin-right: -6px;
     margin-left: -4px;
+  }
+
+  .picks-link {
+    padding-inline: 9px;
+  }
+
+  .tz-globe {
+    display: none;
+  }
+
+  /* With a team and its clear button in the row, only the clock in use fits */
+  .topbar-controls:has(.nation-picker[data-active="true"]) .clock-option:not([data-selected]) {
+    display: none;
   }
 
   .puck-matchup-mini {
@@ -3827,8 +3938,9 @@ a {
     display: none;
   }
 
+  /* The timezone keeps a full row; the team picker shares the next one with the clock */
   .nation-picker {
-    flex-basis: 100%;
+    flex: 1 1 calc(100% - 68px);
     padding-left: 0;
   }
 

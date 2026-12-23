@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { withoutSharedPicks } from './analytics';
 import {
   buildServiceWorkerSource,
   VERCEL_INSIGHTS_SCRIPT_PATH,
@@ -103,6 +104,17 @@ function loadServiceWorker(precacheUrls: readonly string[]) {
 }
 
 describe('cookie-free Vercel Web Analytics wiring', () => {
+  it('never reports the picks or the name of a shared link, however its address was typed', () => {
+    const report = (address: string) => withoutSharedPicks({ type: 'pageview' as const, url: `${ORIGIN}${address}` }).url;
+    for (const page of ['/picks', '/Picks', '/PICKS/', '/picks.html', '/pick', '/']) {
+      expect(report(`${page}?p=2etgdm&by=Sam`)).toBe(`${ORIGIN}${page}`);
+      expect(report(`${page}?by=Sam`)).toBe(`${ORIGIN}${page}`);
+    }
+    expect(report('/?day=2026-12-26&by=Sam')).toBe(`${ORIGIN}/?day=2026-12-26`);
+    const other = '/canada?tz=America/Edmonton&day=2026-12-26';
+    expect(report(other)).toBe(`${ORIGIN}${other}`);
+  });
+
   it('excludes /_vercel/* from the SPA catch-all rewrite so analytics scripts and beacons reach Vercel', () => {
     const config = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'vercel.json'), 'utf8')) as {
       rewrites: { source: string; destination: string }[];

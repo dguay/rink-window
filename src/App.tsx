@@ -9,6 +9,7 @@ import {
   Moon,
   Printer,
   Sun,
+  Trophy,
   X,
 } from 'lucide-react';
 import { GAMES, TOURNAMENT_META, type TournamentGame } from './data/schedule';
@@ -49,7 +50,12 @@ import { ActionMenu, type ActionMenuItem } from './components/ActionMenu';
 import { GameCard } from './components/GameCard';
 import { PrintScheduleSheet } from './components/PrintScheduleSheet';
 import { ExportFeedsModal, type ExportFeedsEntry } from './components/ExportFeedsModal';
-import { reconcileLandingPath, resolveLandingRoute, type LandingRoute } from './lib/landingRoutes';
+import {
+  PICKS_LANDING_PATH,
+  reconcileLandingPath,
+  resolveLandingRoute,
+  type LandingRoute,
+} from './lib/landingRoutes';
 import { TimeZoneCombobox } from './components/TimeZoneCombobox';
 import { NextPuckCountdown } from './components/NextPuckCountdown';
 
@@ -1429,6 +1435,18 @@ export function App() {
                 <Moon size={20} aria-hidden="true" />
               )}
             </button>
+
+            <a
+              className="picks-link"
+              href={PICKS_LANDING_PATH}
+              aria-label="Make picks for the tournament"
+              data-testid="picks-link"
+            >
+              <Trophy size={18} aria-hidden="true" />
+              <span>
+                <span className="picks-link-verb">Make </span>picks
+              </span>
+            </a>
           </div>
         </header>
 
