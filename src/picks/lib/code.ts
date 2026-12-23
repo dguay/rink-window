@@ -1,3 +1,4 @@
+import { NAME_PARAM, PICKS_LANDING_PATH, PICKS_PARAM } from '../../lib/landingRoutes';
 import {
   currentStep,
   GROUP_IDS,
@@ -15,8 +16,6 @@ import {
  * `/picks?p=<code>&by=<name>`. Two group orders (5! each) and nine picks fit in 23 bits; the last
  * letter is a checksum, so a mistyped or edited code opens as no picks instead of wrong ones.
  */
-export const PICKS_PARAM = 'p';
-export const NAME_PARAM = 'by';
 export const MAX_NAME_LENGTH = 16;
 
 const ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz';
@@ -102,7 +101,7 @@ export function cleanName(raw: string): string {
 
 export function buildPicksUrl(origin: string, picks: Picks, name: string): string {
   const by = cleanName(name);
-  return `${origin}/picks?${PICKS_PARAM}=${encodePicks(picks)}${by ? `&${NAME_PARAM}=${encodeURIComponent(by)}` : ''}`;
+  return `${origin}${PICKS_LANDING_PATH}?${PICKS_PARAM}=${encodePicks(picks)}${by ? `&${NAME_PARAM}=${encodeURIComponent(by)}` : ''}`;
 }
 
 export const PICKS_STORAGE_KEY = 'rink-window-picks';

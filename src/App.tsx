@@ -1396,11 +1396,6 @@ export function App() {
               )}
             </div>
 
-            <a className="picks-link" href={PICKS_LANDING_PATH} data-testid="picks-link">
-              <Trophy size={18} aria-hidden="true" />
-              Picks
-            </a>
-
             <button
               type="button"
               className="clock-btn tabular"
@@ -1440,6 +1435,18 @@ export function App() {
                 <Moon size={20} aria-hidden="true" />
               )}
             </button>
+
+            <a
+              className="picks-link"
+              href={PICKS_LANDING_PATH}
+              aria-label="Make picks for the tournament"
+              data-testid="picks-link"
+            >
+              <Trophy size={18} aria-hidden="true" />
+              <span>
+                <span className="picks-link-verb">Make </span>picks
+              </span>
+            </a>
           </div>
         </header>
 

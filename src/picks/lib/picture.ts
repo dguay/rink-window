@@ -83,6 +83,8 @@ export async function drawPicture(picks: Picks, name: string): Promise<Blob> {
   // Champion: the winner's own colors and flag, the first thing a thumbnail shows.
   const heroHeight = 430;
   const look = NATION_LOOKS[summary.champion];
+  // The tilted flag reaches furthest left beside the name (x 573), so the name shrinks to end here.
+  const nameEdge = 540;
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, PICTURE_WIDTH, heroHeight);
@@ -93,7 +95,7 @@ export async function drawPicture(picks: Picks, name: string): Promise<Blob> {
   ctx.rotate((-10 * Math.PI) / 180);
   ctx.drawImage(flags.get(summary.champion)!, -270, -180, 720, 480);
   ctx.restore();
-  write(ownerTitle(name), MARGIN, 84, 50, { color: look.ink, max: 540 });
+  write(ownerTitle(name), MARGIN, 84, 50, { color: look.ink, max: nameEdge - MARGIN });
   write('2027 World Juniors', MARGIN, 122, 28, { color: look.ink, font: TEXT, weight: 600 });
   write('Gold', MARGIN, 262, 44, { color: look.ink });
   write(teamName(summary.champion), MARGIN, 382, 132, { color: look.ink, max: 530 });

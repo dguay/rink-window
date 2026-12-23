@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { NAME_PARAM, PICKS_PARAM } from '../../lib/landingRoutes';
 import { NO_PICKS, undo, type Picks } from './bracket';
 import {
   cleanName,
   decodePicks,
   MAX_NAME_LENGTH,
-  NAME_PARAM,
   parseSaved,
-  PICKS_PARAM,
   PICKS_STORAGE_KEY,
   serializeSaved,
   type SavedPicks,

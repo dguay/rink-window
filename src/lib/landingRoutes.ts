@@ -15,6 +15,9 @@ export const CALENDAR_LANDING_PATH = `/${CALENDAR_LANDING_SLUG}`;
 
 export const PICKS_LANDING_SLUG = 'picks';
 export const PICKS_LANDING_PATH = `/${PICKS_LANDING_SLUG}`;
+/** Query of a shared picks link: the picks code and the optional name. */
+export const PICKS_PARAM = 'p';
+export const NAME_PARAM = 'by';
 
 /**
  * Searchers type the short form for a few nations. Keyed by IIHF code; every other nation's

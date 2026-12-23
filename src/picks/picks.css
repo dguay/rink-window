@@ -54,6 +54,7 @@
   font-weight: 800;
   line-height: 1.1;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .picks-heading h1:focus {
@@ -396,6 +397,7 @@
 
 .compare {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: var(--text-md);
 }
@@ -416,7 +418,8 @@
   overflow-wrap: anywhere;
 }
 
-.compare tbody th {
+/* Fixed columns: a long name wraps in its own instead of widening the page */
+.compare thead th:first-child {
   width: 30%;
 }
 
@@ -566,6 +569,30 @@
 
   .team-stack .team-band-place {
     font-size: calc(var(--text-2xl) * 2);
+  }
+}
+
+@media (max-width: 359px) {
+  .compare {
+    font-size: var(--text-sm);
+  }
+
+  .compare-count {
+    font-size: var(--text-xs);
+  }
+
+  .compare-teams img {
+    width: 18px;
+    height: 12px;
+  }
+
+  .compare th,
+  .compare td {
+    padding-right: 4px;
+  }
+
+  .compare-teams li {
+    gap: 5px;
   }
 }
 

@@ -59,14 +59,20 @@ test.describe('/picks page', () => {
     page.on('response', (res) => {
       if (/\/assets\/.*\.js$/.test(res.url())) scripts.push(path.basename(new URL(res.url()).pathname));
     });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/?tz=America/Edmonton&day=2027-01-05', { waitUntil: 'load' });
     const link = page.locator('header a[href="/picks"]');
-    await expect(link).toHaveCount(1);
-    const box = (await link.boundingBox())!;
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    for (const width of [320, 360, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/?tz=America/Edmonton&day=2027-01-05&team=SUI', { waitUntil: 'load' });
+      await expect(link).toHaveCount(1);
+      const box = (await link.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      // It is the only filled control of the header, and on phones it shares the title's row.
+      expect(await link.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+      const title = (await page.locator('.brand-title').boundingBox())!;
+      if (width < 761 || width >= 1100) expect(box.y).toBeLessThan(title.y + title.height);
+    }
 
     const rootScripts = [...new Set(scripts)];
     const size = rootScripts.reduce((sum, name) => sum + fs.statSync(`dist/assets/${name}`).size, 0);
@@ -246,6 +252,36 @@ test.describe('/picks page', () => {
       await expect(page.getByTestId('picks-question')).toHaveText('Who finishes second?');
     });
   }
+
+  test('the longest names stay clear of the flag in the picture and inside a 320px page', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (const name of ['W'.repeat(16), '漢'.repeat(16), 'Bartholomew-Jane']) {
+      await openWith(page, { a: ['USA', 'SWE', 'FIN', 'SVK', 'GER'], b: B, s: [0, 0, 0, 0, 0, 0, 0, 0, 0], name });
+      await expect(page.getByTestId('picks-picture')).toHaveAttribute('alt', new RegExp(name));
+      // The gap between the end of the name and the flag's nearest corner (573, 85) holds field color only.
+      const colors = await page.getByTestId('picks-picture').evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0);
+        const { data } = ctx.getImageData(545, 30, 22, 75);
+        const seen = new Set<string>();
+        for (let i = 0; i < data.length; i += 4) seen.add(data.slice(i, i + 3).join());
+        return [...seen];
+      });
+      expect(colors, name).toHaveLength(1);
+
+      await page.goto(`/picks?p=${CODE}&by=${encodeURIComponent(name)}`);
+      await expect(page.getByTestId('comparison')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+      const spilled = await page.locator('.compare th, .compare td, .compare li').evaluateAll((cells) =>
+        cells.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent)
+      );
+      expect(spilled, name).toEqual([]);
+    }
+  });
 
   test('opens offline after only the schedule was visited', async ({ browser }) => {
     const context = await browser.newContext();
