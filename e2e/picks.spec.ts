@@ -253,7 +253,7 @@ test.describe('/picks page', () => {
     });
   }
 
-  test('the top-left corner leads back to the schedule on every screen, clear of the title', async ({ page }) => {
+  test('the top-left brand lockup leads back to the schedule on every screen, clear of the title', async ({ page }) => {
     const friend = `/picks?p=${CODE}&by=Sam`;
     const screens = [
       [{ a: [], b: [], s: [] }, '/picks'],
@@ -261,21 +261,29 @@ test.describe('/picks page', () => {
       [FINISHED, '/picks'],
       [{ a: [], b: [], s: [] }, friend],
     ] as const;
-    for (const width of [320, 360, 1280]) {
+    for (const width of [320, 360, 768, 1280]) {
       await page.setViewportSize({ width, height: 780 });
       for (const [saved, url] of screens) {
         await openWith(page, saved, url);
-        const back = page.getByRole('link', { name: 'Back to the schedule' });
+        const back = page.getByRole('link', { name: '2027 World Juniors, back to the schedule' });
         const box = (await back.boundingBox())!;
         expect(box.x).toBeLessThan(24);
         expect(box.y).toBeLessThan(24);
-        if (width >= 360) await expect(back).toHaveText('Schedule');
-        const titleLeft = await page.getByTestId('picks-title').evaluate((el) => {
+        await expect(back).toContainText('2027 World Juniors');
+        await expect(back).toContainText('Schedule');
+        const markBox = (await back.locator('.picks-brand-mark').boundingBox())!;
+        expect(markBox.width).toBeGreaterThanOrEqual(30);
+        const themeBox = (await page.getByTestId('theme-toggle').boundingBox())!;
+        expect(themeBox.x - (box.x + box.width)).toBeGreaterThanOrEqual(4);
+        const titleBox = await page.getByTestId('picks-title').evaluate((el) => {
           const range = document.createRange();
           range.selectNodeContents(el);
-          return range.getBoundingClientRect().left;
+          const rect = range.getBoundingClientRect();
+          return { left: rect.left, top: rect.top };
         });
-        expect(titleLeft - (box.x + box.width)).toBeGreaterThanOrEqual(6);
+        const clearSideBySide = titleBox.left - (box.x + box.width) >= 6;
+        const clearBelow = titleBox.top - (box.y + box.height) >= 4;
+        expect(clearSideBySide || clearBelow).toBe(true);
       }
     }
     await page.getByTestId('back').click();
