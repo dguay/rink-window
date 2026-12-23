@@ -122,7 +122,7 @@ test.describe('/picks page', () => {
 
   test('undo takes back one tap, even while the last one is still settling', async ({ page }) => {
     await openWith(page, { a: A.slice(0, 3), b: [], s: [] });
-    await expect(page.getByTestId('picks-question')).toHaveText('Who gets the last playoff spot?');
+    await expect(page.getByTestId('picks-question')).toHaveText('Who takes fourth?');
     // Both clicks in one go: the undo has to land inside the moment the fourth tap is held.
     await page.evaluate(async () => {
       const tap = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
@@ -241,8 +241,8 @@ test.describe('/picks page', () => {
       await page.getByTestId('reset').click();
       await expect(page.getByTestId('picks-question')).toHaveText('Cleared. Who finishes first?');
       await expect(page.getByTestId('picks-title')).toBeFocused();
-      await expect(page.getByTestId('reset')).toHaveCount(0);
-      await page.getByRole('button', { name: 'Undo the reset' }).click();
+      await expect(page.getByTestId('reset')).toHaveAttribute('aria-disabled', 'true');
+      await page.getByRole('button', { name: 'Undo reset' }).click();
       await expect(page.getByTestId('picks-title')).toHaveText(title);
 
       await page.getByTestId('reset').click();
@@ -252,6 +252,44 @@ test.describe('/picks page', () => {
       await expect(page.getByTestId('picks-question')).toHaveText('Who finishes second?');
     });
   }
+
+  test('the top-left corner leads back to the schedule on every screen, clear of the title', async ({ page }) => {
+    const friend = `/picks?p=${CODE}&by=Sam`;
+    const screens = [
+      [{ a: [], b: [], s: [] }, '/picks'],
+      [{ a: A, b: B, s: [0, 0] }, '/picks'],
+      [FINISHED, '/picks'],
+      [{ a: [], b: [], s: [] }, friend],
+    ] as const;
+    for (const width of [320, 360, 1280]) {
+      await page.setViewportSize({ width, height: 780 });
+      for (const [saved, url] of screens) {
+        await openWith(page, saved, url);
+        const back = page.getByRole('link', { name: 'Back to the schedule' });
+        const box = (await back.boundingBox())!;
+        expect(box.x).toBeLessThan(24);
+        expect(box.y).toBeLessThan(24);
+        if (width >= 360) await expect(back).toHaveText('Schedule');
+        const titleLeft = await page.getByTestId('picks-title').evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getBoundingClientRect().left;
+        });
+        expect(titleLeft - (box.x + box.width)).toBeGreaterThanOrEqual(6);
+      }
+    }
+    await page.getByTestId('back').click();
+    await expect(page).toHaveURL(/\/(\?.*)?$/);
+    await expect(page.getByTestId('rink-surface')).toBeVisible();
+  });
+
+  test('undoing the first pick keeps keyboard focus on Undo', async ({ page }) => {
+    await openWith(page, { a: ['SWE'], b: [], s: [] });
+    await page.getByTestId('undo').press('Enter');
+    await expect(page.getByTestId('team-SWE')).toHaveAttribute('data-state', 'open');
+    await expect(page.getByTestId('undo')).toBeFocused();
+    await expect(page.getByTestId('undo')).toHaveAttribute('aria-disabled', 'true');
+  });
 
   test('the longest names stay clear of the flag in the picture and inside a 320px page', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });

@@ -17,7 +17,7 @@
 .picks-bar {
   position: relative;
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  grid-template-columns: 86px minmax(0, 1fr) 86px;
   align-items: center;
   min-height: 72px;
   padding:
@@ -27,12 +27,14 @@
     max(8px, env(safe-area-inset-left));
 }
 
-.picks-icon-btn {
+.picks-back,
+.picks-icon-btn,
+.picks-tool {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 44px;
-  height: 44px;
+  min-height: 44px;
   padding: 0;
   border: none;
   border-radius: var(--radius-md);
@@ -40,7 +42,39 @@
   color: var(--ink-primary);
   font-size: var(--text-md);
   font-weight: 700;
+  text-decoration: none;
   cursor: pointer;
+}
+
+/* Same place and same words on every screen: the way out never turns into another control */
+.picks-back {
+  justify-self: start;
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.picks-icon-btn {
+  justify-self: end;
+}
+
+.picks-tools {
+  display: flex;
+  justify-content: space-between;
+  padding:
+    4px
+    max(8px, env(safe-area-inset-right))
+    max(4px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+}
+
+.picks-tool {
+  gap: 8px;
+  padding: 0 12px;
+}
+
+.picks-tool[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .picks-heading {
@@ -202,7 +236,9 @@
     transform: translateY(-50%) rotate(-6deg) scale(1.06);
   }
 
-  .picks-icon-btn:hover {
+  .picks-back:hover,
+  .picks-icon-btn:hover,
+  .picks-tool:not([aria-disabled="true"]):hover {
     background: var(--surface-control);
   }
 }
@@ -471,6 +507,16 @@
 
 /* Side by side as soon as there is width, phones on their side included */
 @media (min-width: 700px) {
+  .picks-bar {
+    grid-template-columns: 124px minmax(0, 1fr) 124px;
+  }
+
+  .picks-back {
+    gap: 8px;
+    padding: 0 14px 0 10px;
+    border: 1px solid var(--border-strong);
+  }
+
   .team-stack,
   .team-duel {
     flex-direction: row;
@@ -555,6 +601,10 @@
     padding-block: 4px 8px;
   }
 
+  .picks-tools {
+    padding-block: 0;
+  }
+
   .team-duel .team-band-name {
     font-size: var(--text-2xl);
   }
@@ -572,7 +622,22 @@
   }
 }
 
+/* Room between the way out and the longest title */
+@media (max-width: 389px) {
+  .picks-heading h1 {
+    font-size: var(--text-lg);
+  }
+}
+
 @media (max-width: 359px) {
+  .picks-bar {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+
+  .picks-back span {
+    display: none;
+  }
+
   .compare {
     font-size: var(--text-sm);
   }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Moon, Sun, Undo2 } from 'lucide-react';
+import { ArrowLeft, Moon, RotateCcw, Sun, Undo2 } from 'lucide-react';
 import './picks.css';
 import { comparisonHeadline } from './components/Comparison';
 import { Picture, usePicture } from './components/Picture';
@@ -30,6 +30,7 @@ export default function PicksPage() {
   const step = currentStep(picks);
   const done = stepsDone(picks);
   const hasStarted = picks.order.A.length > 0;
+  const canUndo = hasStarted || wasReset;
   const [showsFriend, setShowsFriend] = useState(friend !== null && step.kind !== 'done');
 
   let title: string;
@@ -62,21 +63,10 @@ export default function PicksPage() {
   return (
     <div className="picks-page" data-picking={isPicking}>
       <header className="picks-bar">
-        {(hasStarted || wasReset) && !showsFriend ? (
-          <button
-            type="button"
-            className="picks-icon-btn"
-            data-testid="undo"
-            aria-label={wasReset ? 'Undo the reset' : 'Undo the last pick'}
-            onClick={undoLast}
-          >
-            <Undo2 size={22} aria-hidden="true" />
-          </button>
-        ) : (
-          <a className="picks-icon-btn" href="/" aria-label="Back to the schedule">
-            <ArrowLeft size={22} aria-hidden="true" />
-          </a>
-        )}
+        <a className="picks-back" href="/" aria-label="Back to the schedule" data-testid="back">
+          <ArrowLeft size={20} aria-hidden="true" />
+          <span>Schedule</span>
+        </a>
         <div className="picks-heading">
           <h1 ref={titleRef} tabIndex={-1} data-testid="picks-title">
             {title}
@@ -87,23 +77,15 @@ export default function PicksPage() {
             </p>
           )}
         </div>
-        {!isPicking ? (
-          <button
-            type="button"
-            className="picks-icon-btn"
-            data-testid="theme-toggle"
-            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            onClick={toggleTheme}
-          >
-            {theme === 'dark' ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
-          </button>
-        ) : (
-          hasStarted && (
-            <button type="button" className="picks-icon-btn" data-testid="reset" onClick={reset}>
-              Reset
-            </button>
-          )
-        )}
+        <button
+          type="button"
+          className="picks-icon-btn"
+          data-testid="theme-toggle"
+          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          onClick={toggleTheme}
+        >
+          {theme === 'dark' ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+        </button>
         {isPicking && (
           <progress className="picks-progress" value={done} max={STEP_COUNT} aria-label="Picks made" />
         )}
@@ -127,9 +109,34 @@ export default function PicksPage() {
             onPick={(side) => setPicks((p) => pickSide(p, side))}
           />
         ) : (
-          <Wrap picks={picks} name={name} friend={friend} onName={setName} onReset={reset} />
+          <Wrap picks={picks} name={name} friend={friend} onName={setName} onUndo={undoLast} onReset={reset} />
         )}
       </main>
+      {isPicking && (
+        // aria-disabled, not disabled: undoing the first pick keeps keyboard focus on the button.
+        <div className="picks-tools">
+          <button
+            type="button"
+            className="picks-tool"
+            data-testid="undo"
+            aria-disabled={!canUndo}
+            onClick={canUndo ? undoLast : undefined}
+          >
+            <Undo2 size={18} aria-hidden="true" />
+            {wasReset ? 'Undo reset' : 'Undo'}
+          </button>
+          <button
+            type="button"
+            className="picks-tool"
+            data-testid="reset"
+            aria-disabled={!hasStarted}
+            onClick={hasStarted ? reset : undefined}
+          >
+            <RotateCcw size={18} aria-hidden="true" />
+            Reset
+          </button>
+        </div>
+      )}
       {!isPicking && (
         <footer className="picks-footer">
           <a href="/">See when the games are on</a>

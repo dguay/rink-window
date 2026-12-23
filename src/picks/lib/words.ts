@@ -14,7 +14,7 @@ export const PLACE_QUESTIONS = [
   'Who finishes first?',
   'Who finishes second?',
   'Who finishes third?',
-  'Who gets the last playoff spot?',
+  'Who takes fourth?',
 ] as const;
 
 export function gameTitle({ round, number, of }: PlayoffGame): string {

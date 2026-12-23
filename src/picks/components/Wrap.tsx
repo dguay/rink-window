@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Link2, RotateCcw, Share2 } from 'lucide-react';
+import { Check, Copy, Download, Link2, RotateCcw, Share2, Undo2 } from 'lucide-react';
 import type { Picks } from '../lib/bracket';
 import { buildPicksUrl, cleanName, MAX_NAME_LENGTH } from '../lib/code';
 import type { FriendPicks } from '../lib/usePicks';
@@ -13,13 +13,14 @@ interface WrapProps {
   name: string;
   friend: FriendPicks | null;
   onName: (name: string) => void;
+  onUndo: () => void;
   onReset: () => void;
 }
 
 const FILE_NAME = 'my-2027-world-juniors-picks.png';
 
 /** The finish: the picture first, then every way to send it. */
-export function Wrap({ picks, name, friend, onName, onReset }: WrapProps) {
+export function Wrap({ picks, name, friend, onName, onUndo, onReset }: WrapProps) {
   const byline = cleanName(name);
   const picture = usePicture(picks, byline);
   const link = () => buildPicksUrl(window.location.origin, picks, byline);
@@ -107,10 +108,16 @@ export function Wrap({ picks, name, friend, onName, onReset }: WrapProps) {
         <p className="wrap-note" role="status">
           {note}
         </p>
-        <button type="button" className="picks-btn" data-testid="reset" onClick={onReset}>
-          <RotateCcw size={18} aria-hidden="true" />
-          Reset my picks
-        </button>
+        <div className="wrap-pair">
+          <button type="button" className="picks-btn" data-testid="undo" onClick={onUndo}>
+            <Undo2 size={18} aria-hidden="true" />
+            Undo last pick
+          </button>
+          <button type="button" className="picks-btn" data-testid="reset" onClick={onReset}>
+            <RotateCcw size={18} aria-hidden="true" />
+            Reset
+          </button>
+        </div>
       </div>
     </div>
   );
