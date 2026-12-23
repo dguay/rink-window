@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { copyTextToClipboard } from '../../lib/share';
 
 interface CopyButtonProps {
@@ -6,11 +6,12 @@ interface CopyButtonProps {
   /** Read at click time, so the text always matches the current result. */
   getText: () => string;
   testId: string;
-  className?: string;
+  icon?: ReactNode;
+  isPrimary?: boolean;
 }
 
 /** Copies text; when the browser refuses, shows the text selected and ready to copy by hand. */
-export function CopyButton({ label, getText, testId, className = 'play-btn' }: CopyButtonProps) {
+export function CopyButton({ label, getText, testId, icon, isPrimary = false }: CopyButtonProps) {
   const [state, setState] = useState<{ kind: 'idle' | 'copied' } | { kind: 'manual'; text: string }>({
     kind: 'idle',
   });
@@ -32,10 +33,17 @@ export function CopyButton({ label, getText, testId, className = 'play-btn' }: C
 
   return (
     <>
-      <button type="button" className={className} data-testid={testId} onClick={copy}>
+      <button
+        type="button"
+        className="play-btn"
+        data-primary={isPrimary}
+        data-testid={testId}
+        onClick={copy}
+      >
+        {icon}
         {state.kind === 'copied' ? 'Copied' : label}
       </button>
-      <span className="skip-link" role="status">
+      <span className="sr-only" role="status">
         {state.kind === 'copied' ? 'Copied to the clipboard' : ''}
       </span>
       {state.kind === 'manual' && (

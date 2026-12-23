@@ -6,7 +6,6 @@ import {
   type StaticFeedDefinition,
 } from './feeds';
 import { PLAY_COPY } from '../play/copy';
-import { PLAY_DAYS } from '../play/lib/days';
 import {
   getCalendarLandingRoute,
   getPlayLandingRoute,
@@ -436,14 +435,16 @@ export function buildPlayOverviewHtml(route: PlayLandingRoute = getPlayLandingRo
     '<ol>',
     ...PLAY_COPY.howTo.map((step) => `<li>${escapeHtml(step)}</li>`),
     '</ol>',
-    '<h2>Eleven days of play</h2>',
+    '<h2>The groups</h2>',
     '<ul>',
-    ...PLAY_DAYS.map(
-      (day) =>
-        `<li>${escapeHtml(`${day.label}: ${day.isRest ? 'rest day' : pluralGames(day.games.length)}`)}</li>`
-    ),
+    ...['Group A', 'Group B'].map((group) => {
+      const names = listParticipatingNations()
+        .filter((nation) => nation.group === group)
+        .map((nation) => nation.team.name);
+      return `<li>${escapeHtml(`${group}: ${names.join(', ')}`)}</li>`;
+    }),
     '</ul>',
-    '<p>Turn on JavaScript to play.</p>',
+    '<p>Turn on JavaScript to make your picks.</p>',
     buildOverviewLinksHtml(
       'Schedules',
       buildLandingNavLinks({ excludePath: route.path, includeHome: true })

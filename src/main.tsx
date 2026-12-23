@@ -7,10 +7,10 @@ import App from './App';
 import { resolveLandingRoute } from './lib/landingRoutes';
 import { registerServiceWorker } from './lib/pwa';
 
-// The mini-game ships as its own chunk, so the schedule never pays for it.
+// The picks page ships as its own chunk, so the schedule never pays for it.
 const PlayPage = lazy(() => import('./play/PlayPage'));
 
-/** A game chunk that cannot load (offline before the first visit) says so instead of a blank page. */
+/** A picks chunk that cannot load (offline before the first visit) says so instead of a blank page. */
 class PlayBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
@@ -22,7 +22,7 @@ class PlayBoundary extends Component<{ children: ReactNode }, { failed: boolean 
     if (!this.state.failed) return this.props.children;
     return (
       <main className="app-shell">
-        <h1 className="results-title">The game did not load</h1>
+        <h1 className="results-title">Your picks did not load</h1>
         <p>
           Check your connection, then <a href={window.location.href}>try again</a> or go to{' '}
           <a href="/">the schedule</a>.

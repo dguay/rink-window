@@ -6,10 +6,10 @@ import {
   CalendarPlus,
   CheckCircle2,
   ChevronDown,
-  Gamepad2,
   Moon,
   Printer,
   Sun,
+  Trophy,
   X,
 } from 'lucide-react';
 import { GAMES, TOURNAMENT_META, type TournamentGame } from './data/schedule';
@@ -1397,8 +1397,8 @@ export function App() {
             </div>
 
             <a className="play-link" href={PLAY_LANDING_PATH} data-testid="play-link">
-              <Gamepad2 size={18} aria-hidden="true" />
-              Play
+              <Trophy size={18} aria-hidden="true" />
+              Picks
             </a>
 
             <button

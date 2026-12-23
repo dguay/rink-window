@@ -41,7 +41,7 @@ export interface CalendarLandingRoute {
   fileName: string;
 }
 
-/** The community mini-game: its own lazy-loaded page, not a view of the schedule app. */
+/** Personal tournament picks: its own lazy-loaded page, not a view of the schedule app. */
 export interface PlayLandingRoute {
   kind: 'play';
   slug: string;

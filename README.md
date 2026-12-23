@@ -13,6 +13,7 @@ Drag a free-time window across the lit ice rink to see which puck drops fit your
 - One `Add to Calendar` menu per game: `.ics` download (with `Import steps` in its confirmation), Google Calendar, and Outlook Web
 - One `Tools & export` menu for custom export and feeds, printing, and reminder lead time
 - Build-time static subscribable `.ics` / `webcal://` feeds (`/feeds/all.ics` plus per-nation feeds for all 10 teams, each with a fixed 15-minute reminder) and installable offline PWA support (web app manifest, PNG icons, and clean-URL offline service worker)
+- Personal picks at `/play`: put both groups in order, pick every playoff game, then share a picture or a short link that a friend can compare with their own picks. No account, no server, never graded
 - Watch-group sharing and printing: one Share menu for the active window (deep link or plain-text plan), plain-text snippets for single games (with manual-copy fallback), and a high-contrast multi-day printable tournament schedule (full 29 games or highlighted nation)
 - Light ("Morning Skate") and Dark ("Carbon Arena") themes, self-hosted fonts, custom SVG favicon, and Open Graph social preview card
 - Zero backend, zero environment variables, zero accounts, zero scores or spoilers, zero ads
