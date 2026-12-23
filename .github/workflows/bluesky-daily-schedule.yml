@@ -2,8 +2,8 @@ name: Daily Bluesky Game-Day Schedule
 
 on:
   schedule:
-    # 14:00 UTC (9:00 AM EST / 8:00 AM MDT) daily during the 2027 World Juniors window
-    - cron: '0 14 26-31 12 *'
+    # 14:00 UTC (9:00 AM EST / 8:00 AM MDT): Dec 24-25 /picks previews + Dec 26-Jan 5 game days
+    - cron: '0 14 24-31 12 *'
     - cron: '0 14 1-5 1 *'
   workflow_dispatch:
     inputs:

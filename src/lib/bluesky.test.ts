@@ -19,22 +19,25 @@ import {
   type FetchLike,
 } from './bluesky';
 
-const ALL_GAME_DAYS = [
+const PRE_TOURNAMENT_PICKS_DAYS = ['2026-12-24', '2026-12-25'] as const;
+
+const PRELIM_GAME_DAYS = [
   '2026-12-26',
   '2026-12-27',
   '2026-12-28',
   '2026-12-29',
   '2026-12-30',
   '2026-12-31',
-  '2027-01-02',
-  '2027-01-04',
-  '2027-01-05',
 ] as const;
+
+const PLAYOFF_GAME_DAYS = ['2027-01-02', '2027-01-04', '2027-01-05'] as const;
+
+const ALL_GAME_DAYS = [...PRELIM_GAME_DAYS, ...PLAYOFF_GAME_DAYS] as const;
 
 const REST_DAYS = ['2027-01-01', '2027-01-03'] as const;
 
 const OUT_OF_WINDOW_AND_INVALID_DATES = [
-  '2026-12-25',
+  '2026-12-23',
   '2027-01-06',
   '2026-06-15',
   '2027-12-26',
@@ -88,27 +91,31 @@ function assertCopyHygieneAndFacets(post: BlueskyDailyPost) {
     /\b(tsn|espn|nhl network|broadcast|streaming|stream|watch on|tv|ticket|tickets)\b/i
   );
 
-  // Link and hashtags present
-  const expectedUrl = `${SITE_ORIGIN}/?day=${post.arenaDate}`;
-  expect(post.scheduleUrl).toBe(expectedUrl);
-  expect(post.text).toContain(expectedUrl);
+  // Links and hashtags present
+  const expectedLinks = [post.scheduleUrl, post.picksUrl].filter(
+    (value): value is string => value !== null
+  );
+  expect(expectedLinks.length).toBeGreaterThanOrEqual(1);
+  for (const url of expectedLinks) {
+    expect(post.text).toContain(url);
+  }
   expect(post.text).toContain('#WorldJuniors');
   expect(post.text).toContain('#HockeySky');
 
-  // Facets cover link + both tags with exact UTF-8 byte slices
-  expect(post.facets).toHaveLength(3);
+  // Facets cover all links + both tags with exact UTF-8 byte slices
+  expect(post.facets).toHaveLength(expectedLinks.length + BLUESKY_HASHTAGS.length);
 
-  const linkFacet = post.facets.find(
-    (facet) => facet.features[0]?.$type === 'app.bsky.richtext.facet#link'
-  );
-  expect(linkFacet).toBeDefined();
-  expect(linkFacet!.features[0]).toEqual({
-    $type: 'app.bsky.richtext.facet#link',
-    uri: expectedUrl,
-  });
-  expect(
-    sliceUtf8Bytes(post.text, linkFacet!.index.byteStart, linkFacet!.index.byteEnd)
-  ).toBe(expectedUrl);
+  for (const url of expectedLinks) {
+    const linkFacet = post.facets.find(
+      (facet) =>
+        facet.features[0]?.$type === 'app.bsky.richtext.facet#link' &&
+        facet.features[0].uri === url
+    );
+    expect(linkFacet, `missing link facet for ${url}`).toBeDefined();
+    expect(
+      sliceUtf8Bytes(post.text, linkFacet!.index.byteStart, linkFacet!.index.byteEnd)
+    ).toBe(url);
+  }
 
   for (const tag of BLUESKY_HASHTAGS) {
     const tagFacet = post.facets.find(
@@ -154,13 +161,61 @@ describe('Bluesky daily game-day post formatter', () => {
       }
 
       expect(first!.text).toContain('(MDT)');
+      expect(first!.scheduleUrl).toBe(`${SITE_ORIGIN}/?day=${day}`);
+      if ((PRELIM_GAME_DAYS as readonly string[]).includes(day)) {
+        expect(first!.picksUrl).toBe(`${SITE_ORIGIN}/picks`);
+      } else {
+        expect(first!.picksUrl).toBeNull();
+      }
       assertCopyHygieneAndFacets(first!);
     }
   });
 
-  it('formats opening day (Dec 26) and the 5-game Jan 2 TBD slate cleanly', () => {
+  it('formats Dec 24 and Dec 25 pre-tournament /picks posts within 300 graphemes with exact facets', () => {
+    for (const day of PRE_TOURNAMENT_PICKS_DAYS) {
+      const first = formatBlueskyDailyPost(day);
+      const second = formatBlueskyDailyPost(day);
+
+      expect(first, `expected pre-tournament picks post for ${day}`).not.toBeNull();
+      expect(first).toEqual(second);
+      expect(first!.kind).toBe('picks-preview');
+      expect(first!.games).toEqual([]);
+      expect(first!.picksUrl).toBe(`${SITE_ORIGIN}/picks`);
+      assertCopyHygieneAndFacets(first!);
+    }
+
+    const dec24 = formatBlueskyDailyPost('2026-12-24')!;
+    expect(dec24.scheduleUrl).toBeNull();
+    expect(dec24.text).toBe(
+      [
+        '2027 World Juniors starts Dec 26 in Edmonton and Red Deer.',
+        '',
+        'Make your picks in 17 taps: order both groups, pick every playoff game, and share a picture or link to compare with friends. No account needed.',
+        '',
+        'https://worldjuniors.vercel.app/picks',
+        '#WorldJuniors #HockeySky',
+      ].join('\n')
+    );
+
+    const dec25 = formatBlueskyDailyPost('2026-12-25')!;
+    expect(dec25.scheduleUrl).toBe(`${SITE_ORIGIN}/`);
+    expect(dec25.text).toBe(
+      [
+        '2027 World Juniors starts tomorrow (Dec 26). Make your bracket picks before puck drop and send a link for friends to compare side by side.',
+        '',
+        'Picks: https://worldjuniors.vercel.app/picks',
+        'Schedule: https://worldjuniors.vercel.app/',
+        '#WorldJuniors #HockeySky',
+      ].join('\n')
+    );
+  });
+
+  it('formats opening day (Dec 26) with /picks link and the 5-game Jan 2 TBD slate cleanly', () => {
     const opening = formatBlueskyDailyPost('2026-12-26');
     expect(opening).not.toBeNull();
+    expect(opening!.kind).toBe('game-day');
+    expect(opening!.scheduleUrl).toBe(`${SITE_ORIGIN}/?day=2026-12-26`);
+    expect(opening!.picksUrl).toBe(`${SITE_ORIGIN}/picks`);
     expect(opening!.text).toBe(
       [
         '2027 World Juniors, Sat Dec 26 (MDT)',
@@ -170,12 +225,16 @@ describe('Bluesky daily game-day post formatter', () => {
         '7:30 PM: USA vs GER, Centrium',
         '',
         'https://worldjuniors.vercel.app/?day=2026-12-26',
+        'Picks: https://worldjuniors.vercel.app/picks',
         '#WorldJuniors #HockeySky',
       ].join('\n')
     );
 
     const jan2Tbd = formatBlueskyDailyPost('2027-01-02');
     expect(jan2Tbd).not.toBeNull();
+    expect(jan2Tbd!.kind).toBe('game-day');
+    expect(jan2Tbd!.scheduleUrl).toBe(`${SITE_ORIGIN}/?day=2027-01-02`);
+    expect(jan2Tbd!.picksUrl).toBeNull();
     expect(jan2Tbd!.games).toHaveLength(5);
     expect(jan2Tbd!.text).toBe(
       [
@@ -369,6 +428,22 @@ describe('Bluesky AT Protocol client and CLI runner', () => {
       throw new Error('fetch should not be called');
     });
 
+    // Dry run on pre-tournament /picks preview day without credentials
+    const picksDryOut: string[] = [];
+    const picksDryErr: string[] = [];
+    const picksDryCode = await runBlueskyDailyCli({
+      argv: ['--date', '2026-12-24', '--dry-run'],
+      env: {},
+      now: new Date('2026-12-24T14:00:00Z'),
+      fetchImpl: fetchMock,
+      stdout: (line) => picksDryOut.push(line),
+      stderr: (line) => picksDryErr.push(line),
+    });
+    expect(picksDryCode).toBe(0);
+    expect(picksDryErr).toEqual([]);
+    expect(picksDryOut.join('\n')).toContain('picks preview post for 2026-12-24');
+    expect(picksDryOut.join('\n')).toContain('https://worldjuniors.vercel.app/picks');
+
     // Dry run on game day without credentials
     const dryOut: string[] = [];
     const dryErr: string[] = [];
@@ -437,7 +512,7 @@ describe('Bluesky AT Protocol client and CLI runner', () => {
     );
     const yaml = fs.readFileSync(workflowPath, 'utf8');
 
-    expect(yaml).toContain("cron: '0 14 26-31 12 *'");
+    expect(yaml).toContain("cron: '0 14 24-31 12 *'");
     expect(yaml).toContain("cron: '0 14 1-5 1 *'");
     expect(yaml).toContain('workflow_dispatch:');
     expect(yaml).toContain('date:');
