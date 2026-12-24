@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { NAME_PARAM, PICKS_PARAM } from '../../lib/landingRoutes';
-import { NO_PICKS, undo, type Picks } from './bracket';
+import { NAME_PARAM, PICKS_LANDING_PATH, PICKS_PARAM } from '../../lib/landingRoutes';
+import { currentStep, NO_PICKS, undo, type Picks } from './bracket';
 import {
+  buildPicksUrl,
   cleanName,
   decodePicks,
   MAX_NAME_LENGTH,
@@ -14,6 +15,18 @@ import {
 export interface FriendPicks {
   picks: Picks;
   name: string;
+  /** The query of the link they sent. */
+  search: string;
+}
+
+/** Set while the address holds the visitor's own picks: the friend's query it replaced, or ''. */
+interface OwnAddressState {
+  friendSearch: string;
+}
+
+function ownAddressState(): OwnAddressState | null {
+  const state = window.history.state as Partial<OwnAddressState> | null;
+  return typeof state?.friendSearch === 'string' ? { friendSearch: state.friendSearch } : null;
 }
 
 function load(): SavedPicks {
@@ -25,13 +38,40 @@ function load(): SavedPicks {
 }
 
 function readFriend(own: SavedPicks): FriendPicks | null {
-  const params = new URLSearchParams(window.location.search);
+  const search = ownAddressState()?.friendSearch ?? window.location.search;
+  const params = new URLSearchParams(search);
   const picks = decodePicks(params.get(PICKS_PARAM));
   if (!picks) return null;
   const name = cleanName(params.get(NAME_PARAM) ?? '');
   // Your own link, opened from the chat you sent it to: show your picks, not a comparison with you.
   const isOwn = name === cleanName(own.name) && serializeSaved({ picks, name: '' }) === serializeSaved({ picks: own.picks, name: '' });
-  return isOwn ? null : { picks, name: name || 'Your friend' };
+  return isOwn ? null : { picks, name: name || 'Your friend', search };
+}
+
+/**
+ * Puts finished picks in the address and the canonical link. People share a page by copying its
+ * address or from the browser's menu (Chrome on Android sends the canonical link); a plain `/picks`
+ * opens as the receiver's own picks. Unfinished picks give both back as they were.
+ */
+function useShareableAddress(picks: Picks, name: string, friendSearch: string) {
+  useEffect(() => {
+    const isDone = currentStep(picks).kind === 'done';
+    if (!isDone && !ownAddressState()) return;
+    try {
+      if (isDone) window.history.replaceState({ friendSearch }, '', buildPicksUrl('', picks, name));
+      else window.history.replaceState(null, '', PICKS_LANDING_PATH + friendSearch);
+    } catch {
+      // Safari limits how often the address may change; the share buttons still work.
+    }
+    if (!isDone) return;
+    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) return;
+    const original = canonical.href;
+    canonical.href = buildPicksUrl(window.location.origin, picks, name);
+    return () => {
+      canonical.href = original;
+    };
+  }, [picks, name, friendSearch]);
 }
 
 /** The visitor's own picks, kept in this browser, and a friend's from the link. */
@@ -41,6 +81,7 @@ export function usePicks() {
   /** Picks just reset, kept until the next pick so one tap brings them back. */
   const [cleared, setCleared] = useState<Picks | null>(null);
   const isFirstRender = useRef(true);
+  useShareableAddress(saved.picks, saved.name, friend?.search ?? '');
 
   useEffect(() => {
     if (isFirstRender.current) {

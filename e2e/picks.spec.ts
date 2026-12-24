@@ -191,6 +191,46 @@ test.describe('/picks page', () => {
     expect(errors).toEqual([]);
   });
 
+  // Browser share menus send the canonical link, and people copy the address: both must carry the picks.
+  const pageLinks = (page: Page) =>
+    page.evaluate(() => [
+      window.location.href,
+      document.querySelector<HTMLLinkElement>('link[rel="canonical"]')!.href,
+    ]);
+
+  test('the address and the canonical link carry finished picks to a friend who has their own', async ({ page, browser }) => {
+    await openWith(page, { ...FINISHED, name: 'Sam' });
+    await expect(page).toHaveURL(`/picks?p=${CODE}&by=Sam`);
+    const mine = { a: ['USA', 'SWE', 'FIN', 'SVK', 'GER'], b: B, s: [0, 0, 0, 0, 0, 0, 0, 0, 0] };
+    for (const link of await pageLinks(page)) {
+      const context = await browser.newContext();
+      const friend = await context.newPage();
+      const { origin } = new URL(page.url());
+      await friend.goto(`${origin}/picks`);
+      await friend.evaluate(([key, value]) => localStorage.setItem(key, value), [STORAGE_KEY, JSON.stringify({ ...mine, name: '' })]);
+      await friend.goto(`${origin}/picks${new URL(link).search}&fbclid=abc`);
+      await expect(friend.getByTestId('picks-title')).toHaveText('You and Sam both have Canada');
+      await context.close();
+    }
+
+    // Changing a pick takes the old picks out of the address, so a reload is not a comparison with yourself.
+    await page.getByTestId('undo').click();
+    await expect(page).toHaveURL('/picks');
+    expect((await pageLinks(page))[1]).toBe('https://worldjuniors.vercel.app/picks');
+    await page.reload();
+    await expect(page.getByTestId('picks-title')).toHaveText('Gold medal game');
+  });
+
+  test('a comparison has your picks in its address and survives a reload', async ({ page }) => {
+    const mine = { a: ['USA', 'SWE', 'FIN', 'SVK', 'GER'], b: B, s: [0, 0, 0, 0, 0, 0, 0, 0, 0], name: 'Alex' };
+    await openWith(page, mine, `/picks?p=${CODE}&by=Sam`);
+    await expect(page).toHaveURL(/by=Alex$/);
+    await page.reload();
+    await expect(page.getByTestId('picks-title')).toHaveText('You and Sam both have Canada');
+    await page.getByTestId('undo').click();
+    await expect(page).toHaveURL(`/picks?p=${CODE}&by=Sam`);
+  });
+
   test('a refused clipboard leaves the link on screen to copy by hand', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', {
