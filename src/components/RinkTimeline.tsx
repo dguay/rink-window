@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Compass, HelpCircle, X } from 'lucide-react';
 import {
+  centerWindowOnGame,
   formatMinutesAsClock,
   formatWindowRange,
   getGamesInWindow,
@@ -12,6 +12,21 @@ import {
   type SnapDirection,
 } from '../lib/time';
 import { getAxisHours, getDayTimelineScale } from '../lib/timelineScale';
+import {
+  applyRubberbandBounds,
+  computeReleaseHandoff,
+  createVelocityTracker,
+  DEFAULT_RUBBERBAND_CONSTANT,
+  FLICK_VELOCITY_THRESHOLD_PX,
+  GENTLE_DAMPING_RATIO,
+  JUMP_SPRING_RESPONSE_SEC,
+  prefersReducedMotion,
+  RELEASE_SPRING_RESPONSE_SEC,
+  runWindowSpring,
+  type VelocityTracker,
+  type WindowSpringController,
+  type WindowSpringState,
+} from '../lib/windowPhysics';
 import { ShareMenu } from './ShareMenu';
 import { TimelineNowMarker } from './TimelineNowMarker';
 
@@ -57,6 +72,20 @@ const DURATION_PRESETS = [
   { label: '4h', minutes: 240 },
   { label: '6h', minutes: 360 },
 ] as const;
+
+const RINK_MARKING_CLASSES = [
+  'rink-line-goal-l',
+  'rink-line-goal-r',
+  'rink-crease-l',
+  'rink-crease-r',
+  'rink-line-blue-l',
+  'rink-line-blue-r',
+  'rink-line-center',
+  'rink-center-circle',
+  'rink-center-dot',
+  ...['tl', 'bl', 'tr', 'br'].map((p) => `rink-end-circle rink-end-${p}`),
+  ...['tl', 'bl', 'tr', 'br', 'ntl', 'nbl', 'ntr', 'nbr'].map((p) => `rink-faceoff-dot rink-dot-${p}`),
+];
 
 /** Smallest label spacing, as a share of the sheet, that keeps hour labels apart. */
 const AXES = [
@@ -121,14 +150,23 @@ export function RinkTimeline({
   onCopyLink,
   onCopyPlan,
 }: RinkTimelineProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const sledRef = useRef<HTMLDivElement | null>(null);
+  const frostLeftRef = useRef<HTMLDivElement | null>(null);
+  const frostRightRef = useRef<HTMLDivElement | null>(null);
+  const gripLeftRef = useRef<HTMLDivElement | null>(null);
+  const gripRightRef = useRef<HTMLDivElement | null>(null);
+  const projectionGhostRef = useRef<HTMLDivElement | null>(null);
   const helpDrawerRef = useRef<HTMLDivElement | null>(null);
   const helpBtnRef = useRef<HTMLButtonElement | null>(null);
   const helpCloseRef = useRef<HTMLButtonElement | null>(null);
-  const [liveDrag, setLiveDrag] = useState<{ start: number; duration: number } | null>(null);
   const [activeDragMode, setActiveDragMode] = useState<
     'move' | 'resize-left' | 'resize-right' | 'scrub' | 'puck-or-move' | null
   >(null);
+  const [rubberbandEdge, setRubberbandEdge] = useState<'left' | 'right' | null>(null);
+  const [isGliding, setIsGliding] = useState(false);
+  const [releaseSeq, setReleaseSeq] = useState(0);
   const [isSnapBloom, setIsSnapBloom] = useState(false);
   const [isKeyAdjusting, setIsKeyAdjusting] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -136,23 +174,166 @@ export function RinkTimeline({
   const isFullDay = windowDurationMin >= FULL_DAY_MINUTES;
   const scale = useMemo(() => getDayTimelineScale(activeDay), [activeDay]);
 
+  const targetLeftPct = scale.toPercent(windowStartMin);
+  const targetRightEdgePct = scale.toPercent(windowStartMin + windowDurationMin);
+  const targetWidthPct = targetRightEdgePct - targetLeftPct;
+
+  const physRef = useRef<{
+    vis: WindowSpringState;
+    spring: WindowSpringController | null;
+    vel: VelocityTracker;
+    handoff: { l: number; w: number; vl: number; d: number; r: number } | null;
+    day: string;
+    rest: boolean;
+  }>({
+    vis: { l: targetLeftPct, w: targetWidthPct, vl: 0, vw: 0 },
+    spring: null,
+    vel: createVelocityTracker(),
+    handoff: null,
+    day: activeDay.dateKey,
+    rest: activeDay.isRestDay,
+  });
+
   const dragStateRef = useRef<{
     mode: 'move' | 'resize-left' | 'resize-right' | 'scrub' | 'puck-or-move';
-    pointerId: number;
-    pointerType: string;
-    originClientX: number;
-    originClientY: number;
-    /** Minutes between the window start and the point the pointer holds. */
-    grabOffset: number;
-    initialStart: number;
-    initialDuration: number;
-    latestRawStart: number;
-    latestRawDuration: number;
+    pid: number;
+    ptype: string;
+    ox: number;
+    oy: number;
+    grabPx: number;
+    initStart: number;
+    initDur: number;
+    rawStart: number;
+    rawDur: number;
+    visLeftPx: number;
+    repStart: number | null;
+    repDur: number | null;
     movedPx: number;
-    axisLocked: 'none' | 'horizontal' | 'vertical';
-    hasActivatedDrag: boolean;
-    puckGame?: LocalGameView;
+    axis: 'none' | 'horizontal' | 'vertical';
+    active: boolean;
+    caught: boolean;
+    puck?: LocalGameView;
   } | null>(null);
+
+  const stopSpring = () => {
+    physRef.current.spring?.stop();
+    physRef.current.spring = null;
+  };
+
+  const queueHandoff = (vl = 0, d = GENTLE_DAMPING_RATIO, r = RELEASE_SPRING_RESPONSE_SEC) => {
+    const { l, w } = physRef.current.vis;
+    physRef.current.handoff = { l, w, vl, d, r };
+    setReleaseSeq((s) => s + 1);
+  };
+
+  const applyVisualWindow = (l: number, w: number, vl = 0, vw = 0) => {
+    physRef.current.vis = { l, w, vl, vw };
+    const r = l + w;
+    if (sledRef.current) {
+      sledRef.current.style.left = `${l}%`;
+      sledRef.current.style.width = `${w}%`;
+    }
+    if (frostLeftRef.current) frostLeftRef.current.style.right = `${100 - l}%`;
+    if (frostRightRef.current) frostRightRef.current.style.left = `${r}%`;
+    if (gripLeftRef.current) gripLeftRef.current.style.left = `${l}%`;
+    if (gripRightRef.current) gripRightRef.current.style.left = `${r}%`;
+  };
+
+  const setProjectionGhost = (projStartMin?: number, durMin = 0, curStartMin = 0) => {
+    const g = projectionGhostRef.current;
+    if (!g) return;
+    if (projStartMin === undefined || prefersReducedMotion() || Math.abs(projStartMin - curStartMin) < 25) {
+      g.style.opacity = '0';
+      return;
+    }
+    const pLeft = scale.toPercent(projStartMin);
+    g.style.left = `${pLeft}%`;
+    g.style.width = `${scale.toPercent(projStartMin + durMin) - pLeft}%`;
+    g.style.opacity = '1';
+  };
+
+  const projectMove = (curPx: number, dur: number, v: number, trackW: number) => {
+    const handoff = computeReleaseHandoff({
+      currentPx: curPx,
+      minPx: 0,
+      maxPx: (scale.toPercent(1440 - dur) / 100) * trackW,
+      velocityPxPerSec: v,
+      trackWidthPx: trackW,
+      reducedMotion: prefersReducedMotion(),
+    });
+    return { handoff, projStart: quantize5(scale.toMinutes((handoff.projectedPx / trackW) * 100), dur) };
+  };
+
+  const getTrackMetrics = () => {
+    const rect = trackRef.current?.getBoundingClientRect();
+    const parsed = stageRef.current
+      ? parseFloat(getComputedStyle(stageRef.current).getPropertyValue('--rink-track-inset'))
+      : 28;
+    return {
+      left: rect?.left ?? 0,
+      width: rect && rect.width > 0 ? rect.width : 1,
+      insetPx: Number.isFinite(parsed) && parsed > 0 ? parsed : 28,
+    };
+  };
+
+  useEffect(() => stopSpring, []);
+
+  useLayoutEffect(() => {
+    if (dragStateRef.current?.active) return;
+
+    const p = physRef.current;
+    const reset = p.day !== activeDay.dateKey || p.rest !== activeDay.isRestDay;
+    p.day = activeDay.dateKey;
+    p.rest = activeDay.isRestDay;
+
+    if (activeDay.isRestDay || reset || isFullDay) {
+      stopSpring();
+      p.handoff = null;
+      setIsGliding(false);
+      if (!activeDay.isRestDay) applyVisualWindow(targetLeftPct, targetWidthPct);
+      return;
+    }
+
+    const h = p.handoff;
+    p.handoff = null;
+    const prev = p.spring?.isActive() ? p.spring.getState() : p.vis;
+    stopSpring();
+
+    const fromL = h ? h.l : prev.l;
+    const fromW = h ? h.w : prev.w;
+    const vl = h ? h.vl : prev.vl;
+    const vw = h ? 0 : prev.vw;
+
+    applyVisualWindow(fromL, fromW, vl, vw);
+
+    const ctrl = runWindowSpring({
+      fromL,
+      fromW,
+      toL: targetLeftPct,
+      toW: targetWidthPct,
+      vl,
+      vw,
+      response: h ? h.r : JUMP_SPRING_RESPONSE_SEC,
+      damping: h ? h.d : GENTLE_DAMPING_RATIO,
+      reduced: prefersReducedMotion(),
+      onUpdate: (s) => {
+        const c = applyRubberbandBounds(
+          s.l,
+          0,
+          Math.max(0, 100 - s.w),
+          Math.max(2.5, Math.min(s.w, 3.8))
+        );
+        applyVisualWindow(c.value, s.w, s.vl, s.vw);
+      },
+      onComplete: () => {
+        physRef.current.spring = null;
+        setIsGliding(false);
+      },
+    });
+
+    p.spring = ctrl.isActive() ? ctrl : null;
+    setIsGliding(ctrl.isActive());
+  }, [activeDay.dateKey, activeDay.isRestDay, isFullDay, releaseSeq, targetLeftPct, targetWidthPct]);
 
   useEffect(() => {
     if (!helpOpen) return;
@@ -234,13 +415,14 @@ export function RinkTimeline({
   };
   const clientXToMinutes = (clientX: number) => scale.toMinutes(clientXToPercent(clientX));
 
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
   const quantize5 = (raw: number, duration: number) =>
-    Math.max(0, Math.min(1440 - duration, Math.round(raw / 5) * 5));
+    clamp(Math.round(raw / 5) * 5, 0, 1440 - duration);
 
   const startPointerInteraction = (
     e: React.PointerEvent,
     mode: 'move' | 'resize-left' | 'resize-right' | 'scrub' | 'puck-or-move',
-    puckGame?: LocalGameView
+    puck?: LocalGameView
   ) => {
     if (activeDay.isRestDay) return;
     if (isFullDay && (mode === 'move' || mode === 'scrub')) return;
@@ -248,43 +430,75 @@ export function RinkTimeline({
     e.stopPropagation();
 
     const isTouch = e.pointerType === 'touch';
-    const target = e.currentTarget as HTMLElement;
     if (!isTouch) {
       try {
-        target.setPointerCapture(e.pointerId);
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       } catch {
         // Synthetic or detached pointers may reject capture
       }
     }
 
-    const grabMin = clientXToMinutes(e.clientX);
-    let initialStart = windowStartMin;
-    const initialDuration = windowDurationMin;
+    const p = physRef.current;
+    const wasGliding = Boolean(p.spring?.isActive());
+    if (p.spring) {
+      stopSpring();
+      setIsGliding(false);
+    }
+    p.handoff = null;
+    setProjectionGhost();
+
+    const m = getTrackMetrics();
+    const initDur = windowDurationMin;
+    const liveLeftPct = wasGliding ? p.vis.l : targetLeftPct;
+    const caughtMin = wasGliding
+      ? Math.max(0, Math.min(1440 - initDur, scale.toMinutes(Math.max(0, Math.min(100, liveLeftPct)))))
+      : windowStartMin;
+
+    let initStart = caughtMin;
+    let initLeftPx = (liveLeftPct / 100) * m.width;
+    let repStart: number | null = null;
+    let repDur: number | null = null;
 
     if (mode === 'scrub') {
-      initialStart = Math.max(0, Math.min(1440 - initialDuration, grabMin - initialDuration / 2));
-      // For mouse/pen, update immediately; for touch, wait until tap-up or horizontal intent
-      // so vertical page scrolls over the rink never hijack or shift the window.
+      initStart = Math.max(0, Math.min(1440 - initDur, clientXToMinutes(e.clientX) - initDur / 2));
+      initLeftPx = (scale.toPercent(initStart) / 100) * m.width;
       if (!isTouch) {
-        onDragChange(quantize5(initialStart, initialDuration), initialDuration);
+        const q = quantize5(initStart, initDur);
+        const lp = scale.toPercent(q);
+        applyVisualWindow(lp, scale.toPercent(q + initDur) - lp);
+        onDragChange(q, initDur);
+        repStart = q;
+        repDur = initDur;
       }
+    } else if (wasGliding && !isTouch && (mode === 'move' || mode === 'puck-or-move')) {
+      const q = quantize5(caughtMin, initDur);
+      onDragChange(q, initDur);
+      repStart = q;
+      repDur = initDur;
     }
+
+    p.vel.clear();
+    if (mode === 'move' || mode === 'puck-or-move') p.vel.push(initLeftPx);
 
     dragStateRef.current = {
       mode,
-      pointerId: e.pointerId,
-      pointerType: e.pointerType,
-      originClientX: e.clientX,
-      originClientY: e.clientY,
-      grabOffset: grabMin - initialStart,
-      initialStart,
-      initialDuration,
-      latestRawStart: initialStart,
-      latestRawDuration: initialDuration,
+      pid: e.pointerId,
+      ptype: e.pointerType,
+      ox: e.clientX,
+      oy: e.clientY,
+      grabPx: e.clientX - m.left - initLeftPx,
+      initStart,
+      initDur,
+      rawStart: initStart,
+      rawDur: initDur,
+      visLeftPx: initLeftPx,
+      repStart,
+      repDur,
       movedPx: 0,
-      axisLocked: isTouch ? 'none' : 'horizontal',
-      hasActivatedDrag: !isTouch && mode === 'scrub',
-      puckGame,
+      axis: isTouch ? 'none' : 'horizontal',
+      active: !isTouch && (mode === 'scrub' || wasGliding),
+      caught: wasGliding,
+      puck,
     };
 
     if (!isTouch && (mode === 'move' || mode === 'resize-left' || mode === 'resize-right')) {
@@ -293,125 +507,185 @@ export function RinkTimeline({
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
-    const drag = dragStateRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
+    const d = dragStateRef.current;
+    if (!d || d.pid !== e.pointerId) return;
 
-    const deltaPx = e.clientX - drag.originClientX;
-    const deltaPy = e.clientY - drag.originClientY;
-    const absX = Math.abs(deltaPx);
-    const absY = Math.abs(deltaPy);
+    const absX = Math.abs(e.clientX - d.ox);
+    const absY = Math.abs(e.clientY - d.oy);
 
-    if (drag.pointerType === 'touch' && drag.axisLocked === 'none') {
+    if (d.ptype === 'touch' && d.axis === 'none') {
       if (absY >= 8 && absY > absX) {
-        // Yield immediately to vertical page scrolling
-        drag.axisLocked = 'vertical';
+        d.axis = 'vertical';
         dragStateRef.current = null;
-        setLiveDrag(null);
         setActiveDragMode(null);
+        setRubberbandEdge(null);
+        setProjectionGhost();
         return;
       }
-      if (absX < 6) {
-        return;
-      }
-      drag.axisLocked = 'horizontal';
-      const target = e.currentTarget as HTMLElement;
+      if (absX < 6) return;
+      d.axis = 'horizontal';
       try {
-        target.setPointerCapture(e.pointerId);
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       } catch {
         // Synthetic or cancelled pointers may reject capture
       }
     }
 
-    drag.movedPx = Math.max(drag.movedPx, absX);
+    d.movedPx = Math.max(d.movedPx, absX);
+    if ((d.mode === 'puck-or-move' || d.mode === 'scrub') && d.movedPx < 6) return;
+    if (isFullDay && d.mode !== 'resize-left' && d.mode !== 'resize-right') return;
 
-    if ((drag.mode === 'puck-or-move' || drag.mode === 'scrub') && drag.movedPx < 6) {
-      return;
-    }
+    d.active = true;
+    setActiveDragMode(d.mode);
 
-    drag.hasActivatedDrag = true;
-    setActiveDragMode(drag.mode);
+    const m = getTrackMetrics();
+    let rawStart = d.initStart;
+    let rawDur = d.initDur;
 
-    // Resizing carries the edge itself, not the point held: the grip is wider than the edge.
-    const dragEdge = (edgeMin: number) =>
-      scale.toMinutes(
-        scale.toPercent(edgeMin) +
-          clientXToPercent(e.clientX) -
-          clientXToPercent(drag.originClientX)
-      );
-    let rawStart = drag.initialStart;
-    let rawDuration = drag.initialDuration;
-
-    if (drag.mode === 'move' || drag.mode === 'scrub' || drag.mode === 'puck-or-move') {
-      rawStart = Math.max(
+    if (d.mode === 'move' || d.mode === 'scrub' || d.mode === 'puck-or-move') {
+      const maxLeftPx = (scale.toPercent(1440 - d.initDur) / 100) * m.width;
+      const spanPct =
+        scale.toPercent(Math.min(1440, d.rawStart + d.initDur)) - scale.toPercent(d.rawStart);
+      const rubberDim = Math.max(22, Math.min(Math.max(24, (spanPct / 100) * m.width), m.insetPx * 1.25));
+      const rb = applyRubberbandBounds(
+        e.clientX - m.left - d.grabPx,
         0,
-        Math.min(1440 - drag.initialDuration, clientXToMinutes(e.clientX) - drag.grabOffset)
+        maxLeftPx,
+        rubberDim,
+        DEFAULT_RUBBERBAND_CONSTANT
       );
-    } else if (drag.mode === 'resize-left') {
-      const fixedEnd = drag.initialStart + drag.initialDuration;
-      rawStart = Math.max(0, Math.min(fixedEnd - MIN_DURATION, dragEdge(drag.initialStart)));
-      rawDuration = Math.max(MIN_DURATION, fixedEnd - rawStart);
-    } else if (drag.mode === 'resize-right') {
-      const rawEnd = Math.max(
-        drag.initialStart + MIN_DURATION,
-        Math.min(1440, dragEdge(drag.initialStart + drag.initialDuration))
-      );
-      rawDuration = Math.max(MIN_DURATION, rawEnd - drag.initialStart);
+
+      rawStart = Math.max(0, Math.min(1440 - d.initDur, scale.toMinutes((rb.clamped / m.width) * 100)));
+      const visW = scale.toPercent(rawStart + d.initDur) - scale.toPercent(rawStart);
+      d.visLeftPx = rb.value;
+      d.rawStart = rawStart;
+      d.rawDur = d.initDur;
+
+      applyVisualWindow((rb.value / m.width) * 100, visW);
+      setRubberbandEdge((prev) => (prev === rb.edge ? prev : rb.edge));
+
+      if (d.mode === 'move' || d.mode === 'puck-or-move') {
+        physRef.current.vel.push(rb.value);
+        const v = physRef.current.vel.velocity();
+        if (!rb.edge && Math.abs(v) > FLICK_VELOCITY_THRESHOLD_PX) {
+          let { projStart: ghostStart } = projectMove(rb.value, d.initDur, v, m.width);
+          if (
+            activeDay.games.length > 0 &&
+            getGamesInWindow(activeDay.games, ghostStart, d.initDur).length === 0
+          ) {
+            const last = activeDay.games[activeDay.games.length - 1];
+            const target =
+              ghostStart > last.localMinutesFromMidnight
+                ? last
+                : v < 0
+                  ? [...activeDay.games].reverse().find((g) => g.localMinutesFromMidnight < ghostStart) ??
+                    activeDay.games[0]
+                  : activeDay.games.find((g) => g.localMinutesFromMidnight >= ghostStart) ?? last;
+            ghostStart = centerWindowOnGame(target.localMinutesFromMidnight, d.initDur, target.game.durationMinutes);
+          }
+          setProjectionGhost(ghostStart, d.initDur, rawStart);
+        } else {
+          setProjectionGhost();
+        }
+      } else {
+        setProjectionGhost();
+      }
+    } else {
+      const dragEdge = (edgeMin: number) =>
+        scale.toMinutes(scale.toPercent(edgeMin) + clientXToPercent(e.clientX) - clientXToPercent(d.ox));
+      if (d.mode === 'resize-left') {
+        const fixedEnd = d.initStart + d.initDur;
+        rawStart = Math.max(0, Math.min(fixedEnd - MIN_DURATION, dragEdge(d.initStart)));
+        rawDur = Math.max(MIN_DURATION, fixedEnd - rawStart);
+      } else {
+        const rawEnd = Math.max(d.initStart + MIN_DURATION, Math.min(1440, dragEdge(d.initStart + d.initDur)));
+        rawDur = Math.max(MIN_DURATION, rawEnd - d.initStart);
+      }
+      d.rawStart = rawStart;
+      d.rawDur = rawDur;
+      const lp = scale.toPercent(rawStart);
+      d.visLeftPx = (lp / 100) * m.width;
+      applyVisualWindow(lp, scale.toPercent(rawStart + rawDur) - lp);
+      setRubberbandEdge((prev) => (prev === null ? prev : null));
+      setProjectionGhost();
     }
 
-    drag.latestRawStart = rawStart;
-    drag.latestRawDuration = rawDuration;
-    setLiveDrag({ start: rawStart, duration: rawDuration });
-
-    const qDuration =
-      drag.mode === 'resize-left' || drag.mode === 'resize-right'
-        ? Math.max(MIN_DURATION, Math.round(rawDuration / 15) * 15)
-        : drag.initialDuration;
-    const qStart = quantize5(rawStart, qDuration);
-    onDragChange(qStart, qDuration);
+    const qDur =
+      d.mode === 'resize-left' || d.mode === 'resize-right'
+        ? Math.max(MIN_DURATION, Math.round(rawDur / 15) * 15)
+        : d.initDur;
+    const qStart = quantize5(rawStart, qDur);
+    if (qStart !== d.repStart || qDur !== d.repDur) {
+      d.repStart = qStart;
+      d.repDur = qDur;
+      onDragChange(qStart, qDur);
+    }
   };
 
   const finishPointerInteraction = (e: React.PointerEvent) => {
-    const drag = dragStateRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
+    const d = dragStateRef.current;
+    if (!d || d.pid !== e.pointerId) return;
     dragStateRef.current = null;
-    setLiveDrag(null);
     setActiveDragMode(null);
+    setRubberbandEdge(null);
+    setProjectionGhost();
 
-    if (drag.axisLocked === 'vertical') {
+    if (d.axis === 'vertical') return;
+    if (d.mode === 'puck-or-move' && d.movedPx < 6 && d.puck) {
+      onSelectPuck(d.puck);
       return;
     }
-
-    if (drag.mode === 'puck-or-move' && drag.movedPx < 6 && drag.puckGame) {
-      onSelectPuck(drag.puckGame);
-      return;
-    }
-
     if (
-      drag.pointerType === 'touch' &&
-      !drag.hasActivatedDrag &&
-      (drag.mode === 'move' || drag.mode === 'resize-left' || drag.mode === 'resize-right')
+      d.ptype === 'touch' &&
+      !d.active &&
+      !d.caught &&
+      (d.mode === 'move' || d.mode === 'resize-left' || d.mode === 'resize-right')
     ) {
       return;
     }
 
-    const finalDuration =
-      drag.mode === 'resize-left' || drag.mode === 'resize-right'
-        ? Math.max(MIN_DURATION, Math.round(drag.latestRawDuration / 15) * 15)
-        : drag.initialDuration;
-    const finalStart = quantize5(drag.latestRawStart, finalDuration);
-    onDragCommit(finalStart, finalDuration);
+    if (d.mode === 'move' || d.mode === 'puck-or-move') {
+      const v = d.active ? physRef.current.vel.velocity() : 0;
+      const { handoff, projStart } = projectMove(d.visLeftPx, d.initDur, v, getTrackMetrics().width);
+      const last = activeDay.games[activeDay.games.length - 1];
+      const dir: SnapDirection =
+        handoff.isFlick &&
+        last &&
+        getGamesInWindow(activeDay.games, projStart, d.initDur).length === 0 &&
+        (projStart > last.localMinutesFromMidnight ||
+          (v < 0 && activeDay.games.some((g) => g.localMinutesFromMidnight < projStart)))
+          ? 'backward'
+          : 'forward';
+      queueHandoff(handoff.velPct, handoff.damping, handoff.response);
+      onDragCommit(projStart, d.initDur, dir);
+      return;
+    }
+
+    const finalDur =
+      d.mode === 'resize-left' || d.mode === 'resize-right'
+        ? Math.max(MIN_DURATION, Math.round(d.rawDur / 15) * 15)
+        : d.initDur;
+    queueHandoff();
+    onDragCommit(quantize5(d.rawStart, finalDur), finalDur);
   };
 
   const cancelPointerInteraction = (e: React.PointerEvent) => {
-    const drag = dragStateRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    const hadActivatedDrag = drag.hasActivatedDrag;
+    const d = dragStateRef.current;
+    if (!d || d.pid !== e.pointerId) return;
     dragStateRef.current = null;
-    setLiveDrag(null);
     setActiveDragMode(null);
-    if (hadActivatedDrag) {
+    setRubberbandEdge(null);
+    setProjectionGhost();
+    if (d.active) {
+      queueHandoff();
       onDragCancel?.();
     }
+  };
+
+  const dragListeners = {
+    onPointerMove: handlePointerMove,
+    onPointerUp: finishPointerInteraction,
+    onPointerCancel: cancelPointerInteraction,
   };
 
   const handleSledKeyDown = (e: React.KeyboardEvent) => {
@@ -464,12 +738,6 @@ export function RinkTimeline({
     }
   };
 
-  const visualStartMin = liveDrag ? liveDrag.start : windowStartMin;
-  const visualDurationMin = liveDrag ? liveDrag.duration : windowDurationMin;
-
-  const leftPct = scale.toPercent(visualStartMin);
-  const rightEdgePct = scale.toPercent(visualStartMin + visualDurationMin);
-  const widthPct = rightEdgePct - leftPct;
   const showEdgeTimes = activeDragMode !== null || isKeyAdjusting;
 
   const matchingGames = getGamesInWindow(
@@ -526,10 +794,6 @@ export function RinkTimeline({
       ? 'info'
       : 'false';
 
-  const sledTransition = liveDrag
-    ? { duration: 0 }
-    : { type: 'spring' as const, stiffness: 520, damping: 38, mass: 0.7 };
-
   return (
     <section className="rink-deck" aria-label="Interactive ice rink free-time window">
       <div className="rink-deck-header">
@@ -571,7 +835,7 @@ export function RinkTimeline({
         </div>
       </div>
 
-      <div className="rink-stage-outer">
+      <div ref={stageRef} className="rink-stage-outer">
         <div className="rink-boards-shell">
           <div
             className="rink-surface"
@@ -581,51 +845,21 @@ export function RinkTimeline({
               if (activeDay.isRestDay) return;
               startPointerInteraction(e, 'scrub');
             }}
-            onPointerMove={handlePointerMove}
-            onPointerUp={finishPointerInteraction}
-            onPointerCancel={cancelPointerInteraction}
+            {...dragListeners}
           >
             <div className="rink-ice-texture" aria-hidden="true" />
 
             {/* Authentic circular-geometry IIHF rink markings */}
             <div className="rink-markings" aria-hidden="true">
-              <div className="rink-line-goal-l" />
-              <div className="rink-line-goal-r" />
-              <div className="rink-crease-l" />
-              <div className="rink-crease-r" />
-              <div className="rink-line-blue-l" />
-              <div className="rink-line-blue-r" />
-              <div className="rink-line-center" />
-              <div className="rink-center-circle" />
-              <div className="rink-center-dot" />
-              <div className="rink-end-circle rink-end-tl" />
-              <div className="rink-end-circle rink-end-bl" />
-              <div className="rink-end-circle rink-end-tr" />
-              <div className="rink-end-circle rink-end-br" />
-              <div className="rink-faceoff-dot rink-dot-tl" />
-              <div className="rink-faceoff-dot rink-dot-bl" />
-              <div className="rink-faceoff-dot rink-dot-tr" />
-              <div className="rink-faceoff-dot rink-dot-br" />
-              <div className="rink-faceoff-dot rink-dot-ntl" />
-              <div className="rink-faceoff-dot rink-dot-nbl" />
-              <div className="rink-faceoff-dot rink-dot-ntr" />
-              <div className="rink-faceoff-dot rink-dot-nbr" />
+              {RINK_MARKING_CLASSES.map((cls) => (
+                <div key={cls} className={cls} />
+              ))}
             </div>
 
           {/* Goal light: marks that the window moved on its own */}
-          <AnimatePresence>
-            {isSnapBloom && (
-              <motion.div
-                key={snapCounter}
-                className="goal-light-bloom"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: [0, 1, 0.55, 0] }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.58, ease: 'easeOut' }}
-                aria-hidden="true"
-              />
-            )}
-          </AnimatePresence>
+          {isSnapBloom && (
+            <div key={snapCounter} className="goal-light-bloom" aria-hidden="true" />
+          )}
 
           {/* Inset 24h track: prevents midnight/late-night clipping */}
           <div ref={trackRef} className="rink-track">
@@ -644,49 +878,50 @@ export function RinkTimeline({
 
             {!activeDay.isRestDay && (
               <>
-                <motion.div
+                <div
+                  ref={frostLeftRef}
                   className="frost-mask frost-mask-left"
-                  initial={false}
-                  animate={{ right: `${100 - leftPct}%` }}
-                  transition={sledTransition}
                   aria-hidden="true"
                 />
-                <motion.div
+                <div
+                  ref={frostRightRef}
                   className="frost-mask frost-mask-right"
-                  initial={false}
-                  animate={{ left: `${rightEdgePct}%` }}
-                  transition={sledTransition}
+                  aria-hidden="true"
+                />
+
+                {/* Live projected landing preview while flicking */}
+                <div
+                  ref={projectionGhostRef}
+                  className="projection-ghost"
+                  data-testid="projection-ghost"
                   aria-hidden="true"
                 />
 
                 {/* Skate-carve fading trail when an empty window magnetically snaps */}
-                <AnimatePresence>
-                  {snapGhost && (
-                    <motion.div
-                      key={snapGhost.id}
-                      className="snap-ghost"
-                      style={{
-                        left: `${scale.toPercent(snapGhost.startMin)}%`,
-                        width: `${
-                          scale.toPercent(snapGhost.startMin + snapGhost.durationMin) -
-                          scale.toPercent(snapGhost.startMin)
-                        }%`,
-                      }}
-                      initial={{ opacity: 0.72 }}
-                      animate={{ opacity: 0 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.65, ease: 'easeOut' }}
-                      aria-hidden="true"
-                    />
-                  )}
-                </AnimatePresence>
+                {snapGhost && (
+                  <div
+                    key={snapGhost.id}
+                    className="snap-ghost"
+                    style={{
+                      left: `${scale.toPercent(snapGhost.startMin)}%`,
+                      width: `${
+                        scale.toPercent(snapGhost.startMin + snapGhost.durationMin) -
+                        scale.toPercent(snapGhost.startMin)
+                      }%`,
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
 
                 {/* Draggable Swiss Rink Detent Window Sled */}
-                <motion.div
+                <div
+                  ref={sledRef}
                   className="window-sled"
                   data-testid="window-sled"
                   data-snapped={isSnapBloom}
                   data-dragging={activeDragMode !== null ? 'true' : undefined}
+                  data-gliding={isGliding ? 'true' : undefined}
+                  data-rubberband={rubberbandEdge ?? undefined}
                   data-full-day={isFullDay ? 'true' : 'false'}
                   role="slider"
                   tabIndex={0}
@@ -700,16 +935,8 @@ export function RinkTimeline({
                       ? `Full day showing all games on ${activeDay.shortLabel}. Press Left, Right, or [ to narrow to a 4-hour window.`
                       : windowLabel
                   }
-                  initial={false}
-                  animate={{
-                    left: `${leftPct}%`,
-                    width: `${widthPct}%`,
-                  }}
-                  transition={sledTransition}
                   onPointerDown={(e) => startPointerInteraction(e, 'move')}
-                  onPointerMove={handlePointerMove}
-                  onPointerUp={finishPointerInteraction}
-                  onPointerCancel={cancelPointerInteraction}
+                  {...dragListeners}
                   onKeyDown={handleSledKeyDown}
                   onBlur={() => setIsKeyAdjusting(false)}
                 />
@@ -761,7 +988,7 @@ export function RinkTimeline({
               activeDayKey={activeDay.dateKey}
               clockFormat={clockFormat}
               scale={scale}
-              startGripPercent={isFullDay || activeDay.isRestDay ? null : leftPct}
+              startGripPercent={isFullDay || activeDay.isRestDay ? null : targetLeftPct}
             />
 
             {/* Puck-drop markers on the ice (tap selects puck; drag slides window) */}
@@ -800,9 +1027,7 @@ export function RinkTimeline({
                   style={{ left: `${pct}%` }}
                   aria-label={`Center window on ${gv.game.away.name} vs ${gv.game.home.name} at ${gv.localTimeLabel}`}
                   onPointerDown={(e) => startPointerInteraction(e, 'puck-or-move', gv)}
-                  onPointerMove={handlePointerMove}
-                  onPointerUp={finishPointerInteraction}
-                  onPointerCancel={cancelPointerInteraction}
+                  {...dragListeners}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
@@ -851,27 +1076,23 @@ export function RinkTimeline({
             <div className="rink-rails" aria-hidden="true">
               {(
                 [
-                  ['resize-left', leftPct, windowStartMin],
-                  ['resize-right', rightEdgePct, windowStartMin + windowDurationMin],
+                  ['resize-left', gripLeftRef, windowStartMin],
+                  ['resize-right', gripRightRef, windowStartMin + windowDurationMin],
                 ] as const
-              ).map(([mode, percent, minute]) => (
-                <motion.div
+              ).map(([mode, gripRef, minute]) => (
+                <div
                   key={mode}
+                  ref={gripRef}
                   className="resize-grip"
                   data-testid={mode}
                   data-dragging={activeDragMode === mode ? 'true' : undefined}
-                  initial={false}
-                  animate={{ left: `${percent}%` }}
-                  transition={sledTransition}
                   onPointerDown={(e) => startPointerInteraction(e, mode)}
-                  onPointerMove={handlePointerMove}
-                  onPointerUp={finishPointerInteraction}
-                  onPointerCancel={cancelPointerInteraction}
+                  {...dragListeners}
                 >
                   <span className="resize-grip-tab tabular" data-time={showEdgeTimes || undefined}>
                     {showEdgeTimes && formatMinutesAsClock(minute, clockFormat)}
                   </span>
-                </motion.div>
+                </div>
               ))}
             </div>
           )}

@@ -826,15 +826,20 @@ a {
   background: transparent;
   color: var(--ink-secondary);
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  touch-action: manipulation;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, transform 0.13s var(--ease-swiss);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .help-close-btn:hover {
     color: var(--ink-primary);
     background: var(--surface-control);
     border-color: var(--border-subtle);
   }
+}
+
+.help-close-btn:active {
+  transform: scale(0.97);
 }
 
 .help-popover-list {
@@ -971,14 +976,19 @@ a {
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.13s var(--ease-swiss);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .duration-btn:hover:not(:disabled) {
     border-color: var(--border-ink);
     background: var(--surface-control);
   }
+}
+
+.duration-btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .duration-btn[aria-pressed="true"] {
@@ -1172,6 +1182,13 @@ a {
   border-radius: 22px 0 0 22px;
 }
 
+@keyframes goal-light-pulse {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  65% { opacity: 0.55; }
+  100% { opacity: 0; }
+}
+
 /* Crisp Swiss Signal-Red Detent Pulse on Magnetic Snap */
 .goal-light-bloom {
   position: absolute;
@@ -1182,6 +1199,7 @@ a {
   background: var(--accent-signal);
   pointer-events: none;
   z-index: 6;
+  animation: goal-light-pulse 0.58s ease-out forwards;
 }
 
 /* Inset 24h coordinate track */
@@ -1206,6 +1224,25 @@ a {
 .frost-mask-left { left: calc(var(--rink-track-inset) * -1); }
 .frost-mask-right { right: calc(var(--rink-track-inset) * -1); }
 
+/* Dashed live preview frame showing velocity-projected landing while flicking */
+.projection-ghost {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  border-radius: 8px;
+  border: 1.5px dashed color-mix(in srgb, var(--accent-cobalt) 70%, transparent);
+  background: color-mix(in srgb, var(--accent-cobalt) 8%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+  transition: opacity 0.14s var(--ease-swiss);
+}
+
+@keyframes snap-ghost-fade {
+  from { opacity: 0.72; }
+  to { opacity: 0; }
+}
+
 /* Dashed mechanical ghost frame showing release origin before magnetic detent lock */
 .snap-ghost {
   position: absolute;
@@ -1216,6 +1253,7 @@ a {
   background: transparent;
   pointer-events: none;
   z-index: 2;
+  animation: snap-ghost-fade 0.65s ease-out forwards;
 }
 
 /* Zamboni Gloss Overhead Spotlight Window Sled */
@@ -1230,7 +1268,7 @@ a {
   z-index: 4;
   cursor: grab;
   touch-action: pan-y;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
 }
 
 /* A short window, or one inside the folded quiet hours, still offers a 44px wide grab area */
@@ -1252,6 +1290,11 @@ a {
 .window-sled[data-dragging="true"] {
   border-color: var(--accent-cobalt);
   background: color-mix(in srgb, var(--accent-cobalt) 18%, transparent);
+}
+
+.window-sled[data-rubberband] {
+  border-color: var(--accent-cobalt);
+  background: color-mix(in srgb, var(--accent-cobalt) 22%, transparent);
 }
 
 .window-sled:focus-visible {
@@ -1332,7 +1375,7 @@ a {
   padding: 0 7px;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .resize-grip:hover .resize-grip-tab {
     background: var(--accent-cobalt);
     color: var(--accent-cobalt-ink);
@@ -1546,7 +1589,7 @@ a {
   outline-offset: 3px;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .puck-marker:hover .puck-disc {
     transform: scale(1.18);
     border-color: var(--border-ink);
@@ -1763,17 +1806,18 @@ a {
   cursor: pointer;
   text-align: center;
   box-shadow: var(--shadow-floating);
-  transition: opacity 0.14s ease, transform 0.12s ease;
+  touch-action: manipulation;
+  transition: opacity 0.14s ease, transform 0.13s var(--ease-swiss);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .rink-rest-btn:hover {
     opacity: 0.92;
   }
 }
 
 .rink-rest-btn:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 /* Hour Axis: every tick mark sits at its hour's true mapped position */
@@ -1897,15 +1941,20 @@ a {
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.13s var(--ease-swiss);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .undo-snap-btn:hover {
     background: color-mix(in srgb, var(--accent-cobalt) 20%, transparent);
     border-color: var(--border-ink);
     color: var(--ink-primary);
   }
+}
+
+.undo-snap-btn:active {
+  transform: scale(0.97);
 }
 
 .undo-key {
@@ -1940,14 +1989,15 @@ a {
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
+  touch-action: manipulation;
+  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.13s var(--ease-swiss);
 }
 
 .ghost-action-btn svg {
   flex-shrink: 0;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ghost-action-btn:hover {
     border-color: var(--border-ink);
     background: var(--surface-control);
@@ -1955,7 +2005,7 @@ a {
 }
 
 .ghost-action-btn:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 /* Share Menu */
@@ -4199,6 +4249,10 @@ a {
 
   .rink-now-dot {
     animation: none !important;
+  }
+
+  .projection-ghost {
+    display: none;
   }
 }
 

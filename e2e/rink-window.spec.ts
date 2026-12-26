@@ -4116,3 +4116,137 @@ test.describe('clean-URL team and calendar landing pages (#21)', () => {
     await context.close();
   });
 });
+
+test.describe('Velocity-projected ice window physics', () => {
+  test('rubber-bands progressively past both rink boards without horizontal overflow and springs back inside bounds on release', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&start=0&duration=240&theme=light');
+
+    const track = page.locator('.rink-track');
+    const sled = page.getByTestId('window-sled');
+    const trackBox = (await track.boundingBox())!;
+    const sledBox = (await sled.boundingBox())!;
+
+    // Pull past the left board
+    const startX = sledBox.x + sledBox.width / 2;
+    const midY = sledBox.y + sledBox.height / 2;
+    await page.mouse.move(startX, midY);
+    await page.mouse.down();
+    await page.mouse.move(startX - 120, midY, { steps: 8 });
+
+    await expect(sled).toHaveAttribute('data-rubberband', 'left');
+    const leftStretched = (await sled.boundingBox())!;
+    expect(leftStretched.x).toBeLessThan(trackBox.x - 4);
+    expect(leftStretched.x).toBeGreaterThan(trackBox.x - 36);
+
+    const overflowDuringStretch = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(overflowDuringStretch).toBeLessThanOrEqual(1);
+
+    await page.mouse.up();
+    await expect(sled).not.toHaveAttribute('data-rubberband');
+    await expect
+      .poll(async () => Math.abs(((await sled.boundingBox())!.x) - trackBox.x))
+      .toBeLessThan(2);
+
+    // Jump to the right edge (20:00-24:00) and pull past the right board
+    await page.goto('/?tz=Europe/Stockholm&day=2026-12-27&start=1200&duration=240&theme=light');
+    const rightTrackBox = (await track.boundingBox())!;
+    const rightSledBox = (await sled.boundingBox())!;
+    const rStartX = rightSledBox.x + rightSledBox.width / 2;
+    const rMidY = rightSledBox.y + rightSledBox.height / 2;
+
+    await page.mouse.move(rStartX, rMidY);
+    await page.mouse.down();
+    await page.mouse.move(rStartX + 120, rMidY, { steps: 8 });
+
+    await expect(sled).toHaveAttribute('data-rubberband', 'right');
+    const rightStretched = (await sled.boundingBox())!;
+    expect(rightStretched.x + rightStretched.width).toBeGreaterThan(
+      rightTrackBox.x + rightTrackBox.width + 4
+    );
+    await page.mouse.up();
+    await expect(sled).not.toHaveAttribute('data-rubberband');
+  });
+
+  test('a brisk flick projects beyond the raw release point and reduced motion skips momentum projection', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&start=675&duration=240&theme=light');
+
+    const sled = page.getByTestId('window-sled');
+    const initialBox = (await sled.boundingBox())!;
+    const startX = initialBox.x + initialBox.width / 2;
+    const midY = initialBox.y + initialBox.height / 2;
+
+    // Fast 110px flick to the right (~15-30ms) should project noticeably further than +110px
+    await page.mouse.move(startX, midY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 110, midY, { steps: 4 });
+    const atReleaseBox = (await sled.boundingBox())!;
+    await page.mouse.up();
+
+    await expect
+      .poll(async () => (await sled.boundingBox())!.x)
+      .toBeGreaterThan(atReleaseBox.x + 20);
+
+    // Under prefers-reduced-motion: reduce, a fast flick settles immediately near the release point
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&start=675&duration=240&theme=light');
+    const reducedInitial = (await sled.boundingBox())!;
+    const rStartX = reducedInitial.x + reducedInitial.width / 2;
+    const rMidY = reducedInitial.y + reducedInitial.height / 2;
+
+    await page.mouse.move(rStartX, rMidY);
+    await page.mouse.down();
+    await page.mouse.move(rStartX + 110, rMidY, { steps: 4 });
+    const reducedAtRelease = (await sled.boundingBox())!;
+    await page.mouse.up();
+
+    const reducedSettled = (await sled.boundingBox())!;
+    expect(Math.abs(reducedSettled.x - reducedAtRelease.x)).toBeLessThan(12);
+    await expect(sled).not.toHaveAttribute('data-gliding');
+  });
+
+  test('grabbing the window mid-glide catches it immediately at its live position without jumping', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/?tz=America/Edmonton&day=2026-12-26&start=675&duration=240&theme=light');
+
+    const sled = page.getByTestId('window-sled');
+    const initialBox = (await sled.boundingBox())!;
+
+    // Trigger a long spring glide by clicking the last puck on the day (7:30 PM)
+    await page.locator('[data-game-id="g04"]').click();
+    await expect(sled).toHaveAttribute('data-gliding', 'true');
+
+    // Wait briefly so the sled is partway through its glide, then catch it with pointerdown
+    await page.waitForTimeout(55);
+    const liveBeforeCatch = (await sled.boundingBox())!;
+    expect(liveBeforeCatch.x).toBeGreaterThan(initialBox.x + 20);
+
+    const downX = liveBeforeCatch.x + liveBeforeCatch.width / 2;
+    const downY = liveBeforeCatch.y + liveBeforeCatch.height / 2;
+    await page.mouse.move(downX, downY);
+    await page.mouse.down();
+
+    await expect(sled).not.toHaveAttribute('data-gliding');
+    const caughtBox = (await sled.boundingBox())!;
+
+    // Holding still must keep the sled frozen where it was caught (spring is stopped)
+    await page.waitForTimeout(140);
+    const heldBox = (await sled.boundingBox())!;
+    expect(Math.abs(heldBox.x - caughtBox.x)).toBeLessThan(1);
+
+    // Dragging +32px from the pointer-down position tracks 1:1 with zero jump
+    await page.mouse.move(downX + 32, downY, { steps: 4 });
+    const draggedBox = (await sled.boundingBox())!;
+    expect(Math.abs(draggedBox.x - caughtBox.x - 32)).toBeLessThan(2);
+    await page.mouse.up();
+  });
+});
