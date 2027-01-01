@@ -117,8 +117,7 @@ function formatCompactClock(totalMinutes: number, clockFormat: ClockFormat): str
 
 function getCompactIcePuckLabel(game: LocalGameView['game']): string {
   if (game.round === 'Relegation') return 'Rel';
-  if (game.round === 'Quarterfinal') return game.away.code;
-  if (game.round === 'Semifinal') return game.away.code;
+  if ((game.round === 'Quarterfinal' || game.round === 'Semifinal') && (game.away.isTbd || game.home.isTbd)) return game.away.code;
   if (game.round === 'Bronze Medal') return 'Brz';
   if (game.round === 'Gold Medal') return 'Gold';
   return `${game.away.code}/${game.home.code}`;

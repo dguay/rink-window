@@ -631,8 +631,7 @@ export function getMatchupShort(game: TournamentGame): string {
 
 export function getIcePuckLabel(game: TournamentGame): string {
   if (game.round === 'Relegation') return 'Rel';
-  if (game.round === 'Quarterfinal') return game.away.code;
-  if (game.round === 'Semifinal') return game.away.code;
+  if ((game.round === 'Quarterfinal' || game.round === 'Semifinal') && (game.away.isTbd || game.home.isTbd)) return game.away.code;
   if (game.round === 'Bronze Medal') return 'Bronze';
   if (game.round === 'Gold Medal') return 'Gold';
   return `${game.away.code} vs ${game.home.code}`;

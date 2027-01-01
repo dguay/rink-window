@@ -60,7 +60,7 @@ describe('RFC 5545 .ics export and Google Calendar URLs for all 29 games', () =>
       expect(parsed.dtStart).toBe(formatIcsUtcStamp(expectedStart));
       expect(parsed.dtEnd).toBe(formatIcsUtcStamp(expectedEnd));
       expect(parsed.dtStamp).toBe('20261218T120000Z');
-      if (game.round === 'Quarterfinal' || game.round === 'Semifinal') {
+      if ((game.round === 'Quarterfinal' || game.round === 'Semifinal') && (game.away.isTbd || game.home.isTbd)) {
         expect(parsed.summary).toContain(game.stageLabel);
       } else {
         expect(parsed.summary).toContain(game.away.name);
@@ -275,25 +275,25 @@ describe('RFC 5545 .ics export and Google Calendar URLs for all 29 games', () =>
 
     // Single team
     const canGames = selectCalendarGames(GAMES, { teamCodes: ['CAN'] });
-    expect(canGames).toHaveLength(4);
-    expect(canGames.map((g) => g.gameNumber)).toEqual([3, 10, 13, 19]);
+    expect(canGames).toHaveLength(5);
+    expect(canGames.map((g) => g.gameNumber)).toEqual([3, 10, 13, 19, 25]);
 
-    // Two teams from the same group (CAN + CZE play each other in g19 -> 4 + 4 - 1 = 7 games)
+    // Two teams from the same group (CAN + CZE play each other in g19 -> 5 + 5 - 1 = 9 games)
     const canAndCze = selectCalendarGames(GAMES, { teamCodes: ['CZE', 'CAN'] });
-    expect(canAndCze).toHaveLength(7);
-    expect(new Set(canAndCze.map((g) => g.id)).size).toBe(7);
-    expect(canAndCze.map((g) => g.gameNumber)).toEqual([1, 3, 5, 10, 11, 13, 19]);
+    expect(canAndCze).toHaveLength(9);
+    expect(new Set(canAndCze.map((g) => g.id)).size).toBe(9);
+    expect(canAndCze.map((g) => g.gameNumber)).toEqual([1, 3, 5, 10, 11, 13, 19, 23, 25]);
 
-    // Two teams from different groups (CAN Group B + SWE Group A -> 4 + 4 = 8 games)
+    // Two teams from different groups (CAN Group B + SWE Group A -> 5 + 5 = 10 games)
     const canAndSwe = selectCalendarGames(GAMES, { teamCodes: ['CAN', 'SWE'] });
-    expect(canAndSwe).toHaveLength(8);
+    expect(canAndSwe).toHaveLength(10);
 
-    // Nation + its own group deduplicates to Group B (10 games)
+    // Nation + its own group deduplicates to Group B plus its confirmed quarterfinal (11 games)
     const canAndGroupB = selectCalendarGames(GAMES, {
       teamCodes: ['CAN'],
       stageIds: ['group-b'],
     });
-    expect(canAndGroupB).toHaveLength(10);
+    expect(canAndGroupB).toHaveLength(11);
 
     // Nation + playoff stages
     const swePlusKnockout = selectCalendarGames(GAMES, {
@@ -355,7 +355,7 @@ describe('RFC 5545 .ics export and Google Calendar URLs for all 29 games', () =>
     ]);
 
     expect(numbers(getDefaultCalendarSelection(''))).toEqual(playoffs);
-    expect(numbers(getDefaultCalendarSelection('CAN'))).toEqual([3, 10, 13, 19, ...medals]);
+    expect(numbers(getDefaultCalendarSelection('CAN'))).toEqual([3, 10, 13, 19, 25, ...medals]);
   });
 
   it('generates valid Outlook Web calendar compose URLs with UTC times, summary, arena, and official source for all 29 games', () => {

@@ -74,8 +74,8 @@ export function PrintScheduleSheet({
         </div>
         {selectedNation && (
           <p className="print-sheet-note">
-            Preliminary schedule for {selectedNationName}. Playoff and medal matchups are
-            set after Dec 31 preliminary standings.
+            Confirmed schedule for {selectedNationName}. Unconfirmed playoff and medal
+            matchups appear on the full tournament schedule once announced.
           </p>
         )}
       </header>

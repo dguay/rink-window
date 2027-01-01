@@ -11,14 +11,14 @@ export interface GameMatchupDisplay {
 }
 
 export function getGameMatchupDisplay(game: TournamentGame): GameMatchupDisplay {
-  if (game.round === 'Quarterfinal') {
+  if (game.round === 'Quarterfinal' && (game.away.isTbd || game.home.isTbd)) {
     return {
       headline: `${game.stageLabel} (Teams TBD)`,
       stage: 'Playoff',
       bracketNote: 'Teams set after Dec 31 standings',
     };
   }
-  if (game.round === 'Semifinal') {
+  if (game.round === 'Semifinal' && (game.away.isTbd || game.home.isTbd)) {
     return {
       headline: `${game.stageLabel} (Teams TBD)`,
       stage: 'Playoff',
@@ -29,9 +29,9 @@ export function getGameMatchupDisplay(game: TournamentGame): GameMatchupDisplay 
     return {
       headline: `${game.away.name} vs ${game.home.name}`,
       stage: game.stageLabel,
-      bracketNote:
-        game.away.bracketNote ??
-        'Fifth in Group A vs fifth in Group B (winner stays in Top Division)',
+      bracketNote: game.away.isTbd || game.home.isTbd
+        ? game.away.bracketNote ?? 'Fifth in Group A vs fifth in Group B (winner stays in Top Division)'
+        : 'Winner stays in Top Division',
     };
   }
   return {

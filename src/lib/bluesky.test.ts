@@ -210,7 +210,7 @@ describe('Bluesky daily game-day post formatter', () => {
     );
   });
 
-  it('formats opening day (Dec 26) with /picks link and the 5-game Jan 2 TBD slate cleanly', () => {
+  it('formats opening day (Dec 26) with /picks link and the 5-game Jan 2 official slate cleanly', () => {
     const opening = formatBlueskyDailyPost('2026-12-26');
     expect(opening).not.toBeNull();
     expect(opening!.kind).toBe('game-day');
@@ -230,26 +230,26 @@ describe('Bluesky daily game-day post formatter', () => {
       ].join('\n')
     );
 
-    const jan2Tbd = formatBlueskyDailyPost('2027-01-02');
-    expect(jan2Tbd).not.toBeNull();
-    expect(jan2Tbd!.kind).toBe('game-day');
-    expect(jan2Tbd!.scheduleUrl).toBe(`${SITE_ORIGIN}/?day=2027-01-02`);
-    expect(jan2Tbd!.picksUrl).toBeNull();
-    expect(jan2Tbd!.games).toHaveLength(5);
-    expect(jan2Tbd!.text).toBe(
+    const jan2 = formatBlueskyDailyPost('2027-01-02');
+    expect(jan2).not.toBeNull();
+    expect(jan2!.kind).toBe('game-day');
+    expect(jan2!.scheduleUrl).toBe(`${SITE_ORIGIN}/?day=2027-01-02`);
+    expect(jan2!.picksUrl).toBeNull();
+    expect(jan2!.games).toHaveLength(5);
+    expect(jan2!.text).toBe(
       [
         '2027 World Juniors, Sat Jan 2 (MDT)',
-        '10:00 AM Rel: 5A vs 5B, Rogers Place',
-        '12:00 PM QF1: TBD, Centrium',
-        '2:30 PM QF2: TBD, Rogers Place',
-        '5:00 PM QF3: TBD, Centrium',
-        '7:30 PM QF4: TBD, Rogers Place',
+        '10:00 AM Rel: GER vs NOR, Rogers Place',
+        '12:00 PM QF1: FIN vs SUI, Centrium',
+        '2:30 PM QF2: CZE vs SWE, Rogers Place',
+        '5:00 PM QF3: USA vs LAT, Centrium',
+        '7:30 PM QF4: CAN vs SVK, Rogers Place',
         '',
         'https://worldjuniors.vercel.app/?day=2027-01-02',
         '#WorldJuniors #HockeySky',
       ].join('\n')
     );
-    expect(jan2Tbd!.graphemeCount).toBeLessThanOrEqual(BLUESKY_MAX_GRAPHEMES);
+    expect(jan2!.graphemeCount).toBeLessThanOrEqual(BLUESKY_MAX_GRAPHEMES);
   });
 
   it('keeps the 5-game Jan 2 slate and all playoff days strictly within 300 graphemes with confirmed 3-letter team codes', () => {
@@ -457,7 +457,7 @@ describe('Bluesky AT Protocol client and CLI runner', () => {
     });
     expect(dryCode).toBe(0);
     expect(dryErr).toEqual([]);
-    expect(dryOut.join('\n')).toContain('10:00 AM Rel: 5A vs 5B, Rogers Place');
+    expect(dryOut.join('\n')).toContain('10:00 AM Rel: GER vs NOR, Rogers Place');
     expect(dryOut.join('\n')).toContain('/300 graphemes');
     expect(dryOut.join('\n')).toContain('app.bsky.richtext.facet#link');
     expect(dryOut.join('\n')).toContain('app.bsky.richtext.facet#tag');

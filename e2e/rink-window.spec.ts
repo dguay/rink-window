@@ -105,7 +105,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
         expect(errors).toEqual([]);
       });
 
-      test(`Case 2 TBD Bracket Game (${vp.name}, ${theme}) renders clear TBD details, excludes overrunning QF, and exports valid .ics`, async ({
+      test(`Case 2 Confirmed Bracket Game (${vp.name}, ${theme}) renders confirmed teams, excludes overrunning QF, and exports valid .ics`, async ({
         page,
       }) => {
         const errors: string[] = [];
@@ -122,7 +122,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
         await expect(page.getByTestId('results-heading')).toHaveText('2 games fit your window');
         await expect(page.getByTestId('game-card-g21')).toContainText('Relegation Game');
         await expect(page.getByTestId('game-card-g22')).toContainText('Quarterfinal 1');
-        await expect(page.getByTestId('game-card-g22')).toContainText('Teams set after Dec 31 standings');
+        await expect(page.getByTestId('game-card-g22')).toContainText('Finland');
+        await expect(page.getByTestId('game-card-g22')).toContainText('Switzerland');
         await expect(page.getByTestId('game-card-g23')).toHaveCount(0);
 
         const overflow = await page.evaluate(
@@ -137,7 +138,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
         const parsed = parseIcsEvent(icsText);
         expect(parsed.dtStart).toBe('20270102T180000Z');
         expect(parsed.dtEnd).toBe('20270102T203000Z');
-        expect(parsed.summary).toBe('WJC 2027 Quarterfinal 1 (Teams TBD)');
+        expect(parsed.summary).toBe('WJC 2027 Quarterfinal 1: Finland vs Switzerland');
         expect(errors).toEqual([]);
       });
 
@@ -633,7 +634,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(undoBtn).toHaveCount(0);
   });
 
-  test('team link on an explicit off-day stays there with a cue that jumps to the next SWE game, clears cleanly, and never dims TBD playoff day', async ({
+  test('team link on an explicit off-day stays there with a cue that jumps to the next SWE game, clears cleanly, and never dims a matching or TBD playoff day', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
@@ -649,6 +650,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
       'true'
     );
 
+    await expect(page.locator('[data-day-key="2027-01-04"]')).not.toHaveAttribute('data-nation-dim', 'true');
     await page.getByTestId('nation-jump-btn').click();
     await expect(page.locator('[data-day-key="2026-12-29"]')).toHaveAttribute(
       'aria-selected',
@@ -717,7 +719,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByTestId('game-card-g03').locator('.game-puckdrop')).toHaveText('00:00');
   });
 
-  test('TBD playoff and medal rows name each stage once, with bracket codes and only the relegation stakes as a note', async ({
+  test('confirmed quarterfinal and TBD playoff rows name each stage once, with only the relegation stakes as a note', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
@@ -725,12 +727,18 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     const relCard = page.getByTestId('game-card-g21');
     await expect(relCard.locator('.nation-emblem')).toHaveCount(2);
-    await expect(relCard.locator('.nation-emblem').nth(0)).toContainText('5A');
-    await expect(relCard.locator('.nation-emblem').nth(1)).toContainText('5B');
+    await expect(relCard.locator('.team-name').nth(0)).toHaveText('Germany');
+    await expect(relCard.locator('.team-name').nth(1)).toHaveText('Norway');
 
     await expect(relCard.locator('.tbd-note')).toHaveText('Winner stays in Top Division');
     await expect(page.getByTestId('game-card-g22').getByText('Quarterfinal 1')).toHaveCount(1);
-    await expect(page.getByTestId('game-card-g22').locator('.stage-tag')).toHaveCount(0);
+    await expect(page.getByTestId('game-card-g22').locator('.stage-tag')).toHaveCount(1);
+    await expect(page.getByTestId('game-card-g25')).toContainText('Canada');
+    await expect(page.getByTestId('game-card-g25')).toContainText('Slovakia');
+
+    await page.goto('/?tz=America/Edmonton&day=2027-01-04&duration=1440&theme=light');
+    await expect(page.getByTestId('game-card-g26').getByText('Semifinal 1', { exact: true })).toHaveCount(1);
+    await expect(page.getByTestId('game-card-g26').locator('.stage-tag')).toHaveCount(0);
 
     await page.goto('/?tz=America/Edmonton&day=2027-01-05&duration=1440&theme=light');
     const bronzeCard = page.getByTestId('game-card-g28');
@@ -762,16 +770,17 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByTestId('game-card-g06')).toHaveAttribute('data-highlighted', 'true');
 
     const nationIcsBtn = page.getByTestId('batch-ics-btn');
-    await expect(nationIcsBtn).toHaveText('Add all 4 Sweden games');
+    await expect(nationIcsBtn).toHaveText('Add all 5 Sweden games');
 
     const downloadPromise = page.waitForEvent('download');
     await nationIcsBtn.click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe('wjc2027-swe-4-games.ics');
+    expect(download.suggestedFilename()).toBe('wjc2027-swe-5-games.ics');
 
     const icsText = await readFile((await download.path())!, 'utf8');
     const events = parseIcsEvents(icsText);
-    expect(events).toHaveLength(4);
+    expect(events).toHaveLength(5);
+    expect(events.map((ev) => ev.uid)).toContain(buildGameEventUid(23));
     expect(events.every((ev) => ev.alarmTrigger === '-PT15M')).toBe(true);
   });
 
@@ -1243,7 +1252,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(printSheet).toContainText('Next day for you: Sun, Dec 27');
     await expect(printSheet).toContainText('Ends at midnight');
     await expect(printSheet).toContainText('Arena: Dec 26, 17:00 in Edmonton');
-    await expect(printSheet).toContainText('Quarterfinal 1 (Teams TBD)');
+    await expect(printSheet).toContainText('Finland vs Switzerland');
+    await expect(printSheet).toContainText('Semifinal 1 (Teams TBD)');
     await expect(printSheet).toContainText('IIHF 2027 World Junior Championship');
     await expect(printSheet).toContainText('Hockey Canada Schedule');
 
@@ -1272,15 +1282,18 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     expect(printStyles.hasEmDash).toBe(false);
     expect(printStyles.hasMiddleDot).toBe(false);
 
-    // Switch back to screen, highlight Sweden, and verify nation-scoped print sheet (4 games)
+    // Switch back to screen, highlight Sweden, and verify nation-scoped print sheet (5 games)
     await page.emulateMedia({ media: 'screen' });
     await page.getByTestId('nation-select').selectOption('SWE');
     await toolsBtn.click();
-    await expect(printBtn).toHaveText('Print schedule4 Sweden games');
+    await expect(printBtn).toHaveText('Print schedule5 Sweden games');
 
     await page.emulateMedia({ media: 'print' });
-    await expect(page.getByTestId('print-sheet-scope')).toHaveText('Sweden Schedule (4 Games)');
-    await expect(printSheet.locator('[data-print-game-id]')).toHaveCount(4);
+    await expect(page.getByTestId('print-sheet-scope')).toHaveText('Sweden Schedule (5 Games)');
+    await expect(printSheet).toContainText('Confirmed schedule for Sweden.');
+    await expect(printSheet).not.toContainText('after Dec 31 preliminary standings');
+    await expect(printSheet.locator('[data-print-game-id]')).toHaveCount(5);
+    await expect(printSheet).toContainText('Czechia vs Sweden');
     await expect(printSheet).toContainText('Sweden vs Finland');
     await expect(printSheet).toContainText('Slovakia vs Sweden');
 
@@ -1382,8 +1395,16 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
       expect(res.headers()['content-type']).toContain('text/calendar; charset=utf-8');
       expect(res.headers()['cache-control'] ?? '').not.toContain('immutable');
       const events = parseIcsEvents(await res.text());
-      expect(events).toHaveLength(4);
-      expect(events.every((e) => e.uid.endsWith('@rink-window.app'))).toBe(true);
+      const teamGames = GAMES.filter((game) => [game.away.code, game.home.code].includes(code.toUpperCase()));
+      expect(events.map((event) => event.uid)).toEqual(teamGames.map((game) => buildGameEventUid(game.gameNumber)));
+      expect(teamGames.filter((game) => game.round === 'Preliminary')).toHaveLength(4);
+      if (code === 'can' || code === 'svk') {
+        const quarterfinal = events.find((event) => event.uid === buildGameEventUid(25));
+        expect(quarterfinal).toMatchObject({
+          dtStart: '20270103T013000Z',
+          summary: 'WJC 2027 Quarterfinal 4: Canada vs Slovakia',
+        });
+      }
     }
 
     const missingFeedRes = await request.get('/feeds/does-not-exist.ics');
@@ -1549,7 +1570,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
       'href',
       'webcal://worldjuniors.vercel.app/feeds/can.ics'
     );
-    await expect(page.getByTestId('feed-game-count')).toHaveText('4 games');
+    await expect(page.getByTestId('feed-game-count')).toHaveText('5 games');
 
     // The topbar team highlight picks the feed the dialog opens on
     await page.keyboard.press('Escape');
@@ -1851,7 +1872,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.getByTestId('batch-ics-btn').click();
     const team30Ics = await readFile((await (await team30Promise).path())!, 'utf8');
     const team30Events = parseIcsEvents(team30Ics);
-    expect(team30Events).toHaveLength(4);
+    expect(team30Events).toHaveLength(5);
     expect(team30Events.every((ev) => ev.alarmTrigger === '-PT30M')).toBe(true);
 
     // Switch to None (0), reload, and verify VALARM is cleanly omitted in every download
@@ -1890,7 +1911,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.getByTestId('builder-download-btn').click();
     const custom60Ics = await readFile((await (await custom60Promise).path())!, 'utf8');
     const custom60Events = parseIcsEvents(custom60Ics);
-    expect(custom60Events).toHaveLength(6); // Sweden's 4 games plus bronze and gold
+    expect(custom60Events).toHaveLength(7); // Sweden's 5 games plus bronze and gold
     expect(custom60Events.every((ev) => ev.alarmTrigger === '-PT60M')).toBe(true);
     await page.keyboard.press('Escape');
     await expectReminder('60 min');
@@ -1925,25 +1946,25 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await expect(page.getByTestId('builder-match-count')).toHaveText('0 games selected');
     await expect(page.getByTestId('builder-download-btn')).toBeDisabled();
 
-    // Combine CAN + CZE (share g19 in Group B -> 7 deduplicated games) + Gold Medal (1) = 8 games
+    // Combine CAN + CZE (share g19 in Group B -> 9 deduplicated games) + Gold Medal (1) = 10 games
     await page.getByTestId('builder-team-CAN').click();
-    await expect(page.getByTestId('builder-match-count')).toHaveText('4 games selected');
+    await expect(page.getByTestId('builder-match-count')).toHaveText('5 games selected');
 
     await page.getByTestId('builder-team-CZE').click();
-    await expect(page.getByTestId('builder-match-count')).toHaveText('7 games selected');
+    await expect(page.getByTestId('builder-match-count')).toHaveText('9 games selected');
 
     await page.getByTestId('builder-stage-gold-medal').click();
-    await expect(page.getByTestId('builder-match-count')).toHaveText('8 games selected');
+    await expect(page.getByTestId('builder-match-count')).toHaveText('10 games selected');
 
     const customDlPromise = page.waitForEvent('download');
     await page.getByTestId('builder-download-btn').click();
     const customDl = await customDlPromise;
-    expect(customDl.suggestedFilename()).toBe('wjc2027-custom-8-games.ics');
+    expect(customDl.suggestedFilename()).toBe('wjc2027-custom-10-games.ics');
 
     const customIcs = await readFile((await customDl.path())!, 'utf8');
     const customEvents = parseIcsEvents(customIcs);
-    expect(customEvents).toHaveLength(8);
-    expect(new Set(customEvents.map((e) => e.uid)).size).toBe(8);
+    expect(customEvents).toHaveLength(10);
+    expect(new Set(customEvents.map((e) => e.uid)).size).toBe(10);
     const encoder = new TextEncoder();
     for (const line of customIcs.split('\r\n')) {
       expect(encoder.encode(line).length).toBeLessThanOrEqual(75);
@@ -2062,7 +2083,7 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     // Download button must revert back from "File ready" after ~2.4s
     await expect(downloadBtn).toHaveAttribute('data-confirmed', 'false', { timeout: 5000 });
-    await expect(downloadBtn).toHaveText('Download 4 games');
+    await expect(downloadBtn).toHaveText('Download 5 games');
 
     // Pressing Escape after multiple App re-renders must still restore focus to the trigger
     await page.keyboard.press('Escape');
@@ -2111,12 +2132,12 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
     await page.getByTestId('nation-select').selectOption('CAN');
     await useTool(page, 'export-feeds-btn');
     await expect(page.getByTestId('builder-team-CAN')).toHaveAttribute('aria-pressed', 'true');
-    await expect(downloadBtn).toHaveText('Download 6 games');
-    expect(await downloadGameNumbers()).toEqual([3, 10, 13, 19, 28, 29]);
+    await expect(downloadBtn).toHaveText('Download 7 games');
+    expect(await downloadGameNumbers()).toEqual([3, 10, 13, 19, 25, 28, 29]);
 
-    // Its group already contains those games: nothing is counted twice
+    // Its group already contains the preliminary games; the quarterfinal is still included
     await page.getByTestId('builder-stage-group-b').click();
-    await expect(count).toHaveText('12 games selected');
+    await expect(count).toHaveText('13 games selected');
   });
 
   test('Export & Feeds tabs follow the arrow keys, keep choices, trap focus, and speak plain hockey-fan language', async ({
@@ -2773,7 +2794,7 @@ test.describe('rink framing, rail grips, share menu and nation auto-jump (#25)',
     await select.selectOption('CAN');
     await expect(highlighted).toHaveCount(1);
     await expect(page.getByTestId('snap-feedback')).toContainText('Showing 6:00 PM');
-    await expect(batch).toHaveText('Add all 4 Canada games');
+    await expect(batch).toHaveText('Add all 5 Canada games');
     await expect.poll(() => windowParams(page)).toBe('2026-12-26 1035 240');
 
     await page.getByTestId('undo-snap-btn').click();
@@ -3246,8 +3267,8 @@ test.describe('ruled schedule ledger, menus and touch targets (#27)', () => {
     for (const [query, expected] of [
       ['day=2026-12-26', ['Tools & export']],
       ['day=2026-12-26&duration=1440', ['Add all 4 games', 'Tools & export']],
-      ['day=2026-12-26&team=SWE', ['Add all 4 Sweden games', 'Tools & export']],
-      ['day=2026-12-26&duration=1440&team=SWE', ['Add all 4 Sweden games', 'Tools & export']],
+      ['day=2026-12-26&team=SWE', ['Add all 5 Sweden games', 'Tools & export']],
+      ['day=2026-12-26&duration=1440&team=SWE', ['Add all 5 Sweden games', 'Tools & export']],
       ['day=2027-01-01', ['Tools & export']],
     ] as const) {
       await page.goto(`/?tz=America/Edmonton&${query}`);

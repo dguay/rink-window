@@ -85,11 +85,13 @@ describe('static subscribable .ics feeds and PWA publishing', () => {
       });
 
       if (feed.nationCode) {
-        const expectedCount = GAMES.filter(
+        const expectedGames = GAMES.filter(
           (g) => g.away.code === feed.nationCode || g.home.code === feed.nationCode
-        ).length;
-        expect(parsed).toHaveLength(expectedCount);
-        expect(expectedCount).toBe(4);
+        );
+        expect(parsed.map((event) => event.uid)).toEqual(
+          expectedGames.map((game) => buildGameEventUid(game.gameNumber))
+        );
+        expect(expectedGames.filter((game) => game.round === 'Preliminary')).toHaveLength(4);
       }
     }
   });

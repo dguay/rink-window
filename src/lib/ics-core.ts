@@ -202,7 +202,7 @@ export function foldIcsLine(line: string): string {
 }
 
 export function buildGameCalendarSummary(game: TournamentGame): string {
-  if (game.round === 'Quarterfinal' || game.round === 'Semifinal') {
+  if ((game.round === 'Quarterfinal' || game.round === 'Semifinal') && (game.away.isTbd || game.home.isTbd)) {
     return `WJC 2027 ${game.stageLabel} (Teams TBD)`;
   }
   const matchup = getMatchupHeadline(game);

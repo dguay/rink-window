@@ -53,6 +53,18 @@ describe('2027 IIHF World Juniors official 29-game schedule', () => {
     expect(knockout.filter((g) => g.round === 'Gold Medal')).toHaveLength(1);
   });
 
+  it('has the five official January 2 matchups in their assigned slots', () => {
+    expect(GAMES.slice(20, 25).map((game) => [
+      game.gameNumber, game.away.code, game.home.code, game.utcStart, game.venue.id,
+    ])).toEqual([
+      [21, 'GER', 'NOR', '2027-01-02T16:00:00Z', 'edmonton'],
+      [22, 'FIN', 'SUI', '2027-01-02T18:00:00Z', 'red-deer'],
+      [23, 'CZE', 'SWE', '2027-01-02T20:30:00Z', 'edmonton'],
+      [24, 'USA', 'LAT', '2027-01-02T23:00:00Z', 'red-deer'],
+      [25, 'CAN', 'SVK', '2027-01-03T01:30:00Z', 'edmonton'],
+    ]);
+  });
+
   it('matches official America/Edmonton MDT (UTC-6) date and wall-clock time for every single game', () => {
     for (const game of GAMES) {
       const projected = projectGameToTimeZone(game, TOURNAMENT_META.arenaTimeZone);
