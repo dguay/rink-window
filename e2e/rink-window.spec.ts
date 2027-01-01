@@ -1290,6 +1290,8 @@ test.describe('2027 World Juniors public launch full 3x2x2 Playwright matrix', (
 
     await page.emulateMedia({ media: 'print' });
     await expect(page.getByTestId('print-sheet-scope')).toHaveText('Sweden Schedule (5 Games)');
+    await expect(printSheet).toContainText('Confirmed schedule for Sweden.');
+    await expect(printSheet).not.toContainText('after Dec 31 preliminary standings');
     await expect(printSheet.locator('[data-print-game-id]')).toHaveCount(5);
     await expect(printSheet).toContainText('Czechia vs Sweden');
     await expect(printSheet).toContainText('Sweden vs Finland');
