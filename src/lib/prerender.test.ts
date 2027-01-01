@@ -262,6 +262,7 @@ describe('static schedule overview HTML', () => {
       expect(cells[1]).toBe(game.stageLabel);
       expect(cells[2]).toContain(describeMatchup(game));
       if (game.away.isTbd || game.home.isTbd) expect(cells[2]).toContain('TBD');
+      else if (game.round === 'Relegation') expect(cells[2]).toBe(`${game.away.name} vs ${game.home.name} Winner stays in Top Division`);
       else expect(cells[2]).toBe(`${game.away.name} vs ${game.home.name}`);
       expect(cells[3]).toBe(`${game.venue.arena}, ${game.venue.city}, ${game.venue.province}`);
       expect(cells[4]).toBe(`${formatCalendarDate(game.arenaDate)}, ${game.arenaTimeLabel}`);

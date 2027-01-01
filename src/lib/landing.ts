@@ -228,8 +228,9 @@ export function buildNationOverviewHtml(
   const last = sorted[sorted.length - 1];
 
   const intro =
-    `${team.name} plays ${sorted.length} scheduled ${sorted.length === 1 ? 'game' : 'games'}${group ? ` in ${group}` : ''} at the ` +
-    `${TOURNAMENT_META.name} (${TOURNAMENT_META.dateSpan}) in ${joinCities(sorted)}, Alberta, Canada.`;
+    `${team.name} plays ${sorted.length} scheduled ${sorted.length === 1 ? 'game' : 'games'} at the ` +
+    `${TOURNAMENT_META.name} (${TOURNAMENT_META.dateSpan}) in ${joinCities(sorted)}, Alberta, Canada.` +
+    (group ? ` Preliminary group: ${group}.` : '');
 
   return [
     ...openSection(`${team.name} schedule at the ${TOURNAMENT_META.shortName}`),
@@ -259,7 +260,7 @@ export function buildNationOverviewHtml(
     `<tbody>${sorted.map((game) => buildNationGameRow(game, team)).join('')}</tbody>`,
     '</table>',
     `<p>${escapeHtml(
-      'Quarterfinal, semifinal and medal game matchups are seeded during the tournament, so they appear with their bracket slots on the'
+      'Playoff matchups are updated when officially announced. Unconfirmed matchups appear as bracket slots on the'
     )} <a href="/">${escapeHtml(`full ${TOURNAMENT_META.shortName} schedule`)}</a>.</p>`,
     `<h2>${escapeHtml(`Subscribe to the ${team.name} calendar`)}</h2>`,
     buildSubscribeLinksHtml(feed, origin, `the ${team.name} schedule`),

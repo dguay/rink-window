@@ -75,7 +75,7 @@ describe('Plain-text watch-group schedule snippet formatting', () => {
     expect(utcSnippet).toContain('Arena time: Dec 26, 17:00 in Edmonton');
   });
 
-  it('formats TBD playoff, relegation, and medal games cleanly without duplicate labels or spoilers', () => {
+  it('formats named and TBD playoff, relegation, and medal games cleanly without duplicate labels or spoilers', () => {
     const g21 = projectGameToTimeZone(GAMES[20], 'America/Edmonton', '12h'); // Relegation
     const g22 = projectGameToTimeZone(GAMES[21], 'America/Edmonton', '12h'); // QF1
     const g26 = projectGameToTimeZone(GAMES[25], 'America/Toronto', '12h'); // SF1
@@ -86,16 +86,16 @@ describe('Plain-text watch-group schedule snippet formatting', () => {
       clockFormat: '12h',
       shareUrl: SHARE_URL,
     });
-    expect(relSnippet).toContain('5th Group A vs 5th Group B (Relegation Game, Game 21 of 29)');
-    expect(relSnippet).toContain('Bracket: Fifth in Group A vs fifth in Group B');
+    expect(relSnippet).toContain('Germany vs Norway (Relegation Game, Game 21 of 29)');
+    expect(relSnippet).toContain('Bracket: Winner stays in Top Division');
 
     const qfSnippet = formatGameSnippet(g22, {
       visitorTimeZone: 'America/Edmonton',
       clockFormat: '12h',
       shareUrl: SHARE_URL,
     });
-    expect(qfSnippet).toContain('Quarterfinal 1 (Teams TBD) (Playoff, Game 22 of 29)');
-    expect(qfSnippet).toContain('Bracket: Teams set after Dec 31 standings');
+    expect(qfSnippet).toContain('Finland vs Switzerland (Quarterfinal 1, Game 22 of 29)');
+    expect(qfSnippet).not.toContain('Teams TBD');
     expect(qfSnippet).not.toContain('Quarterfinal 1 vs Teams set');
 
     const sfSnippet = formatGameSnippet(g26, {

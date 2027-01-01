@@ -94,7 +94,8 @@ export const GameCard = forwardRef<HTMLElement, GameCardProps>(function GameCard
 
   const showArenaTimeRef = visitorTimeZone !== TOURNAMENT_META.arenaTimeZone;
   const isTbdKnockout =
-    game.round === 'Quarterfinal' || game.round === 'Semifinal';
+    (game.round === 'Quarterfinal' || game.round === 'Semifinal') &&
+    (game.away.isTbd || game.home.isTbd);
   const actionMatchupLabel = isTbdKnockout
     ? game.stageLabel
     : `${game.away.name} vs ${game.home.name}`;
